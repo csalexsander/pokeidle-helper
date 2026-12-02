@@ -1,6 +1,6 @@
 // Player de replays próprio da extensão. Não usa nada do jogo: lê o replay
 // salvo (atores, golpes e quadros) e desenha tudo num <canvas>.
-/* global PKH_CATEGORIAS, PKH_PASSIVAS, pkhAnalisar, pkhFmtTempo, pkhRank, pkhRotuloElo, pkhEstimarElo, pkhObservacoes */
+/* global PKH_CATEGORIAS, PKH_PASSIVAS, pkhAnalisar, pkhFmtTempo, pkhRank, pkhRotuloElo, pkhEstimarElo, pkhObservacoes, pkhUrlSprite */
 (async () => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -558,22 +558,8 @@
   // (não vêm do jogo nem ficam dentro da extensão). O número da Pokédex sai do
   // "looktype" do replay: 6xxxx = normal, 7xxxx = shiny; formas regionais caem
   // no sprite da forma base.
-  const URL_SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
   const sprites = new Map(); // url -> HTMLImageElement | null (falhou)
-  function urlDoSprite(a) {
-    const lt = Number(a.lt);
-    let dex = null;
-    let shiny = !!a.sh;
-    if (lt >= 60000 && lt < 80000) {
-      shiny = shiny || lt >= 70000;
-      const resto = lt % 10000;
-      dex = resto >= 1 && resto <= 1025 ? resto : resto % 1000;
-    } else if (Number(a.e) >= 1 && Number(a.e) <= 1025) {
-      dex = Number(a.e);
-    }
-    if (!dex || dex > 1025) return null;
-    return `${URL_SPRITES}/${shiny ? 'shiny/' : ''}${dex}.png`;
-  }
+  const urlDoSprite = pkhUrlSprite;
   function spriteDe(a) {
     const url = urlDoSprite(a);
     if (!url) return null;

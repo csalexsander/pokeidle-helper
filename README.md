@@ -76,31 +76,31 @@ Tipos gravados (dá para escolher cada um no painel de configuração):
 
 ### Ver os replays salvos
 
-Clique no ícone da extensão e depois em **Ver replays salvos**. A página lista todas as partidas com resultado, pontos ganhos ou perdidos, oponente, data, duração e os times dos dois lados. Dá para filtrar por:
-
-- **tipo de partida** e **resultado** (só vitórias ou só derrotas);
-- **jogador**: escolha um da lista (todos os jogadores que aparecem nos seus replays);
-- **Pokémon**: adicione até 5 (a lista sugere os que já apareceram nos seus replays). Sem a opção de time fechado, aparecem as partidas que têm **qualquer um** deles. Com **Time fechado** marcado, aparecem só as partidas em que **o mesmo time tem todos** os selecionados: com 5 selecionados você acha um time exato; com 3, os times que têm os 3; e assim por diante;
-- **em qual time**: em qualquer time, só no seu ou só no do oponente (útil para achar as partidas contra um time específico).
-
-Os Pokémon do filtro ficam destacados em amarelo na lista, e o contador mostra quantas partidas passaram no filtro.
-
-<p align="center"><img src="docs/10-filtros.png" width="820" alt="Filtros de jogador e Pokémon na lista de replays"></p>
+Clique no ícone da extensão e depois em **Ver replays salvos**. As partidas aparecem agrupadas por dia, cada uma com o resultado, os pontos ganhos ou perdidos e os sprites dos dois times. Pokémon que caíram na partida ficam apagados, e o nível aparece embaixo de cada um. No topo ficam o número de partidas, a % de vitórias, o saldo de pontos e o seu elo atual.
 
 <p align="center"><img src="docs/5-replays.png" width="820" alt="Página de replays salvos"></p>
 
-Cada replay tem estes botões:
+Filtros:
 
-| Botão | O que faz |
+- **Todas / Vitórias / Derrotas**, **modo** (ranqueado, amistoso, guerra…) e **oponente** (um por vez);
+- **Pokémon**: digite e aperte Enter para adicionar até 5 (a lista sugere os que já apareceram nos seus replays). Sem **Time fechado**, aparecem as partidas que têm **qualquer um** deles. Com **Time fechado** ligado, aparecem só as partidas em que **o mesmo time tem todos**: com 5 você acha um time exato; com 3, os times que têm os 3; e assim por diante;
+- **em qual time**: qualquer um, o seu ou o do oponente (útil para achar as partidas contra um time específico).
+
+Os Pokémon do filtro ficam com borda dourada na lista, e os números do topo passam a contar só as partidas filtradas.
+
+<p align="center"><img src="docs/10-filtros.png" width="820" alt="Filtros de Pokémon e time fechado na lista de replays"></p>
+
+Clique na partida (ou no **▶**) para assistir no player da extensão. O **⋯** de cada partida tem o resto:
+
+| Opção | O que faz |
 |---|---|
-| **▶ Assistir** | abre o replay no player da extensão (veja abaixo) |
 | **Copiar para IA** | copia um pedido de análise pronto + o resumo da partida. É só colar no ChatGPT, Claude, Gemini etc. |
 | **Ver resumo** | mostra o resumo na tela |
-| **.md** | baixa o resumo em Markdown |
-| **.json** | baixa o replay completo, quadro a quadro (o mesmo formato que o jogo usa) |
-| **✕** | apaga o replay |
+| **Baixar .md** | baixa o resumo em Markdown |
+| **Baixar .json** | baixa o replay completo, quadro a quadro (o mesmo formato que o jogo usa) |
+| **Apagar** | apaga o replay |
 
-**Exportar tudo** baixa todos os replays num único `.json`, bom para backup ou para analisar várias partidas de uma vez.
+O **⋯** do topo tem **Exportar tudo** (todos os replays num único `.json`, bom para backup ou para analisar várias partidas de uma vez) e **Apagar tudo**.
 
 ### Assistir um replay
 
