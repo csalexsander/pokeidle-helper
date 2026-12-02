@@ -34,9 +34,13 @@
     .pk .st { color: var(--mudo); white-space: nowrap; font-size: 11px; }
     .pk .barra { grid-column: 1 / -1; height: 4px; background: #2e2445; border-radius: 2px; margin-top: 3px; overflow: hidden; }
     .pk .barra b { display: block; height: 100%; background: var(--verde); }
-    .log { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; max-height: 30vh; overflow: auto; font-size: 12px; }
-    .log h3 { margin: 0 0 6px; font-size: 13px; }
-    .log div { padding: 2px 0; cursor: pointer; }
+    .log { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; max-height: 42vh; overflow: auto; font-size: 12px; }
+    .log h3 { margin: 0 0 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; position: sticky; top: -8px; background: var(--cartao); padding: 4px 0; }
+    .log h3 select { margin-left: auto; background: var(--fundo); color: var(--texto); border: 1px solid var(--borda); border-radius: 5px; font: inherit; font-size: 11px; padding: 2px 4px; }
+    .log div { padding: 2px 0 2px 6px; cursor: pointer; border-left: 2px solid transparent; }
+    .log div.golpe { color: #cfc4ea; }
+    .log div.grande { color: #fff; font-weight: 600; }
+    .log div.abate { color: #ffd0c7; font-weight: 600; }
     .log div:hover { color: #fff; }
     .log .t { color: var(--mudo); font-variant-numeric: tabular-nums; margin-right: 6px; }
     .erro { padding: 60px; text-align: center; color: var(--mudo); }
@@ -71,11 +75,22 @@
           <label><input type="checkbox" id="optCoords"> Coordenadas das casas</label>
         </div>
       </div>
-      <div class="atalhos">Atalhos: <b>espaço</b> toca/pausa · <b>← →</b> volta/avança 5s · clique num abate do registro para pular até ele</div>
+      <div class="atalhos">Atalhos: <b>espaço</b> toca/pausa · <b>← →</b> volta/avança 5s · clique numa linha do registro para pular até aquele momento</div>
     </div>
     <div>
       <div id="lados"></div>
-      <div class="log"><h3>Registro</h3><div id="log"></div></div>
+      <div class="log">
+        <h3>Registro
+          <select id="filtroLog" title="Filtrar o registro">
+            <option value="tudo">Todos os golpes</option>
+            <option value="grandes">Abates e golpes grandes</option>
+            <option value="abates">Só abates</option>
+            <option value="meu">Só o meu time</option>
+            <option value="oponente">Só o oponente</option>
+          </select>
+        </h3>
+        <div id="log"></div>
+      </div>
     </div>
   </div>
 

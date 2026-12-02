@@ -14,6 +14,11 @@
     PSYCHIC: '#ef4179', BUG: '#91a119', ROCK: '#afa981', GHOST: '#704170', DRAGON: '#5060e1',
     DARK: '#624d4e', STEEL: '#60a1b8', FAIRY: '#ef70ef',
   };
+  const NOME_TIPO = {
+    NORMAL: 'Normal', FIRE: 'Fogo', WATER: 'Água', GRASS: 'Planta', ELECTRIC: 'Elétrico', ICE: 'Gelo',
+    FIGHTING: 'Lutador', POISON: 'Veneno', GROUND: 'Terra', FLYING: 'Voador', PSYCHIC: 'Psíquico', BUG: 'Inseto',
+    ROCK: 'Pedra', GHOST: 'Fantasma', DRAGON: 'Dragão', DARK: 'Sombrio', STEEL: 'Aço', FAIRY: 'Fada',
+  };
   const VELOCIDADES = [0.5, 1, 2, 4, 8];
   const MS_TIRO = 450; // duração da animação de um golpe
   const MS_NUMERO = 1000; // duração do número de dano
@@ -163,10 +168,20 @@
         atk.tipo ??= g.t ?? null;
         atk.dano += util;
       }
-      efeitos.push({ t, de, para, dano, ef: (Number(ef100) || 0) / 100, tipo: g.t, golpe: g.n });
-      // golpes grandes que não derrubaram (o abate já aparece no registro)
-      if (atk && alvo && alvo.hpMax && util >= alvo.hpMax * 0.4 && util < alvo.hp) {
-        registro.push({ t, txt: `💥 ${atk.a.n} usou ${g.n ?? 'golpe'} em ${alvo.a.n}: ${num(util)} de dano (${Math.round((util / alvo.hpMax) * 100)}% do HP)` });
+      const ef = (Number(ef100) || 0) / 100;
+      efeitos.push({ t, de, para, dano, ef, tipo: g.t, golpe: g.n });
+      // todo golpe entra no registro
+      if (atk) {
+        const efTxt = ef === 0 ? ' · sem efeito' : ef > 1 ? ` · super efetivo (${+ef.toFixed(2)}×)` : ef < 1 ? ` · pouco efetivo (${+ef.toFixed(2)}×)` : '';
+        const pct = alvo?.hpMax ? ` (${Math.round((util / alvo.hpMax) * 100)}% do HP)` : '';
+        const sobra = alvo && dano > util ? `, ${num(dano)} no total` : '';
+        registro.push({
+          t,
+          tipo: 'golpe',
+          g: atk.g,
+          grande: !!(alvo?.hpMax && util >= alvo.hpMax * 0.4),
+          txt: `${atk.a.n} → ${alvo?.a.n ?? '?'}: ${g.n ?? 'golpe'}${g.t ? ` [${NOME_TIPO[g.t] ?? g.t}]` : ''} · ${num(util)} de dano${sobra}${pct}${efTxt}`,
+        });
       }
       if (alvo) alvo.hp = Math.max(0, alvo.hp - util);
     }
@@ -194,7 +209,7 @@
       if (ev?.k !== 'abate') continue;
       const e = est.get(ev.as);
       if (e) e.abates++;
-      registro.push({ t, abate: true, txt: `☠️ ${ev.ap} (${ev.a}) derrotou ${ev.p} (${ev.v})` });
+      registro.push({ t, tipo: 'abate', g: e?.g ?? ev.g, txt: `☠️ ${ev.ap} (${ev.a}) derrotou ${ev.p} (${ev.v})` });
     }
     aplicadoAte = t;
   }
@@ -471,15 +486,27 @@
   }
 
   let qtdRegistro = -1;
+  let filtroAnterior = '';
   function pintarRegistro() {
-    if (registro.length === qtdRegistro) return;
+    const filtro = $('filtroLog').value;
+    if (registro.length === qtdRegistro && filtro === filtroAnterior) return;
     qtdRegistro = registro.length;
+    filtroAnterior = filtro;
+    const passa = (r) => {
+      if (filtro === 'abates') return r.tipo === 'abate';
+      if (filtro === 'grandes') return r.tipo === 'abate' || r.grande;
+      if (filtro === 'meu') return r.g === (meuG ?? 0);
+      if (filtro === 'oponente') return r.g === 1 - (meuG ?? 0);
+      return true;
+    };
+    const lista = registro.filter(passa);
     const host = $('log');
-    host.innerHTML = registro.length
-      ? registro.map((r) => `<div data-t="${r.t}"><span class="t">${pkhFmtTempo(r.t)}</span>${esc(r.txt)}</div>`).join('')
+    host.innerHTML = lista.length
+      ? lista.map((r) => `<div data-t="${r.t}" class="${r.tipo}${r.grande ? ' grande' : ''}" style="border-left-color:${COR_LADO[r.g] ?? 'transparent'}"><span class="t">${pkhFmtTempo(r.t)}</span>${esc(r.txt)}</div>`).join('')
       : '<span class="mudo">Nada ainda.</span>';
     host.parentElement.scrollTop = host.parentElement.scrollHeight;
   }
+  $('filtroLog').addEventListener('change', () => pintarRegistro());
   $('log').addEventListener('click', (e) => {
     const d = e.target.closest('[data-t]');
     if (!d) return;
