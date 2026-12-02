@@ -421,7 +421,11 @@
     for (const k of Object.keys(obj)) acharReplays(obj[k], obj, prof + 1, achados);
   }
 
+  let ultimoRankPvp = null; // { tierId, divisaoNum } que o jogo manda em "pvp"
   function capturarReplays(m) {
+    if (m.t === 'pvp' && m.rank && typeof m.rank === 'object') {
+      ultimoRankPvp = { tierId: m.rank.tierId ?? null, divisaoNum: m.rank.divisaoNum ?? null, pontos: m.rank.pontos ?? null };
+    }
     if (!config.replays?.ativo) return;
     const categoria = CATEGORIA_POR_MENSAGEM[m.t] ?? 'outro';
     if (config.replays.categorias?.[categoria] === false) return;
@@ -439,6 +443,7 @@
         replay.slug, replay.dur, replay.quadros.length, replay.atores.map((a) => a.pid ?? a.n), replay.quadros[0],
       ]));
       const id = `${categoria}-${base}`;
+      if (categoria === 'ranqueado' && ultimoRankPvp) meta.meuRank = ultimoRankPvp;
       if (replaysVistos.has(id)) continue;
       replaysVistos.add(id);
       window.postMessage({
@@ -463,6 +468,9 @@
     if (typeof ev.data !== 'string' || ev.data.length < 8) return;
     const doHelper = /"t":"(welcome|estado|campo|batalha)/.test(ev.data.slice(0, 40));
     const temReplay = config.replays?.ativo && ev.data.length > 500 && ev.data.includes('"atores"');
+    if (!temReplay && ev.data.startsWith('{"t":"pvp"') && ev.data.includes('"rank"')) {
+      try { capturarReplays(JSON.parse(ev.data)); } catch { /* ok */ }
+    }
     if (!doHelper && !temReplay) return;
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }

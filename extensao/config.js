@@ -1,6 +1,6 @@
 // Configuração padrão do PokeIdle Helper e utilitários compartilhados entre
 // a ponte (content script isolado), o popup e a página de replays.
-/* exported PKH_PADRAO, PKH_CATEGORIAS, pkhMesclarConfig, pkhCarregarConfig, pkhSalvarConfig */
+/* exported PKH_PADRAO, PKH_CATEGORIAS, pkhMesclarConfig, pkhCarregarConfig, pkhSalvarConfig, pkhRotuloElo */
 
 const PKH_CATEGORIAS = {
   ranqueado: { nome: 'PvP ranqueado', pvp: true },
@@ -48,4 +48,32 @@ async function pkhCarregarConfig() {
 
 async function pkhSalvarConfig(config) {
   await chrome.storage.sync.set({ pkhConfig: pkhMesclarConfig(config) });
+}
+
+// Elo do PvP ranqueado (mesmas faixas de shared/pvp-rank.mjs do jogo).
+// Abaixo de 1500 pontos o elo sai direto dos pontos; de 1500 para cima
+// (Mestre, Grão-Mestre, Challenger) depende da posição no ranking, então só
+// dá para saber com o rank que o jogo manda para você.
+const PKH_TIERS = [
+  { id: 'bronze', nome: 'Bronze', de: 0 },
+  { id: 'prata', nome: 'Prata', de: 300 },
+  { id: 'ouro', nome: 'Ouro', de: 600 },
+  { id: 'platina', nome: 'Platina', de: 900 },
+  { id: 'diamante', nome: 'Diamante', de: 1200 },
+];
+const PKH_NOME_TIER = {
+  bronze: 'Bronze', prata: 'Prata', ouro: 'Ouro', platina: 'Platina', diamante: 'Diamante',
+  mestre: 'Mestre', graomestre: 'Grão-Mestre', challenger: 'Challenger',
+};
+
+function pkhRotuloElo(pontos, rank = null) {
+  if (rank?.tierId) {
+    const nome = PKH_NOME_TIER[rank.tierId] ?? rank.tierId;
+    return rank.divisaoNum ? `${nome} ${rank.divisaoNum}` : nome;
+  }
+  const p = Number(pontos);
+  if (!Number.isFinite(p)) return null;
+  if (p >= 1500) return 'Mestre+';
+  const tier = [...PKH_TIERS].reverse().find((x) => p >= x.de) ?? PKH_TIERS[0];
+  return tier.nome;
 }

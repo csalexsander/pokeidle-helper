@@ -25,7 +25,10 @@
     .vels button.on { background: var(--roxo); border-color: var(--roxo); }
     .lado { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
     .lado h3 { margin: 0 0 6px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
-    .lado h3 i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .lado h3 i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+    .lado h3 .quem { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lado h3 .elo { margin-left: auto; font-size: 12px; font-weight: 600; color: #d8cdf2; white-space: nowrap; }
+    .topo .pts { font-weight: 700; }
     .pk { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 4px 0; font-size: 12px; border-top: 1px solid #2e2445; }
     .pk:first-of-type { border-top: 0; }
     .pk.fora { opacity: .4; }
@@ -55,6 +58,7 @@
     <img src="icones/icone-48.png" alt="">
     <h1 id="titulo">Replay</h1>
     <span id="resultado" class="res"></span>
+    <span id="pontos" class="pts"></span>
     <span class="esp"></span>
     <a href="replays.html">← Replays salvos</a>
   </div>

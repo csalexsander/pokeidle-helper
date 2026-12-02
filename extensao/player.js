@@ -1,6 +1,6 @@
 // Player de replays próprio da extensão. Não usa nada do jogo: lê o replay
 // salvo (atores, golpes e quadros) e desenha tudo num <canvas>.
-/* global PKH_CATEGORIAS, pkhAnalisar, pkhFmtTempo */
+/* global PKH_CATEGORIAS, pkhAnalisar, pkhFmtTempo, pkhRotuloElo */
 (async () => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -48,6 +48,26 @@
   document.title = `${$('titulo').textContent} · Replay`;
   if (analise.resultado === 'vitoria') { $('resultado').textContent = 'Vitória'; $('resultado').className = 'res vitoria'; }
   else if (analise.resultado === 'derrota') { $('resultado').textContent = 'Derrota'; $('resultado').className = 'res derrota'; }
+  // pontos ganhos/perdidos (só quando a partida vale pontos)
+  const meta = reg.meta ?? {};
+  if (typeof meta.delta === 'number') {
+    const d = meta.delta;
+    const de = meta.antes != null && meta.pontos != null ? ` <span class="mudo">(${num(meta.antes)} → ${num(meta.pontos)})</span>` : '';
+    $('pontos').innerHTML = `<span class="${d >= 0 ? 'vitoria' : 'derrota'}">${d >= 0 ? '+' : ''}${d} pts</span>${de}`;
+  }
+
+  // elo e pontos de cada lado, ao lado do nome
+  function eloDoLado(g) {
+    if (meuG == null) return null;
+    if (g === meuG) {
+      const pts = meta.pontos ?? meta.meuRank?.pontos;
+      if (pts == null && !meta.meuRank) return null;
+      return { elo: pkhRotuloElo(pts, meta.meuRank), pontos: pts };
+    }
+    const pts = meta.oponente?.pontos;
+    if (pts == null) return null;
+    return { elo: pkhRotuloElo(pts), pontos: pts };
+  }
 
   // ---------------------------------------------------------------- posições e limites do campo
   const posInicial = new Map();
@@ -481,7 +501,9 @@
           <span class="barra"><b style="width:${(k * 100).toFixed(1)}%"></b></span>
         </div>`;
       }).join('');
-      return `<div class="lado"><h3><i style="background:${COR_LADO[g]}"></i>${esc(nomeLado(g))}</h3>${linhas}</div>`;
+      const elo = eloDoLado(g);
+      const eloHtml = elo ? `<span class="elo">${esc(elo.elo ?? '')}${elo.pontos != null ? ` · ${num(elo.pontos)} pts` : ''}</span>` : '';
+      return `<div class="lado"><h3><i style="background:${COR_LADO[g]}"></i><span class="quem">${esc(nomeLado(g))}</span>${eloHtml}</h3>${linhas}</div>`;
     }).join('');
   }
 
