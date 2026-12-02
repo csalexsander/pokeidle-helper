@@ -148,6 +148,14 @@ Clique no **ícone da extensão** na barra do navegador para abrir as configura�
   - **Guardar no máximo N replays:** quando passar do limite, os mais antigos são apagados (padrão: 300).
 - **Ver replays salvos:** abre a página de replays.
 
+### Direto no jogo (engrenagem ⚙)
+
+O painel de batalha tem uma **engrenagem ⚙** no topo com o essencial, sem sair do jogo:
+
+- **Gravar replays de PvP:** liga ou desliga a gravação;
+- **Ver replays salvos:** abre a lista de replays numa janela por cima do jogo (feche no ✕ ou com Esc). Dá para assistir dali mesmo;
+- **Esconder painel:** some com o painel. Para trazer de volta, aperte **Alt+Shift+P** (o atalho também esconde).
+
 ---
 
 ## Como instalar
@@ -206,6 +214,9 @@ Abra (ou recarregue, se já estava aberto) o [pokeidle.io/app](https://pokeidle.
 ---
 
 ## Perguntas frequentes
+
+**Uso o jogo pelo IdleDeck (ou outro app, não um navegador). Funciona?**
+Sim, desde que o app aceite extensões do Chrome. Esses apps costumam não ter o ícone de configurações da extensão, ou abrir ele separado da conta que está jogando. Por isso use a **engrenagem ⚙** do painel e o atalho **Alt+Shift+P**: eles valem para a conta aberta. Os replays ficam salvos por conta, e a lista aberta pela engrenagem mostra os da conta em que você está.
 
 **A extensão joga por mim ou mexe na minha conta?**
 Não. Ela só **lê** as informações que o servidor do jogo já manda para o seu navegador, como a zona, os mobs, a sua party, o dano dos golpes e os replays. Ela não envia nada ao servidor, não clica em nada e não troca Pokémon sozinha. A troca é sempre com você.

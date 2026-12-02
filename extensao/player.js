@@ -828,4 +828,11 @@
   }
   requestAnimationFrame(quadro);
   tocando = true;
+
+  // dentro do jogo (iframe): Esc fecha a janela de replays
+  if (window.top !== window) {
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open], .menu')) window.parent.postMessage({ pkh: 'replays', tipo: 'fechar' }, '*');
+    }, true);
+  }
 })();

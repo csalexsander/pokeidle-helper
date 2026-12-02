@@ -41,13 +41,27 @@ function pkhMesclarConfig(salvo) {
   };
 }
 
+// Onde a configuração fica. No Chrome/Edge é o storage.sync (acompanha a conta
+// do navegador). Apps que embutem o Chromium (como o IdleDeck, feito em
+// Electron) só têm o storage.local: aí usamos ele.
+async function pkhAreaConfig() {
+  if (pkhAreaConfig.area) return pkhAreaConfig.area;
+  try {
+    await chrome.storage.sync.get('pkhConfig');
+    pkhAreaConfig.area = chrome.storage.sync;
+  } catch {
+    pkhAreaConfig.area = chrome.storage.local;
+  }
+  return pkhAreaConfig.area;
+}
+
 async function pkhCarregarConfig() {
-  const { pkhConfig } = await chrome.storage.sync.get('pkhConfig');
+  const { pkhConfig } = await (await pkhAreaConfig()).get('pkhConfig');
   return pkhMesclarConfig(pkhConfig);
 }
 
 async function pkhSalvarConfig(config) {
-  await chrome.storage.sync.set({ pkhConfig: pkhMesclarConfig(config) });
+  await (await pkhAreaConfig()).set({ pkhConfig: pkhMesclarConfig(config) });
 }
 
 // Elo do PvP ranqueado: mesma regra de shared/pvp-rank.mjs do jogo.

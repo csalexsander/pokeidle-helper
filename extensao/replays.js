@@ -299,7 +299,12 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharMenu(); });
 
-  const abrirPlayer = (id) => chrome.tabs.create({ url: chrome.runtime.getURL(`player.html?id=${encodeURIComponent(id)}`) });
+  const embutido = window.top !== window || !chrome.tabs?.create;
+  const abrirPlayer = (id) => {
+    const url = `player.html?id=${encodeURIComponent(id)}${embutido ? '&embutido=1' : ''}`;
+    if (embutido) location.href = url; // dentro do jogo (iframe) ou sem abas: abre aqui mesmo
+    else chrome.tabs.create({ url: chrome.runtime.getURL(url) });
+  };
 
   async function acao(qual, id) {
     const m = indice.find((x) => x.id === id);
@@ -387,5 +392,12 @@
   for (const id of ['fCategoria', 'fJogador', 'pkLado', 'pkFechado']) $(id).addEventListener('input', pintar);
   chrome.storage.onChanged.addListener((mud, area) => { if (area === 'local' && mud.pkhIndice) carregar(); });
 
+
+  // dentro do jogo (iframe): Esc fecha a janela de replays
+  if (window.top !== window) {
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open], .menu')) window.parent.postMessage({ pkh: 'replays', tipo: 'fechar' }, '*');
+    }, true);
+  }
   carregar();
 })();

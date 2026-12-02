@@ -85,6 +85,7 @@
   // ---------------------------------------------------------------- estado
   let raiz = null; // .painel dentro do Shadow DOM
   let corpo = null;
+  let menu = null; // menu da engrenagem
   let ultimoHtml = '';
   const estado = {
     tabela: TABELA_PADRAO,
@@ -382,19 +383,34 @@
   // ---------------------------------------------------------------- configuração (vem da ponte.js)
   let config = { painel: true, replays: { ativo: false, avisar: true, categorias: {} } };
 
-  function aplicarConfig(c) {
+  let qtdReplays = null;
+  function aplicarConfig(c, qtd) {
     if (!c || typeof c !== 'object') return;
     config = c;
+    if (qtd != null) qtdReplays = qtd;
     if (raiz) raiz.getRootNode().host.style.display = config.painel ? '' : 'none';
+    pintarMenu();
     ultimoHtml = '';
     agendar();
   }
+  // muda a configuração a partir do próprio jogo (a ponte salva e devolve)
+  const salvarConfig = (parcial) => window.postMessage({ pkh: 'main', tipo: 'salvarConfig', config: parcial }, location.origin);
+
+  // Alt+Shift+P mostra/esconde o painel
+  window.addEventListener('keydown', (e) => {
+    if (!(e.altKey && e.shiftKey && e.code === 'KeyP')) return;
+    e.preventDefault();
+    const painel = !config.painel;
+    aplicarConfig({ ...config, painel });
+    salvarConfig({ painel });
+    avisar(painel ? 'Painel ligado' : 'Painel escondido · Alt+Shift+P traz de volta');
+  }, true);
 
   window.addEventListener('message', (ev) => {
     if (ev.source !== window || ev.origin !== location.origin) return;
     const d = ev.data;
     if (!d || d.pkh !== 'ponte') return;
-    if (d.tipo === 'config') aplicarConfig(d.config);
+    if (d.tipo === 'config') aplicarConfig(d.config, d.qtd);
     else if (d.tipo === 'replaySalvo') avisar(`🎞️ Replay salvo${d.meta?.oponente ? ` · contra ${d.meta.oponente}` : ''}`);
   });
   window.postMessage({ pkh: 'main', tipo: 'pedirConfig' }, location.origin);
@@ -606,7 +622,17 @@
       border-bottom: 1px solid #3a2d55; font-weight: 600; font-size: 11px; color: #b8a9d9; }
     .topo span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .topo button { all: unset; cursor: pointer; padding: 0 4px; font-size: 13px; color: #b8a9d9; }
-    .minimizado .corpo { display: none; }
+    .menu { padding: 4px; border-bottom: 1px solid #3a2d55; background: #1d1530; }
+    .menu[hidden] { display: none; }
+    .menu button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; color: #ece6f7; }
+    .menu button:hover { background: #ffffff10; }
+    .menu button span { flex: 1; }
+    .menu small, .menu b { color: #8f80b3; font-size: 10px; font-weight: 600; }
+    .menu .sw { width: 26px; height: 14px; border-radius: 7px; background: #3a2d55; position: relative; }
+    .menu .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #cfc4ea; transition: .15s; }
+    .menu .sw.on { background: #5ad16b; }
+    .menu .sw.on::after { transform: translateX(12px); background: #fff; }
+    .minimizado .corpo, .minimizado .menu { display: none; }
     .minimizado .topo { border-bottom: 0; }
     .corpo { padding: 0 10px 8px; max-height: 75vh; overflow: auto; user-select: text; }
 
@@ -683,7 +709,8 @@
     const sombra = host.attachShadow({ mode: 'open' });
     sombra.innerHTML = `<style>${CSS}</style>
       <div class="painel${minimizado ? ' minimizado' : ''}">
-        <div class="topo"><span class="tit">⚔️ PokeIdle Helper</span><button class="min" title="Minimizar">${minimizado ? '▢' : '–'}</button></div>
+        <div class="topo"><span class="tit">⚔️ PokeIdle Helper</span><button class="cfg" title="Opções">⚙</button><button class="min" title="Minimizar">${minimizado ? '▢' : '–'}</button></div>
+        <div class="menu" hidden></div>
         <div class="corpo"></div>
       </div>`;
     (document.body ?? document.documentElement).appendChild(host);
@@ -691,6 +718,28 @@
     raiz = sombra.querySelector('.painel');
     corpo = sombra.querySelector('.corpo');
 
+    menu = sombra.querySelector('.menu');
+    sombra.querySelector('.cfg').addEventListener('click', () => {
+      menu.hidden = !menu.hidden;
+      pintarMenu();
+    });
+    menu.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-op]');
+      if (!b) return;
+      if (b.dataset.op === 'replays') {
+        const ativo = !config.replays?.ativo;
+        aplicarConfig({ ...config, replays: { ...config.replays, ativo } });
+        salvarConfig({ replays: { ativo } });
+      } else if (b.dataset.op === 'ver') {
+        menu.hidden = true;
+        window.postMessage({ pkh: 'main', tipo: 'abrirReplays' }, location.origin);
+      } else if (b.dataset.op === 'esconder') {
+        menu.hidden = true;
+        aplicarConfig({ ...config, painel: false });
+        salvarConfig({ painel: false });
+        avisar('Painel escondido · Alt+Shift+P traz de volta');
+      }
+    });
     const btn = sombra.querySelector('.min');
     btn.addEventListener('click', () => {
       minimizado = !minimizado;
@@ -725,6 +774,15 @@
       topo.addEventListener('pointerup', soltar);
     });
     render();
+  }
+
+  function pintarMenu() {
+    if (!menu || menu.hidden) return;
+    const gravando = !!config.replays?.ativo;
+    menu.innerHTML = `
+      <button data-op="replays"><span>Gravar replays de PvP</span><i class="sw${gravando ? ' on' : ''}"></i></button>
+      <button data-op="ver"><span>Ver replays salvos</span><b>${qtdReplays ?? ''}</b></button>
+      <button data-op="esconder"><span>Esconder painel</span><small>Alt+Shift+P</small></button>`;
   }
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
