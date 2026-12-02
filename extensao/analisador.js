@@ -9,7 +9,26 @@
 //               h: [slot, hp] × N                              (HP depois do quadro)
 //               m: [slots que desmaiaram]
 //               e: [{ k: 'abate', a: nick, ap: pokémon, as: slot, p: vítima, v: nick da vítima }] }]
-/* exported PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhObservacoes, PKH_PASSIVAS */
+/* exported pkhUrlSprite, PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhObservacoes, PKH_PASSIVAS */
+
+// Sprite público (repositório PokeAPI/sprites). O número da Pokédex sai do
+// "looktype" do replay: 6xxxx = normal, 7xxxx = shiny; formas regionais caem
+// no sprite da forma base.
+const PKH_URL_SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
+function pkhUrlSprite(a) {
+  const lt = Number(a?.lt);
+  let dex = null;
+  let shiny = !!a?.sh;
+  if (lt >= 60000 && lt < 80000) {
+    shiny = shiny || lt >= 70000;
+    const resto = lt % 10000;
+    dex = resto >= 1 && resto <= 1025 ? resto : resto % 1000;
+  } else if (Number(a?.e) >= 1 && Number(a?.e) <= 1025) {
+    dex = Number(a.e);
+  }
+  if (!dex || dex > 1025) return null;
+  return `${PKH_URL_SPRITES}/${shiny ? 'shiny/' : ''}${dex}.png`;
+}
 
 const PKH_NOME_TIPO = {
   NORMAL: 'Normal', FIRE: 'Fogo', WATER: 'Água', GRASS: 'Planta', ELECTRIC: 'Elétrico',
@@ -75,6 +94,7 @@ function pkhAnalisar(reg) {
       g: a.g,
       nome: a.n,
       nivel: a.nv,
+      sprite: pkhUrlSprite(a),
       hpMax: a.mhp ?? a.hp ?? 0,
       hp: a.hp ?? a.mhp ?? 0,
       dono: a.dono ?? null,
@@ -297,7 +317,13 @@ function pkhMetaDoReplay(reg) {
     posicao: reg.meta?.posicao ?? null,
     meuNick: reg.meuNick ?? null,
     oponente: reg.meta?.oponente?.nick ?? outro?.nicks.join(', ') ?? null,
-    lados: a.lados.map((l) => ({ nicks: l.nicks, pokemons: l.pokemons.map((p) => `${p.nome} Nv ${p.nivel}`) })),
+    lados: a.lados.map((l) => ({
+      nicks: l.nicks,
+      pokemons: l.pokemons.map((p) => `${p.nome} Nv ${p.nivel}`),
+      // versão visual para a lista: sprite, nível e se caiu na partida
+      pks: l.pokemons.map((p) => ({ n: p.nome, nv: p.nivel, sp: p.sprite, caiu: p.morreuEm != null, dano: Math.round(p.danoCausado) })),
+    })),
+    versao: 2,
     meuG: a.meuG,
   };
 }

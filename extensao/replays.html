@@ -2,87 +2,168 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <title>Replays salvos · PokeIdle Helper</title>
+  <title>Replays · PokeIdle Helper</title>
   <link rel="icon" href="icones/icone-32.png">
   <link rel="stylesheet" href="estilo.css">
   <style>
-    body { padding: 24px; }
-    .topo { display: flex; align-items: center; gap: 10px; max-width: 1100px; margin: 0 auto 14px; flex-wrap: wrap; }
-    .topo img { width: 28px; height: 28px; }
-    .topo h1 { font-size: 18px; }
-    .topo .esp { flex: 1; }
-    .filtros { display: flex; gap: 8px; align-items: center; max-width: 1100px; margin: 0 auto 10px; flex-wrap: wrap; }
-    select, input[type=search] { background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 6px; padding: 5px 8px; font: inherit; }
-    .filtroPk { min-height: 34px; }
-    .chips { display: flex; gap: 5px; flex-wrap: wrap; }
-    .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--roxo); border-radius: 12px; padding: 2px 4px 2px 9px; font-size: 12px; }
-    .chip button { background: transparent; padding: 0 5px; font-size: 13px; line-height: 1; }
-    #pkEntrada { background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 6px; padding: 5px 8px; font: inherit; min-width: 210px; }
-    .flag { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
-    .flag input { accent-color: var(--verde); }
-    .rp .times .marcado { color: #ffd84d; font-weight: 700; }
-    .dica { max-width: 1100px; margin: 0 auto 14px; padding: 10px 12px; background: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; font-size: 12px; }
-    .lista { max-width: 1100px; margin: 0 auto; display: grid; gap: 8px; }
-    .rp { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
-    .rp .cab { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-    .rp .res { font-weight: 800; font-size: 14px; }
-    .rp .cat { font-size: 11px; border: 1px solid var(--borda); border-radius: 4px; padding: 0 6px; color: var(--mudo); }
-    .rp .times { grid-column: 1 / 2; font-size: 12px; color: #d8cdf2; }
-    .rp .times b { color: var(--texto); }
-    .rp .botoes { grid-row: 1 / 3; grid-column: 2; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-    .rp .botoes button { font-size: 12px; padding: 5px 9px; }
-    .vazio { text-align: center; padding: 50px 0; color: var(--mudo); }
-    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #24452c; border: 1px solid var(--verde); padding: 8px 14px; border-radius: 8px; opacity: 0; transition: .2s; pointer-events: none; }
-    .toast.on { opacity: 1; }
-    dialog { background: var(--fundo); color: var(--texto); border: 1px solid var(--borda); border-radius: 10px; width: min(900px, 92vw); max-height: 86vh; padding: 0; }
+    :root { --v: #4fd27a; --d: #ff6f6f; --linha: #2c2240; }
+    body { padding: 0 24px 60px; background:
+      radial-gradient(1200px 500px at 15% -10%, #2a1d48 0%, transparent 60%),
+      radial-gradient(900px 400px at 95% -20%, #1d2a48 0%, transparent 55%), var(--fundo); min-height: 100vh; }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+
+    /* ---------- topo ---------- */
+    header.topo { display: flex; align-items: center; gap: 14px; padding: 22px 0 18px; }
+    header.topo img { width: 34px; height: 34px; image-rendering: pixelated; }
+    header.topo h1 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+    .esp { flex: 1; }
+    .numeros { display: flex; gap: 22px; align-items: center; }
+    .num { display: grid; line-height: 1.1; text-align: right; }
+    .num b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .num span { font-size: 10px; text-transform: uppercase; letter-spacing: .09em; color: var(--mudo); }
+    .barra-wr { width: 64px; height: 4px; border-radius: 2px; background: #3a2236; overflow: hidden; margin-top: 4px; justify-self: end; }
+    .barra-wr i { display: block; height: 100%; background: var(--v); }
+
+    /* ---------- botões de ícone e menu ---------- */
+    .ico { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 10px; background: transparent; color: var(--mudo); border: 1px solid transparent; font-size: 18px; line-height: 1; }
+    .ico:hover { background: #ffffff0d; color: var(--texto); filter: none; }
+    .menu { position: absolute; z-index: 20; min-width: 210px; background: #1f1730; border: 1px solid var(--borda); border-radius: 12px; padding: 6px; box-shadow: 0 18px 40px #0008; }
+    .menu button { display: flex; width: 100%; gap: 10px; align-items: center; background: transparent; border-radius: 8px; padding: 8px 10px; text-align: left; font-size: 13px; }
+    .menu button:hover { background: #ffffff10; filter: none; }
+    .menu button small { color: var(--mudo); font-size: 11px; margin-left: auto; }
+    .menu button.ruim { color: var(--d); }
+    .menu hr { border: 0; border-top: 1px solid var(--linha); margin: 5px 2px; }
+
+    /* ---------- filtros ---------- */
+    .filtros { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px; background: #ffffff06; border: 1px solid var(--linha); border-radius: 14px; }
+    .seg { display: inline-flex; background: #0003; border-radius: 10px; padding: 3px; }
+    .seg button { background: transparent; color: var(--mudo); padding: 5px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+    .seg button:hover { filter: none; color: var(--texto); }
+    .seg button.on { background: var(--cartao); color: var(--texto); box-shadow: 0 1px 0 #ffffff12 inset; }
+    .seg button.on[data-r=vitoria] { color: var(--v); }
+    .seg button.on[data-r=derrota] { color: var(--d); }
+    .filtros select { appearance: none; background: #0003 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238f80b3' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--texto); border: 0; border-radius: 10px; padding: 7px 28px 7px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+    .pkbusca { flex: 1; min-width: 240px; display: flex; align-items: center; gap: 4px; background: #0003; border-radius: 10px; padding: 3px 6px; }
+    .pkbusca > svg { flex: 0 0 auto; margin: 0 4px; opacity: .6; }
+    .pkbusca input { flex: 1; min-width: 90px; background: transparent; border: 0; outline: 0; color: var(--texto); font: inherit; font-size: 12px; padding: 4px 2px; }
+    .chip { display: inline-flex; align-items: center; gap: 2px; background: #6b4fa333; border: 1px solid #6b4fa388; border-radius: 9px; padding: 0 2px 0 0; font-size: 12px; }
+    .chip img, .chip .ini { width: 26px; height: 26px; }
+    .chip button { background: transparent; color: var(--mudo); padding: 0 6px; font-size: 14px; }
+    .chip button:hover { color: var(--texto); filter: none; }
+    .extras { display: none; gap: 8px; align-items: center; }
+    .extras.on { display: flex; }
+    .tgl { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--mudo); cursor: pointer; padding: 0 6px; user-select: none; }
+    .tgl input { display: none; }
+    .tgl i { width: 28px; height: 16px; border-radius: 8px; background: #3a2d55; position: relative; transition: .15s; }
+    .tgl i::after { content: ''; position: absolute; width: 12px; height: 12px; border-radius: 50%; top: 2px; left: 2px; background: #cfc4ea; transition: .15s; }
+    .tgl input:checked + i { background: var(--v); }
+    .tgl input:checked + i::after { transform: translateX(12px); background: #fff; }
+    .tgl input:checked ~ span { color: var(--texto); }
+    .limpar { background: transparent; color: var(--mudo); font-size: 12px; padding: 6px 8px; }
+    .limpar:hover { color: var(--texto); filter: none; }
+
+    /* ---------- lista ---------- */
+    .dia { margin: 26px 0 8px 4px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--mudo); display: flex; gap: 10px; align-items: center; }
+    .dia::after { content: ''; flex: 1; height: 1px; background: var(--linha); }
+    .dia em { font-style: normal; color: #6f6290; font-weight: 600; letter-spacing: .04em; text-transform: none; }
+
+    .rp { position: relative; display: grid; grid-template-columns: 92px 1fr auto 1fr 122px; align-items: center; gap: 18px;
+      padding: 12px 14px 12px 0; margin-bottom: 8px; background: linear-gradient(90deg, var(--tom) -40%, transparent 30%), var(--cartao);
+      border: 1px solid var(--linha); border-radius: 14px; cursor: pointer; transition: border-color .12s, transform .12s; overflow: hidden; }
+    .rp::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--cor); }
+    .rp:hover { border-color: #4a3a6c; transform: translateY(-1px); }
+    .rp.vitoria { --cor: var(--v); --tom: #4fd27a2a; }
+    .rp.derrota { --cor: var(--d); --tom: #ff6f6f26; }
+    .rp.neutro { --cor: #6f6290; --tom: transparent; }
+
+    .res { padding-left: 18px; display: grid; line-height: 1.05; }
+    .res b { font-size: 15px; font-weight: 900; letter-spacing: .04em; color: var(--cor); text-transform: uppercase; }
+    .res span { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 3px; }
+    .res span.mais { color: var(--v); } .res span.menos { color: var(--d); }
+    .res small { font-size: 11px; color: var(--mudo); margin-top: 4px; }
+
+    .lado { display: grid; gap: 4px; min-width: 0; }
+    .lado.op { justify-items: end; }
+    .quem { font-size: 12px; font-weight: 700; display: flex; gap: 6px; align-items: baseline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .quem small { color: var(--mudo); font-weight: 500; }
+    .time { display: flex; gap: 2px; }
+    .lado.op .time { flex-direction: row-reverse; }
+    .pk { position: relative; width: 46px; height: 46px; border-radius: 10px; background: #ffffff07; display: grid; place-items: center; }
+    .pk img { width: 56px; height: 56px; image-rendering: pixelated; margin-top: -6px; filter: drop-shadow(0 2px 0 #0006); }
+    .lado.op .pk img { transform: scaleX(-1); }
+    .pk .nv { position: absolute; bottom: -3px; left: 50%; transform: translateX(-50%); font-size: 9px; font-weight: 800; padding: 0 4px; border-radius: 5px; background: #120d1c; color: #cfc4ea; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pk.caiu img, .pk.caiu .ini { filter: grayscale(1) brightness(.55); opacity: .65; }
+    .pk.caiu .nv { color: #6f6290; }
+    .pk.marcado { background: #ffd84d22; box-shadow: 0 0 0 1px #ffd84d99 inset; }
+    .ini { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; background: #3a2d55; color: #cfc4ea; }
+
+    .vs { font-size: 11px; font-weight: 900; color: #6f6290; letter-spacing: .08em; }
+
+    .acoes { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+    .play { width: 38px; height: 38px; border-radius: 50%; padding: 0; display: grid; place-items: center; background: var(--roxo); box-shadow: 0 4px 14px #6b4fa366; }
+    .play svg { margin-left: 2px; }
+    .rp .meta { font-size: 11px; color: var(--mudo); text-align: right; line-height: 1.25; margin-right: 4px; }
+
+    .vazio { text-align: center; padding: 80px 0; color: var(--mudo); }
+    .vazio b { display: block; font-size: 16px; color: var(--texto); margin-bottom: 6px; }
+
+    .toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 10px); background: #1f1730; border: 1px solid var(--borda); padding: 9px 16px; border-radius: 10px; opacity: 0; transition: .2s; pointer-events: none; box-shadow: 0 12px 30px #0008; }
+    .toast.on { opacity: 1; transform: translate(-50%, 0); }
+    dialog { background: var(--fundo); color: var(--texto); border: 1px solid var(--borda); border-radius: 14px; width: min(900px, 92vw); max-height: 86vh; padding: 0; }
     dialog::backdrop { background: rgba(0,0,0,.6); }
     dialog header { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--borda); position: sticky; top: 0; background: var(--fundo); }
     dialog header strong { flex: 1; }
     dialog pre { margin: 0; padding: 14px; white-space: pre-wrap; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    @media (max-width: 860px) {
+      .rp { grid-template-columns: 80px 1fr; }
+      .rp .vs { display: none; }
+      .lado.op { grid-column: 2; justify-items: start; }
+      .lado.op .time { flex-direction: row; }
+      .acoes { grid-column: 1 / -1; padding-left: 18px; justify-content: flex-start; }
+    }
   </style>
 </head>
 <body>
-  <div class="topo">
-    <img src="icones/icone-48.png" alt="">
-    <h1>Replays salvos</h1>
-    <span class="mudo" id="contagem"></span>
-    <span class="esp"></span>
-    <button class="sec" id="exportarTudo">Exportar tudo (.json)</button>
-    <button class="perigo" id="apagarTudo">Apagar tudo</button>
+  <div class="wrap">
+    <header class="topo">
+      <img src="icones/icone-48.png" alt="">
+      <h1>Replays</h1>
+      <span class="esp"></span>
+      <div class="numeros" id="numeros"></div>
+      <button class="ico" id="menuGeral" title="Mais opções">⋯</button>
+    </header>
+
+    <div class="filtros">
+      <div class="seg" id="fResultado">
+        <button data-r="" class="on">Todas</button>
+        <button data-r="vitoria">Vitórias</button>
+        <button data-r="derrota">Derrotas</button>
+      </div>
+      <select id="fCategoria"><option value="">Todos os modos</option></select>
+      <select id="fJogador"><option value="">Qualquer oponente</option></select>
+      <div class="pkbusca" id="pkBusca">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <span id="pkChips" style="display:contents"></span>
+        <input type="text" id="pkEntrada" list="pkLista" placeholder="Filtrar por Pokémon…" autocomplete="off">
+        <datalist id="pkLista"></datalist>
+      </div>
+      <div class="extras" id="pkExtras">
+        <select id="pkLado" title="Em qual time o Pokémon precisa estar">
+          <option value="">Qualquer time</option>
+          <option value="meu">Meu time</option>
+          <option value="oponente">Time do oponente</option>
+        </select>
+        <label class="tgl" title="Ligado: o mesmo time precisa ter TODOS os Pokémon escolhidos. Desligado: basta um deles.">
+          <input type="checkbox" id="pkFechado"><i></i><span>Time fechado</span>
+        </label>
+      </div>
+      <button class="limpar" id="limparFiltros" hidden>Limpar</button>
+    </div>
+
+    <div id="lista"></div>
   </div>
 
-  <div class="dica">
-    💡 <b>Analisar com IA:</b> clique em <b>Copiar para IA</b> e cole no ChatGPT, Claude, Gemini ou outra IA. Vai junto um pedido de análise pronto e o resumo da partida: times, dano de cada Pokémon, linha do tempo dos abates e golpes usados.
-    Para uma análise quadro a quadro, anexe também o arquivo <b>.json</b>.
-  </div>
-
-  <div class="filtros">
-    <select id="fCategoria"><option value="">Todos os tipos</option></select>
-    <select id="fResultado">
-      <option value="">Vitórias e derrotas</option>
-      <option value="vitoria">Só vitórias</option>
-      <option value="derrota">Só derrotas</option>
-    </select>
-    <select id="fJogador"><option value="">Qualquer jogador</option></select>
-    <input type="search" id="fBusca" placeholder="Buscar no texto…">
-    <button class="sec" id="limparFiltros">Limpar filtros</button>
-  </div>
-  <div class="filtros filtroPk">
-    <span class="mudo">Pokémon:</span>
-    <div class="chips" id="pkChips"></div>
-    <input type="text" id="pkEntrada" list="pkLista" placeholder="Adicionar Pokémon (até 5)…" autocomplete="off">
-    <datalist id="pkLista"></datalist>
-    <select id="pkLado" title="Em qual time o Pokémon precisa estar">
-      <option value="">em qualquer time</option>
-      <option value="meu">no meu time</option>
-      <option value="oponente">no time do oponente</option>
-    </select>
-    <label class="flag" title="Marcado: o mesmo time precisa ter TODOS os Pokémon selecionados. Desmarcado: basta ter um deles.">
-      <input type="checkbox" id="pkFechado"> Time fechado (todos no mesmo time)
-    </label>
-  </div>
-
-  <div class="lista" id="lista"></div>
   <div class="toast" id="toast"></div>
 
   <dialog id="dlg">

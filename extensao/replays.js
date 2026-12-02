@@ -1,11 +1,13 @@
-/* global PKH_CATEGORIAS, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo */
+/* global PKH_CATEGORIAS, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhMetaDoReplay, pkhRotuloElo */
 (async () => {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const nomeCat = (c) => PKH_CATEGORIAS[c]?.nome ?? c;
+  const fmtNum = (n) => Number(n).toLocaleString('pt-BR');
 
   let indice = [];
+  let resultado = '';
 
   for (const [k, v] of Object.entries(PKH_CATEGORIAS)) {
     const o = document.createElement('option');
@@ -22,13 +24,29 @@
     toast.timer = setTimeout(() => t.classList.remove('on'), 1600);
   }
 
+  const registro = async (id) => (await chrome.storage.local.get(`pkhRp:${id}`))[`pkhRp:${id}`];
+
+  // Replays salvos por versões antigas não têm sprites no índice: refaz o
+  // resumo deles uma vez, a partir do replay guardado.
+  async function atualizarIndiceAntigo() {
+    const velhos = indice.filter((m) => !m.versao);
+    if (!velhos.length) return;
+    const regs = await chrome.storage.local.get(velhos.map((m) => `pkhRp:${m.id}`));
+    let mudou = false;
+    indice = indice.map((m) => {
+      const reg = !m.versao && regs[`pkhRp:${m.id}`];
+      if (!reg) return m;
+      try { mudou = true; return pkhMetaDoReplay(reg); } catch { return m; }
+    });
+    if (mudou) await chrome.storage.local.set({ pkhIndice: indice });
+  }
+
   async function carregar() {
     ({ pkhIndice: indice = [] } = await chrome.storage.local.get('pkhIndice'));
+    await atualizarIndiceAntigo();
     opcoesDosFiltros();
     pintar();
   }
-
-  const registro = async (id) => (await chrome.storage.local.get(`pkhRp:${id}`))[`pkhRp:${id}`];
 
   function baixar(nome, conteudo, tipo) {
     const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
@@ -48,11 +66,30 @@
     return `pokeidle_${m.categoria}_${data}_vs_${op}.${ext}`;
   };
 
-  // ---- filtros de jogador e de Pokémon
-  const MAX_PK = 5;
-  const pkSelecionados = [];
+  // ---- Pokémon de um lado (formato novo com sprite, ou o texto antigo)
   const nomeDoPokemon = (txt) => String(txt).replace(/\s+Nv\s+[\d.,]+$/i, '').trim();
   const chave = (s) => String(s ?? '').trim().toLowerCase();
+  const pksDoLado = (l) => l.pks ?? (l.pokemons ?? []).map((t) => ({ n: nomeDoPokemon(t), nv: Number(String(t).match(/Nv\s+([\d.]+)/i)?.[1]) || null }));
+  const spritePorNome = new Map();
+
+  const iniciais = (n) => String(n ?? '?').split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase();
+  function imgPk(p) {
+    const sp = p.sp ?? spritePorNome.get(chave(p.n));
+    return sp ? `<img src="${esc(sp)}" alt="" loading="lazy" data-ini="${esc(iniciais(p.n))}">` : `<span class="ini">${esc(iniciais(p.n))}</span>`;
+  }
+  // sprite que não carregou vira as iniciais
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (img.tagName !== 'IMG' || !img.dataset.ini) return;
+    const s = document.createElement('span');
+    s.className = 'ini';
+    s.textContent = img.dataset.ini;
+    img.replaceWith(s);
+  }, true);
+
+  // ---- filtros
+  const MAX_PK = 5;
+  const pkSelecionados = [];
 
   function opcoesDosFiltros() {
     const jogadores = new Set();
@@ -60,50 +97,67 @@
     for (const m of indice) {
       for (const l of m.lados ?? []) {
         for (const n of l.nicks ?? []) if (n && n !== m.meuNick) jogadores.add(n);
-        for (const p of l.pokemons ?? []) pokemons.add(nomeDoPokemon(p));
+        for (const p of pksDoLado(l)) {
+          pokemons.add(p.n);
+          if (p.sp && !spritePorNome.has(chave(p.n))) spritePorNome.set(chave(p.n), p.sp);
+        }
       }
     }
     const atual = $('fJogador').value;
-    $('fJogador').innerHTML = '<option value="">Qualquer jogador</option>'
+    $('fJogador').innerHTML = '<option value="">Qualquer oponente</option>'
       + [...jogadores].sort((x, y) => x.localeCompare(y)).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
     $('fJogador').value = jogadores.has(atual) ? atual : '';
     $('pkLista').innerHTML = [...pokemons].sort((x, y) => x.localeCompare(y)).map((n) => `<option value="${esc(n)}">`).join('');
   }
 
   function pintarChips() {
-    $('pkChips').innerHTML = pkSelecionados.map((n, i) => `<span class="chip">${esc(n)}<button data-i="${i}" title="Remover">×</button></span>`).join('');
-    $('pkEntrada').disabled = pkSelecionados.length >= MAX_PK;
-    $('pkEntrada').placeholder = pkSelecionados.length >= MAX_PK ? 'Máximo de 5 Pokémon' : 'Adicionar Pokémon (até 5)…';
+    $('pkChips').innerHTML = pkSelecionados.map((n, i) => `<span class="chip">${imgPk({ n })}${esc(n)}<button data-i="${i}" title="Remover">×</button></span>`).join('');
+    const cheio = pkSelecionados.length >= MAX_PK;
+    $('pkEntrada').disabled = cheio;
+    $('pkEntrada').placeholder = cheio ? 'Máximo de 5' : pkSelecionados.length ? 'Mais um…' : 'Filtrar por Pokémon…';
+    $('pkExtras').classList.toggle('on', pkSelecionados.length > 0);
   }
 
   function adicionarPokemon() {
     const v = $('pkEntrada').value.trim();
     if (!v || pkSelecionados.length >= MAX_PK) return;
-    // usa o nome como aparece nos replays, se existir
     const conhecido = [...$('pkLista').options].map((o) => o.value).find((n) => chave(n) === chave(v)) ?? v;
     if (!pkSelecionados.some((n) => chave(n) === chave(conhecido))) pkSelecionados.push(conhecido);
     $('pkEntrada').value = '';
     pintarChips();
     pintar();
   }
-  $('pkEntrada').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); adicionarPokemon(); } });
-  $('pkEntrada').addEventListener('change', adicionarPokemon); // escolher na lista sugerida
-  $('pkChips').addEventListener('click', (e) => {
+  $('pkEntrada').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); adicionarPokemon(); }
+    if (e.key === 'Backspace' && !e.target.value && pkSelecionados.length) { pkSelecionados.pop(); pintarChips(); pintar(); }
+  });
+  $('pkEntrada').addEventListener('change', adicionarPokemon);
+  $('pkBusca').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-i]');
+    if (b) {
+      pkSelecionados.splice(Number(b.dataset.i), 1);
+      pintarChips();
+      pintar();
+    }
+    $('pkEntrada').focus();
+  });
+  $('fResultado').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-r]');
     if (!b) return;
-    pkSelecionados.splice(Number(b.dataset.i), 1);
-    pintarChips();
+    resultado = b.dataset.r;
+    for (const x of $('fResultado').children) x.classList.toggle('on', x === b);
     pintar();
   });
   $('limparFiltros').addEventListener('click', () => {
-    for (const id of ['fCategoria', 'fResultado', 'fJogador', 'fBusca', 'pkLado']) $(id).value = '';
+    for (const id of ['fCategoria', 'fJogador', 'pkLado']) $(id).value = '';
     $('pkFechado').checked = false;
+    resultado = '';
+    for (const x of $('fResultado').children) x.classList.toggle('on', x.dataset.r === '');
     pkSelecionados.length = 0;
     pintarChips();
     pintar();
   });
 
-  // lados da partida que podem contar para o filtro de Pokémon
   function ladosPermitidos(m) {
     const quais = $('pkLado').value;
     return (m.lados ?? []).filter((_, g) => {
@@ -117,82 +171,145 @@
     const alvos = pkSelecionados.map(chave);
     const fechado = $('pkFechado').checked;
     return ladosPermitidos(m).some((l) => {
-      const time = new Set((l.pokemons ?? []).map((p) => chave(nomeDoPokemon(p))));
-      // time fechado: o mesmo time tem TODOS os selecionados; senão, basta um
+      const time = new Set(pksDoLado(l).map((p) => chave(p.n)));
+      // time fechado: o mesmo time tem TODOS os escolhidos; senão, basta um
       return fechado ? alvos.every((n) => time.has(n)) : alvos.some((n) => time.has(n));
     });
   }
 
-  function filtrados() {
+  const temFiltroDeModo = () => !!($('fCategoria').value || $('fJogador').value);
+  function filtrados(semResultado = false) {
     const cat = $('fCategoria').value;
-    const res = $('fResultado').value;
     const jogador = $('fJogador').value;
-    const busca = $('fBusca').value.trim().toLowerCase();
     return indice.filter((m) => (!cat || m.categoria === cat)
-      && (!res || m.resultado === res)
+      && (semResultado || !resultado || m.resultado === resultado)
       && (!jogador || (m.lados ?? []).some((l) => (l.nicks ?? []).includes(jogador)))
-      && passaPokemon(m)
-      && (!busca || JSON.stringify([m.oponente, m.lados]).toLowerCase().includes(busca)));
+      && passaPokemon(m));
+  }
+
+  // ---- números do topo (seguem os filtros, menos o de vitória/derrota)
+  function pintarNumeros() {
+    const base = filtrados(true);
+    const decididas = base.filter((m) => m.resultado === 'vitoria' || m.resultado === 'derrota');
+    const vit = decididas.filter((m) => m.resultado === 'vitoria').length;
+    const wr = decididas.length ? Math.round((vit / decididas.length) * 100) : null;
+    const saldo = base.reduce((s, m) => s + (typeof m.delta === 'number' ? m.delta : 0), 0);
+    const temPts = base.some((m) => typeof m.delta === 'number');
+    const ultimoRank = indice.find((m) => m.categoria === 'ranqueado' && m.pontos != null);
+    const elo = ultimoRank ? pkhRotuloElo(ultimoRank.pontos, ultimoRank.posicao) : null;
+    const partes = [`<div class="num"><b>${base.length}</b><span>partidas</span></div>`];
+    if (wr != null) partes.push(`<div class="num"><b>${wr}%</b><span>vitórias</span><div class="barra-wr"><i style="width:${wr}%"></i></div></div>`);
+    if (temPts) partes.push(`<div class="num"><b class="${saldo >= 0 ? 'vitoria' : 'derrota'}">${saldo > 0 ? '+' : ''}${fmtNum(saldo)}</b><span>pontos</span></div>`);
+    if (elo && !temFiltroDeModo() && !pkSelecionados.length) partes.push(`<div class="num"><b>${esc(elo)}</b><span>${fmtNum(ultimoRank.pontos)} pts${ultimoRank.posicao ? ` · #${ultimoRank.posicao}` : ''}</span></div>`);
+    $('numeros').innerHTML = indice.length ? partes.join('') : '';
+  }
+
+  // ---- lista agrupada por dia
+  const hoje0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  function rotuloDia(d) {
+    const dias = Math.round((hoje0() - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+    if (dias === 0) return 'Hoje';
+    if (dias === 1) return 'Ontem';
+    return d.toLocaleDateString('pt-BR', { weekday: dias < 7 ? 'long' : undefined, day: '2-digit', month: 'short' }).replace('.', '');
+  }
+
+  function cartao(m, sel) {
+    const d = new Date(m.criadoEm ?? m.salvoEm);
+    const classe = m.resultado === 'vitoria' ? 'vitoria' : m.resultado === 'derrota' ? 'derrota' : 'neutro';
+    const titulo = classe === 'vitoria' ? 'Vitória' : classe === 'derrota' ? 'Derrota' : 'Partida';
+    const delta = typeof m.delta === 'number'
+      ? `<span class="${m.delta >= 0 ? 'mais' : 'menos'}">${m.delta > 0 ? '+' : ''}${m.delta}</span>` : '';
+    const eu = m.meuG ?? 0;
+    const lados = m.lados ?? [];
+    const lado = (l, g, op) => {
+      if (!l) return '<div></div>';
+      const nome = l.nicks?.join(', ') || (g === 0 ? 'Lado A' : 'Lado B');
+      const pks = pksDoLado(l).map((p) => `<div class="pk${p.caiu ? ' caiu' : ''}${sel.has(chave(p.n)) ? ' marcado' : ''}" title="${esc(p.n)} · Nv ${esc(p.nv ?? '?')}${p.caiu ? ' · caiu' : ''}">
+          ${imgPk(p)}<span class="nv">${p.nv ?? ''}</span></div>`).join('');
+      const vivos = pksDoLado(l).filter((p) => p.caiu === false).length;
+      const extra = l.pks ? `<small>${vivos}/${l.pks.length} de pé</small>` : '';
+      return `<div class="lado${op ? ' op' : ''}"><div class="quem">${op ? `${extra}${esc(nome)}` : `${esc(nome)}${extra}`}</div><div class="time">${pks}</div></div>`;
+    };
+    return `<div class="rp ${classe}" data-id="${esc(m.id)}">
+      <div class="res"><b>${titulo}</b>${delta}<small>${esc(nomeCat(m.categoria))}</small></div>
+      ${lado(lados[eu], eu, false)}
+      <div class="vs">VS</div>
+      ${lado(lados[1 - eu], 1 - eu, true)}
+      <div class="acoes">
+        <div class="meta">${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}<br>${pkhFmtTempo(m.duracaoMs)}</div>
+        <button class="play" data-acao="assistir" title="Assistir"><svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M6 4l15 8-15 8z"/></svg></button>
+        <button class="ico" data-acao="menu" title="Mais opções">⋯</button>
+      </div>
+    </div>`;
   }
 
   function pintar() {
+    pintarNumeros();
     const lista = filtrados();
     const host = $('lista');
-    const algumFiltro = lista.length !== indice.length;
-    $('contagem').textContent = algumFiltro ? `${lista.length} de ${indice.length}` : `${indice.length} no total`;
+    $('limparFiltros').hidden = !(resultado || temFiltroDeModo() || pkSelecionados.length);
     if (!indice.length) {
-      host.innerHTML = '<div class="vazio">Nenhum replay salvo ainda.<br>Com a gravação ligada no painel de configuração, as partidas de PvP são salvas automaticamente quando terminam.</div>';
+      host.innerHTML = '<div class="vazio"><b>Nenhum replay ainda</b>Jogue uma partida de PvP com a gravação ligada e ela aparece aqui.</div>';
       return;
     }
     if (!lista.length) {
-      host.innerHTML = '<div class="vazio">Nenhum replay com esses filtros.</div>';
+      host.innerHTML = '<div class="vazio"><b>Nada por aqui</b>Nenhuma partida com esses filtros.</div>';
       return;
     }
-    host.innerHTML = lista.map((m) => {
+    const sel = new Set(pkSelecionados.map(chave));
+    let html = '';
+    let diaAtual = '';
+    for (const m of lista) {
       const d = new Date(m.criadoEm ?? m.salvoEm);
-      const res = m.resultado === 'vitoria' ? '<span class="res vitoria">Vitória</span>'
-        : m.resultado === 'derrota' ? '<span class="res derrota">Derrota</span>'
-          : '<span class="res mudo">Partida</span>';
-      const delta = typeof m.delta === 'number' ? ` <span class="${m.delta >= 0 ? 'vitoria' : 'derrota'}">${m.delta >= 0 ? '+' : ''}${m.delta} pts</span>` : '';
-      const lados = (m.lados ?? []).map((l, g) => {
-        const quem = esc(l.nicks.join(', ') || (g === 0 ? 'Lado A' : 'Lado B'));
-        const sel = new Set(pkSelecionados.map(chave));
-        const pks = l.pokemons.map((p) => (sel.has(chave(nomeDoPokemon(p))) ? `<span class="marcado">${esc(p)}</span>` : esc(p))).join(', ');
-        return `<b>${quem}${m.meuG === g ? ' (você)' : ''}:</b> ${pks}`;
-      }).join('<br>');
-      return `<div class="rp" data-id="${esc(m.id)}">
-        <div class="cab">${res}${delta}
-          <span class="cat">${esc(nomeCat(m.categoria))}</span>
-          <span>contra <b>${esc(m.oponente ?? '?')}</b></span>
-          <span class="mudo">${d.toLocaleString('pt-BR')} · ${pkhFmtTempo(m.duracaoMs)}</span></div>
-        <div class="times">${lados}</div>
-        <div class="botoes">
-          <button data-acao="assistir">▶ Assistir</button>
-          <button class="sec" data-acao="ia">Copiar para IA</button>
-          <button class="sec" data-acao="ver">Ver resumo</button>
-          <button class="sec" data-acao="md" title="Resumo em Markdown">.md</button>
-          <button class="sec" data-acao="json" title="Replay completo, quadro a quadro">.json</button>
-          <button class="perigo" data-acao="apagar" title="Apagar">✕</button>
-        </div>
-      </div>`;
-    }).join('');
+      const dia = rotuloDia(d);
+      if (dia !== diaAtual) {
+        const doDia = lista.filter((x) => rotuloDia(new Date(x.criadoEm ?? x.salvoEm)) === dia);
+        const v = doDia.filter((x) => x.resultado === 'vitoria').length;
+        const p = doDia.filter((x) => x.resultado === 'derrota').length;
+        html += `<div class="dia">${esc(dia)}<em>${v}V · ${p}D</em></div>`;
+        diaAtual = dia;
+      }
+      html += cartao(m, sel);
+    }
+    host.innerHTML = html;
   }
 
-  $('lista').addEventListener('click', async (e) => {
-    const btn = e.target.closest('button[data-acao]');
-    if (!btn) return;
-    const id = btn.closest('.rp').dataset.id;
+  // ---- menus
+  let menuAberto = null;
+  function fecharMenu() { menuAberto?.remove(); menuAberto = null; }
+  function abrirMenu(ancora, itens) {
+    fecharMenu();
+    const el = document.createElement('div');
+    el.className = 'menu';
+    el.innerHTML = itens.map((i) => (i === '-' ? '<hr>' : `<button data-m="${i.id}" class="${i.ruim ? 'ruim' : ''}">${i.txt}${i.dica ? `<small>${i.dica}</small>` : ''}</button>`)).join('');
+    document.body.appendChild(el);
+    const r = ancora.getBoundingClientRect();
+    el.style.top = `${r.bottom + window.scrollY + 6}px`;
+    el.style.left = `${Math.max(8, r.right + window.scrollX - el.offsetWidth)}px`;
+    menuAberto = el;
+    return new Promise((ok) => {
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-m]');
+        if (b) { fecharMenu(); ok(b.dataset.m); }
+      });
+    });
+  }
+  document.addEventListener('click', (e) => {
+    if (menuAberto && !menuAberto.contains(e.target) && !e.target.closest('[data-acao=menu],#menuGeral')) fecharMenu();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharMenu(); });
+
+  const abrirPlayer = (id) => chrome.tabs.create({ url: chrome.runtime.getURL(`player.html?id=${encodeURIComponent(id)}`) });
+
+  async function acao(qual, id) {
     const m = indice.find((x) => x.id === id);
     const reg = await registro(id);
     if (!m || !reg) return toast('Replay não encontrado');
     const cat = nomeCat(reg.categoria);
-    switch (btn.dataset.acao) {
-      case 'assistir':
-        chrome.tabs.create({ url: chrome.runtime.getURL(`player.html?id=${encodeURIComponent(id)}`) });
-        break;
+    switch (qual) {
       case 'ia':
         await navigator.clipboard.writeText(pkhTextoParaIA(reg, cat));
-        toast('Copiado! Agora é só colar na IA');
+        toast('Copiado — cole no ChatGPT, Claude ou Gemini');
         break;
       case 'ver':
         $('dlgTitulo').textContent = `${cat} contra ${m.oponente ?? '?'}`;
@@ -211,10 +328,51 @@
         indice = indice.filter((x) => x.id !== id);
         await chrome.storage.local.remove(`pkhRp:${id}`);
         await chrome.storage.local.set({ pkhIndice: indice });
+        opcoesDosFiltros();
         pintar();
         break;
       default:
         break;
+    }
+  }
+
+  $('lista').addEventListener('click', async (e) => {
+    const card = e.target.closest('.rp');
+    if (!card) return;
+    const id = card.dataset.id;
+    const btn = e.target.closest('button[data-acao]');
+    if (btn?.dataset.acao === 'menu') {
+      const q = await abrirMenu(btn, [
+        { id: 'ia', txt: '✨ Copiar para IA', dica: 'resumo + pedido' },
+        { id: 'ver', txt: '📄 Ver resumo' },
+        '-',
+        { id: 'md', txt: '⬇ Baixar .md' },
+        { id: 'json', txt: '⬇ Baixar .json', dica: 'quadro a quadro' },
+        '-',
+        { id: 'apagar', txt: '🗑 Apagar', ruim: true },
+      ]);
+      acao(q, id);
+      return;
+    }
+    abrirPlayer(id); // clicar no cartão ou no ▶
+  });
+
+  $('menuGeral').addEventListener('click', async (e) => {
+    const q = await abrirMenu(e.currentTarget, [
+      { id: 'exportar', txt: '⬇ Exportar tudo', dica: '.json' },
+      { id: 'apagarTudo', txt: '🗑 Apagar tudo', ruim: true },
+    ]);
+    if (q === 'exportar') {
+      if (!indice.length) return toast('Nada para exportar');
+      const todos = await chrome.storage.local.get(indice.map((m) => `pkhRp:${m.id}`));
+      const lista = indice.map((m) => todos[`pkhRp:${m.id}`]).filter(Boolean);
+      baixar(`pokeidle_replays_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(lista), 'application/json');
+    } else if (q === 'apagarTudo') {
+      if (!indice.length) return;
+      if (!confirm(`Apagar os ${indice.length} replays salvos? Não dá para desfazer.`)) return;
+      await chrome.storage.local.remove([...indice.map((m) => `pkhRp:${m.id}`), 'pkhIndice']);
+      indice = [];
+      pintar();
     }
   });
 
@@ -223,25 +381,10 @@
     const reg = await registro($('dlg').dataset.id);
     if (!reg) return;
     await navigator.clipboard.writeText(pkhTextoParaIA(reg, nomeCat(reg.categoria)));
-    toast('Copiado! Agora é só colar na IA');
+    toast('Copiado — cole no ChatGPT, Claude ou Gemini');
   });
 
-  $('exportarTudo').addEventListener('click', async () => {
-    if (!indice.length) return toast('Nada para exportar');
-    const todos = await chrome.storage.local.get(indice.map((m) => `pkhRp:${m.id}`));
-    const lista = indice.map((m) => todos[`pkhRp:${m.id}`]).filter(Boolean);
-    baixar(`pokeidle_replays_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(lista), 'application/json');
-  });
-
-  $('apagarTudo').addEventListener('click', async () => {
-    if (!indice.length) return;
-    if (!confirm(`Apagar os ${indice.length} replays salvos? Não dá para desfazer.`)) return;
-    await chrome.storage.local.remove([...indice.map((m) => `pkhRp:${m.id}`), 'pkhIndice']);
-    indice = [];
-    pintar();
-  });
-
-  for (const id of ['fCategoria', 'fResultado', 'fJogador', 'fBusca', 'pkLado', 'pkFechado']) $(id).addEventListener('input', pintar);
+  for (const id of ['fCategoria', 'fJogador', 'pkLado', 'pkFechado']) $(id).addEventListener('input', pintar);
   chrome.storage.onChanged.addListener((mud, area) => { if (area === 'local' && mud.pkhIndice) carregar(); });
 
   carregar();
