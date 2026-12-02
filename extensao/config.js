@@ -1,6 +1,6 @@
 // Configuração padrão do PokeIdle Helper e utilitários compartilhados entre
 // a ponte (content script isolado), o popup e a página de replays.
-/* exported PKH_PADRAO, PKH_CATEGORIAS, pkhMesclarConfig, pkhCarregarConfig, pkhSalvarConfig, pkhRank, pkhRotuloElo */
+/* exported PKH_PADRAO, PKH_CATEGORIAS, pkhMesclarConfig, pkhCarregarConfig, pkhSalvarConfig, pkhRank, pkhRotuloElo, pkhEstimarElo */
 
 const PKH_CATEGORIAS = {
   ranqueado: { nome: 'PvP ranqueado', pvp: true },
@@ -90,4 +90,60 @@ function pkhRotuloElo(pontos, posicao = null) {
   const r = pkhRank(pontos, posicao);
   const nome = `${PKH_NOME_TIER[r.tierId] ?? r.tierId}${r.divisaoNum ? ` ${r.divisaoNum}` : ''}`;
   return r.minimo ? `${nome}+` : nome;
+}
+
+// Estima o elo de quem não teve a colocação informada (o oponente), usando
+// as SUAS partidas como referência: quem tem mais pontos está na sua frente
+// no ranking, quem tem menos está atrás. Com várias partidas suas de pontos
+// diferentes dá para interpolar a posição.
+//   refs: [{ pontos, posicao }] (suas partidas, de preferência recentes)
+// Devolve { rotulo, certo, posicaoEstimada, faixa: [melhor, pior] }.
+function pkhEstimarElo(pontosOp, refs) {
+  const pts = Math.round(Number(pontosOp));
+  if (!Number.isFinite(pts)) return null;
+  if (pts < 1500) return { rotulo: pkhRotuloElo(pts), certo: true };
+
+  const validas = (refs ?? []).filter((r) => Number(r?.posicao) > 0 && Number.isFinite(Number(r?.pontos)))
+    .map((r) => ({ pontos: Number(r.pontos), posicao: Number(r.posicao) }));
+  if (!validas.length) return { rotulo: pkhRotuloElo(pts), certo: false };
+
+  const comMais = validas.filter((r) => r.pontos >= pts); // estão na frente dele (ou empatados)
+  const comMenos = validas.filter((r) => r.pontos <= pts); // estão atrás dele (ou empatados)
+  // o oponente está entre essas posições
+  const piorPossivel = comMenos.length ? Math.min(...comMenos.map((r) => r.posicao)) : null;
+  const melhorPossivel = comMais.length ? Math.max(...comMais.map((r) => r.posicao)) : null;
+
+  let est;
+  if (melhorPossivel != null && piorPossivel != null) {
+    const a = comMais.reduce((x, r) => (r.pontos < x.pontos ? r : x));
+    const b = comMenos.reduce((x, r) => (r.pontos > x.pontos ? r : x));
+    est = a.pontos === b.pontos ? a.posicao : b.posicao + ((a.posicao - b.posicao) * (pts - b.pontos)) / (a.pontos - b.pontos);
+  } else if (piorPossivel != null) {
+    // mais pontos que todas as referências: usa a inclinação das duas maiores, se houver
+    const top = [...validas].sort((x, y) => y.pontos - x.pontos);
+    const [r1, r2] = top;
+    const inclinacao = r2 && r1.pontos !== r2.pontos ? (r2.posicao - r1.posicao) / (r1.pontos - r2.pontos) : 0;
+    est = Math.max(1, r1.posicao - inclinacao * (pts - r1.pontos));
+  } else {
+    const fundo = [...validas].sort((x, y) => x.pontos - y.pontos);
+    const [r1, r2] = fundo;
+    const inclinacao = r2 && r1.pontos !== r2.pontos ? (r1.posicao - r2.posicao) / (r2.pontos - r1.pontos) : 0;
+    est = r1.posicao + inclinacao * (r1.pontos - pts);
+  }
+  est = Math.max(1, Math.round(est));
+
+  const tierEm = (pos) => pkhRank(pts, pos).tierId;
+  // certo quando todas as posições possíveis caem no mesmo elo
+  const melhor = melhorPossivel ?? 1;
+  const pior = piorPossivel ?? Infinity;
+  const certo = tierEm(melhor) === tierEm(Number.isFinite(pior) ? pior : 1e9);
+  const faixa = [melhorPossivel, piorPossivel];
+  if (certo) return { rotulo: pkhRotuloElo(pts, est), certo, posicaoEstimada: est, faixa };
+
+  // longe demais das suas referências (mais de 100 pontos fora delas): não chuta
+  const maxRef = Math.max(...validas.map((r) => r.pontos));
+  const minRef = Math.min(...validas.map((r) => r.pontos));
+  if (pts - maxRef > 100) return { rotulo: `${pkhRotuloElo(pts, piorPossivel)}+`, certo: false, posicaoEstimada: null, faixa };
+  if (minRef - pts > 100) return { rotulo: `até ${pkhRotuloElo(pts, melhorPossivel)}`, certo: false, posicaoEstimada: null, faixa };
+  return { rotulo: pkhRotuloElo(pts, est), certo, posicaoEstimada: est, faixa };
 }

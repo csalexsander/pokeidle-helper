@@ -176,6 +176,8 @@ function pkhMetaDoReplay(reg) {
     resultado: a.resultado,
     duracaoMs: a.duracaoMs,
     delta: typeof reg.meta?.delta === 'number' ? reg.meta.delta : null,
+    pontos: reg.meta?.pontos ?? null,
+    posicao: reg.meta?.posicao ?? null,
     meuNick: reg.meuNick ?? null,
     oponente: reg.meta?.oponente?.nick ?? outro?.nicks.join(', ') ?? null,
     lados: a.lados.map((l) => ({ nicks: l.nicks, pokemons: l.pokemons.map((p) => `${p.nome} Nv ${p.nivel}`) })),

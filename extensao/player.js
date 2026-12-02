@@ -1,6 +1,6 @@
 // Player de replays próprio da extensão. Não usa nada do jogo: lê o replay
 // salvo (atores, golpes e quadros) e desenha tudo num <canvas>.
-/* global PKH_CATEGORIAS, pkhAnalisar, pkhFmtTempo, pkhRank, pkhRotuloElo */
+/* global PKH_CATEGORIAS, pkhAnalisar, pkhFmtTempo, pkhRank, pkhRotuloElo, pkhEstimarElo */
 (async () => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -73,13 +73,30 @@
     }
     const pts = meta.oponente?.pontos;
     if (pts == null) return null;
-    const r = pkhRank(pts);
-    return {
-      elo: pkhRotuloElo(pts),
-      pontos: pts,
-      dica: r.minimo ? 'O replay não traz a colocação do oponente: com 1.500+ pontos ele é Diamante III ou acima (Mestre, Grão-Mestre ou Challenger, conforme a posição no ranking).' : '',
-    };
+    if (pts < 1500) return { elo: pkhRotuloElo(pts), pontos: pts, dica: '' };
+    // a colocação do oponente não vem no replay: estima pelas suas partidas
+    const est = pkhEstimarElo(pts, refsDeElo);
+    let dica = 'O replay não traz a colocação do oponente; o elo foi estimado pelos pontos dele comparados com os seus.';
+    if (est?.posicaoEstimada) dica += ` Posição estimada: ~#${num(est.posicaoEstimada)}.`;
+    if (est && !est.certo) dica += ' Pode variar porque ele está perto de um corte de vaga.';
+    const aprox = est && !est.certo && est.posicaoEstimada ? '~' : '';
+    return { elo: est ? `${aprox}${est.rotulo}` : pkhRotuloElo(pts), pontos: pts, posicao: null, dica };
   }
+
+  // referências para estimar o elo do oponente: esta partida + suas outras
+  // partidas ranqueadas de até 3 dias antes/depois (pontos e posição mudam com o tempo)
+  const refsDeElo = [];
+  if (meta.pontos != null && meta.posicao) refsDeElo.push({ pontos: meta.pontos, posicao: meta.posicao });
+  if (meta.antes != null && meta.posicao) refsDeElo.push({ pontos: meta.antes, posicao: meta.posicao });
+  try {
+    const { pkhIndice = [] } = await chrome.storage.local.get('pkhIndice');
+    const quando = Date.parse(meta.criadoEm ?? reg.salvoEm ?? '') || Date.now();
+    for (const m of pkhIndice) {
+      if (m.id === reg.id || m.categoria !== 'ranqueado' || !m.posicao || m.pontos == null) continue;
+      const t = Date.parse(m.criadoEm ?? m.salvoEm ?? '');
+      if (Number.isFinite(t) && Math.abs(t - quando) <= 3 * 86400000) refsDeElo.push({ pontos: m.pontos, posicao: m.posicao });
+    }
+  } catch { /* sem índice: usa só esta partida */ }
 
   // ---------------------------------------------------------------- posições e limites do campo
   const posInicial = new Map();
