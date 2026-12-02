@@ -635,6 +635,7 @@
       border-bottom: 1px solid #3a2d55; font-weight: 600; font-size: 11px; color: #b8a9d9; }
     .topo span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .topo button { all: unset; cursor: pointer; padding: 0 4px; font-size: 13px; color: #b8a9d9; }
+    .topo button:hover { color: #fff; }
     .menu { padding: 4px; border-bottom: 1px solid #3a2d55; background: #1d1530; }
     .menu[hidden] { display: none; }
     .menu button { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 12px; color: #ece6f7; }
@@ -645,8 +646,8 @@
     .menu .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #cfc4ea; transition: .15s; }
     .menu .sw.on { background: #5ad16b; }
     .menu .sw.on::after { transform: translateX(12px); background: #fff; }
-    .minimizado .corpo, .minimizado .menu { display: none; }
-    .minimizado .topo { border-bottom: 0; }
+    .compacto .corpo { padding-bottom: 6px; }
+    .compacto .rec { margin-top: 6px; }
     .corpo { padding: 0 10px 8px; max-height: 75vh; overflow: auto; user-select: text; }
 
     .rec { margin: 8px -2px 4px; padding: 8px 10px; border-radius: 8px;
@@ -721,8 +722,8 @@
     host.id = 'pokeidle-helper';
     const sombra = host.attachShadow({ mode: 'open' });
     sombra.innerHTML = `<style>${CSS}</style>
-      <div class="painel${minimizado ? ' minimizado' : ''}">
-        <div class="topo"><span class="tit">⚔️ PokeIdle Helper</span><button class="cfg" title="Opções">⚙</button><button class="min" title="Minimizar">${minimizado ? '▢' : '–'}</button></div>
+      <div class="painel${minimizado ? ' compacto' : ''}">
+        <div class="topo"><span class="tit">⚔️ PokeIdle Helper</span><button class="cfg" title="Opções">⚙</button><button class="min" title="${minimizado ? 'Mostrar tudo' : 'Só o recomendado'}">${minimizado ? '▣' : '◧'}</button><button class="fechar" title="Fechar painel (Alt+Shift+P abre de novo)">✕</button></div>
         <div class="menu" hidden></div>
         <div class="corpo"></div>
       </div>`;
@@ -754,11 +755,22 @@
       }
     });
     const btn = sombra.querySelector('.min');
+    // ◧ compacto: deixa só o Pokémon recomendado
     btn.addEventListener('click', () => {
       minimizado = !minimizado;
-      raiz.classList.toggle('minimizado', minimizado);
-      btn.textContent = minimizado ? '▢' : '–';
+      raiz.classList.toggle('compacto', minimizado);
+      btn.textContent = minimizado ? '▣' : '◧';
+      btn.title = minimizado ? 'Mostrar tudo' : 'Só o recomendado';
       try { localStorage.setItem('pkHelper.min', minimizado ? '1' : '0'); } catch { /* ok */ }
+      ultimoHtml = '';
+      render();
+    });
+    // ✕ fecha: o mesmo que desligar o painel na configuração
+    sombra.querySelector('.fechar').addEventListener('click', () => {
+      menu.hidden = true;
+      aplicarConfig({ ...config, painel: false });
+      salvarConfig({ painel: false });
+      avisar('Painel fechado · Alt+Shift+P abre de novo');
     });
 
     try {
@@ -794,8 +806,7 @@
     const gravando = !!config.replays?.ativo;
     menu.innerHTML = `
       <button data-op="replays"><span>Gravar replays de PvP</span><i class="sw${gravando ? ' on' : ''}"></i></button>
-      <button data-op="ver"><span>Ver replays salvos</span><b>${qtdReplays ?? ''}</b></button>
-      <button data-op="esconder"><span>Esconder painel</span><small>Alt+Shift+P</small></button>`;
+      <button data-op="ver"><span>Ver replays salvos</span><b>${qtdReplays ?? ''}</b></button>`;
   }
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -875,6 +886,7 @@
     if (z?.semFarm) return '<div class="vazio">Fora de uma zona de farm.</div>';
     const grupos = gruposDaZona();
     if (!grupos.length) return '<div class="vazio">Entre numa zona de farm para ver os Pokémon dela.</div>';
+    if (minimizado && !grupos.some((g) => g.tipos.length)) return '<div class="vazio">Descobrindo os tipos da zona…</div>';
 
     let topo = '';
     let resto = '';
@@ -884,6 +896,7 @@
       const melhor = party.find((a) => a.vivo) ?? null;
       const ativo = party.find((a) => a.pk.id === estado.eu.activeId) ?? null;
       topo = htmlRecomendado(melhor, ativo, alvos.length > 1 ? alvos[0].nomes[0] : null);
+      if (minimizado) return topo || '<div class="vazio">Nenhum Pokémon da party para recomendar.</div>';
       const outros = party.filter((a) => a !== melhor);
       if (outros.length) resto += `<div class="titulo">Resto da party</div>${outros.map(htmlPk).join('')}`;
       if (melhorCaixa && melhorCaixa.vivo && melhor

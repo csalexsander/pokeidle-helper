@@ -150,11 +150,14 @@ Clique no **ícone da extensão** na barra do navegador para abrir as configura�
 
 ### Direto no jogo (engrenagem ⚙)
 
-O painel de batalha tem uma **engrenagem ⚙** no topo com o essencial, sem sair do jogo:
+No topo do painel de batalha ficam três botões:
 
-- **Gravar replays de PvP:** liga ou desliga a gravação;
-- **Ver replays salvos:** abre a lista de replays numa janela por cima do jogo (feche no ✕ ou com Esc). Dá para assistir dali mesmo;
-- **Esconder painel:** some com o painel. Para trazer de volta, aperte **Alt+Shift+P** (o atalho também esconde).
+- **◧ Compacto:** deixa só o Pokémon recomendado para a área. Clique de novo (▣) para ver tudo;
+- **✕ Fechar:** o mesmo que desligar o painel na configuração. **Alt+Shift+P** abre de novo;
+- **⚙ Engrenagem:** o essencial, sem sair do jogo:
+
+  - **Gravar replays de PvP:** liga ou desliga a gravação;
+  - **Ver replays salvos:** abre a lista de replays numa janela por cima do jogo (feche no ✕ ou com Esc). Dá para assistir dali mesmo;
 
 ---
 
