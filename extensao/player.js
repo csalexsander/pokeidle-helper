@@ -1,6 +1,6 @@
 // Player de replays próprio da extensão. Não usa nada do jogo: lê o replay
 // salvo (atores, golpes e quadros) e desenha tudo num <canvas>.
-/* global PKH_CATEGORIAS, pkhAnalisar, pkhFmtTempo, pkhRank, pkhRotuloElo, pkhEstimarElo, pkhObservacoes */
+/* global PKH_CATEGORIAS, PKH_PASSIVAS, pkhAnalisar, pkhFmtTempo, pkhRank, pkhRotuloElo, pkhEstimarElo, pkhObservacoes */
 (async () => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -185,6 +185,7 @@
         morto: false, fora: false,
         dano: 0, abates: 0,
         tipo: null, // tipo do primeiro golpe (para a cor)
+        status: new Map(), // passivas ativas nele: id -> até quando (ms)
       });
     }
     idx = 0;
@@ -218,7 +219,7 @@
         atk.dano += util;
       }
       const ef = (Number(ef100) || 0) / 100;
-      efeitos.push({ t, de, para, dano, ef, tipo: g.t, golpe: g.n });
+      efeitos.push({ kind: 'golpe', t, de, para, dano, ef, tipo: g.t, golpe: g.n });
       // todo golpe entra no registro
       if (atk) {
         const efTxt = ef === 0 ? ' · sem efeito' : ef > 1 ? ` · super efetivo (${+ef.toFixed(2)}×)` : ef < 1 ? ` · pouco efetivo (${+ef.toFixed(2)}×)` : '';
@@ -234,6 +235,72 @@
       }
       if (alvo) alvo.hp = Math.max(0, alvo.hp - util);
     }
+    // ---- habilidades (passivas)
+    const tabPas = Array.isArray(rep.pas) ? rep.pas : [];
+    const infoPas = (i) => {
+      const id = tabPas[i]?.id;
+      return { id, ...(PKH_PASSIVAS[id] ?? { nome: tabPas[i]?.n ?? id ?? 'habilidade', icone: '✦', tipo: tabPas[i]?.t }) };
+    };
+    const nomeAtor = (s) => est.get(s)?.a.n ?? '?';
+    // golpe dado confuso: [confuso, vítima, golpe, dano, ef×100, stab, …]
+    for (let i = 0; Array.isArray(q.cf) && i + 6 < q.cf.length; i += 7) {
+      const [de, para, gi, dano, ef100] = q.cf.slice(i, i + 5);
+      const g = golpes[gi] ?? {};
+      const atk = est.get(de);
+      const alvo = est.get(para);
+      const util = alvo ? Math.min(dano || 0, Math.max(0, alvo.hp)) : (dano || 0);
+      if (alvo) alvo.hp = Math.max(0, alvo.hp - util);
+      if (atk && alvo && alvo.g !== atk.g) atk.dano += util;
+      efeitos.push({ kind: 'confuso', t, de, para, dano, ef: (Number(ef100) || 0) / 100, tipo: g.t, golpe: g.n });
+      efeitos.push({ kind: 'texto', t, para: de, txt: '💫 confuso', cor: '#ef4179' });
+      registro.push({ t, tipo: 'habilidade', g: atk?.g, txt: `💫 ${nomeAtor(de)} atacou confuso ${nomeAtor(para)}${alvo && atk && alvo.g === atk.g ? ' (aliado!)' : ''}: ${g.n ?? 'golpe'} · ${num(util)} de dano` });
+    }
+    // dano de passiva: [fonte, alvo, passiva, dano]
+    for (let i = 0; Array.isArray(q.pd) && i + 3 < q.pd.length; i += 4) {
+      const [de, para, pi, dano] = q.pd.slice(i, i + 4);
+      const info = infoPas(pi);
+      const fonte = est.get(de);
+      const alvo = est.get(para);
+      const util = alvo ? Math.min(dano || 0, Math.max(0, alvo.hp)) : (dano || 0);
+      if (alvo) alvo.hp = Math.max(0, alvo.hp - util);
+      if (fonte && fonte !== alvo) fonte.dano += util;
+      efeitos.push({ kind: 'passiva', t, para, dano: util, icone: info.icone, tipo: info.tipo });
+      registro.push({ t, tipo: 'habilidade', g: fonte?.g, txt: `${info.icone} ${info.nome} de ${nomeAtor(de)} → ${nomeAtor(para)} · ${num(util)} de dano` });
+    }
+    // cura de passiva: [fonte, alvo, passiva, cura]
+    for (let i = 0; Array.isArray(q.cu) && i + 3 < q.cu.length; i += 4) {
+      const [de, para, pi, cura] = q.cu.slice(i, i + 4);
+      const info = infoPas(pi);
+      efeitos.push({ kind: 'cura', t, para, dano: cura, icone: info.icone });
+      registro.push({ t, tipo: 'habilidade', g: est.get(para)?.g, txt: `${info.icone} ${info.nome}: ${nomeAtor(para)} curou ${num(cura)}${de !== para ? ` (de ${nomeAtor(de)})` : ''}` });
+    }
+    // esquiva: [atacante, quem esquivou, …]
+    for (let i = 0; Array.isArray(q.ds) && i + 2 < q.ds.length; i += 3) {
+      efeitos.push({ kind: 'texto', t, para: q.ds[i + 1], txt: '🕳️ esquivou', cor: '#d9a65a' });
+      registro.push({ t, tipo: 'habilidade', g: est.get(q.ds[i + 1])?.g, txt: `🕳️ ${nomeAtor(q.ds[i + 1])} esquivou do golpe de ${nomeAtor(q.ds[i])}` });
+    }
+    // golpe que falhou (paralisia): [atacante, …]
+    for (let i = 0; Array.isArray(q.fl) && i + 2 < q.fl.length; i += 3) {
+      efeitos.push({ kind: 'texto', t, para: q.fl[i], txt: '🌩️ falhou', cor: '#fac000' });
+      registro.push({ t, tipo: 'habilidade', g: est.get(q.fl[i])?.g, txt: `🌩️ ${nomeAtor(q.fl[i])} falhou o golpe (paralisado)` });
+    }
+    // ativação: [dono, passiva, alvo]
+    for (let i = 0; Array.isArray(q.pv) && i + 2 < q.pv.length; i += 3) {
+      const info = infoPas(q.pv[i + 1]);
+      const alvo = q.pv[i + 2];
+      efeitos.push({ kind: 'texto', t, para: q.pv[i], txt: `${info.icone} ${info.nome}`, cor: COR_TIPO[info.tipo] ?? '#fff' });
+      registro.push({ t, tipo: 'habilidade', g: est.get(q.pv[i])?.g, txt: `${info.icone} ${nomeAtor(q.pv[i])} usou ${info.nome}${alvo && alvo !== q.pv[i] && est.get(alvo) ? ` em ${nomeAtor(alvo)}` : ''}` });
+    }
+    // estados: [slot, passiva, duração ms] (-1 = sem prazo, 0 = acabou)
+    for (let i = 0; Array.isArray(q.st) && i + 2 < q.st.length; i += 3) {
+      const e = est.get(q.st[i]);
+      const info = infoPas(q.st[i + 1]);
+      if (!e || !info.id) continue;
+      const dur = Number(q.st[i + 2]) || 0;
+      if (!dur) e.status.delete(info.id);
+      else e.status.set(info.id, { ate: dur > 0 ? t + dur : Infinity, icone: info.icone });
+    }
+
     for (let i = 0; Array.isArray(q.h) && i + 1 < q.h.length; i += 2) {
       const e = est.get(q.h[i]);
       if (e) e.hp = q.h[i + 1];
@@ -248,7 +315,7 @@
     }
     for (const s of Array.isArray(q.m) ? q.m : []) {
       const e = est.get(s);
-      if (e) { e.morto = true; e.hp = 0; }
+      if (e) { e.morto = true; e.hp = 0; e.status.clear(); }
     }
     for (const s of Array.isArray(q.x) ? q.x : []) {
       const e = est.get(s);
@@ -363,6 +430,7 @@
 
     // golpes (linha + projétil)
     for (const x of efeitos) {
+      if (x.kind !== 'golpe' && x.kind !== 'confuso') continue;
       const k = (t - x.t) / MS_TIRO;
       if (k < 0 || k > 1) continue;
       const a = est.get(x.de);
@@ -449,6 +517,14 @@
         ctx.fillRect(p.x - bw / 2, by, bw, bh);
         ctx.fillStyle = k > 0.5 ? '#5ad16b' : k > 0.2 ? '#f2c14e' : '#ff6b5a';
         ctx.fillRect(p.x - bw / 2, by, bw * k, bh);
+        // habilidades ativas nele (queimado, envenenado, Rocky Helmet…)
+        const ativos = [...e.status.values()].filter((v) => v.ate > t).map((v) => v.icone);
+        if (ativos.length) {
+          ctx.font = `${Math.max(9, Math.min(13, raio * 0.5))}px system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(ativos.join(''), p.x, by - 1);
+        }
       }
       ctx.globalAlpha = 1;
       if (escala >= 46) rotulo(`${e.a.n} · Nv ${e.a.nv ?? '?'}`, p.x, p.y + raio + 11, e.morto ? '#6d6189' : '#ece6f7', 10);
@@ -458,13 +534,22 @@
     // números de dano
     for (const x of efeitos) {
       const k = (t - x.t) / MS_NUMERO;
-      if (k < 0 || k > 1 || !(x.dano > 0)) continue;
+      if (k < 0 || k > 1) continue;
       const b = est.get(x.para);
       if (!b) continue;
       const pb = px(posEm(b, t));
-      const cor = x.ef === 0 ? '#9a8fb5' : x.ef > 1 ? '#ffd84d' : x.ef < 1 ? '#b5aacb' : '#ffffff';
       ctx.globalAlpha = 1 - k;
-      rotulo(`-${num(x.dano)}${x.ef > 1 ? '!' : ''}`, pb.x + raio * 0.6, pb.y - raio - 14 - k * 22, cor, x.ef > 1 ? 13 : 11, true);
+      const y = pb.y - raio - 14 - k * 22;
+      if (x.kind === 'texto') {
+        rotulo(x.txt, pb.x, y - 12, x.cor ?? '#fff', 10, true);
+      } else if (x.kind === 'cura') {
+        rotulo(`${x.icone ?? ''}+${num(x.dano)}`, pb.x - raio * 0.6, y, '#7ee08a', 12, true);
+      } else if (x.kind === 'passiva') {
+        if (x.dano > 0) rotulo(`${x.icone ?? ''}-${num(x.dano)}`, pb.x - raio * 0.6, y + 6, COR_TIPO[x.tipo] ?? '#fff', 11, true);
+      } else if (x.dano > 0) {
+        const cor = x.ef === 0 ? '#9a8fb5' : x.ef > 1 ? '#ffd84d' : x.ef < 1 ? '#b5aacb' : '#ffffff';
+        rotulo(`-${num(x.dano)}${x.ef > 1 ? '!' : ''}`, pb.x + raio * 0.6, y, cor, x.ef > 1 ? 13 : 11, true);
+      }
       ctx.globalAlpha = 1;
     }
   }
@@ -548,6 +633,7 @@
     const passa = (r) => {
       if (filtro === 'abates') return r.tipo === 'abate';
       if (filtro === 'grandes') return r.tipo === 'abate' || r.grande;
+      if (filtro === 'habilidades') return r.tipo === 'habilidade';
       if (filtro === 'meu') return r.g === (meuG ?? 0);
       if (filtro === 'oponente') return r.g === 1 - (meuG ?? 0);
       return true;
@@ -623,18 +709,63 @@
       ? abates.map((e) => `<div style="border-left:2px solid ${COR_LADO[e.g] ?? '#555'};padding-left:6px">${ir(e.t, `${e.atacante} derrotou ${e.vitima}`)}</div>`).join('')
       : '<span class="mudo">Nenhum abate.</span>';
 
-    // 2) quem fez o dano, por time
-    const barras = a.lados.map((l) => {
-      const total = l.danoTotal || 1;
-      const linhas = [...l.pokemons].sort((x, y) => y.danoCausado - x.danoCausado).map((p) => {
-        const pct = p.danoCausado / total;
-        return `<div class="linha" title="${esc(`${p.nome} Nv ${p.nivel}: ${num(p.danoCausado)} de dano causado, ${num(p.danoRecebido)} recebido, ${p.abates} abate(s)`)}">
-          <span class="nm">${esc(p.nome)} <span class="mudo">Nv ${num(p.nivel)}</span></span>
-          <span class="br"><b style="width:${(pct * 100).toFixed(1)}%;background:${COR_LADO[l.g]}"></b></span>
-          <span class="vl">${Math.round(pct * 100)}%${p.abates ? ` · ${p.abates}☠` : ''}</span></div>`;
+    // 2) desempenho por Pokémon em abas: dano causado / dano aguentado / participação
+    const blocoPorTime = (fnValor, fnTexto, fnDica, ordenar) => a.lados.map((l) => {
+      const lista = [...l.pokemons].sort(ordenar);
+      const max = Math.max(1e-9, ...lista.map(fnValor));
+      const linhas = lista.map((p) => {
+        const v = fnValor(p);
+        return `<div class="linha" title="${esc(fnDica(p))}">
+          <span class="nm">${esc(p.nome)} <span class="mudo">Nv ${num(p.nivel)}</span>${p.habilidade ? ` <span title="${esc(PKH_PASSIVAS[p.habilidade]?.nome ?? p.habilidade)}">${PKH_PASSIVAS[p.habilidade]?.icone ?? '✦'}</span>` : ''}</span>
+          <span class="br"><b style="width:${((v / max) * 100).toFixed(1)}%;background:${COR_LADO[l.g]}"></b></span>
+          <span class="vl">${fnTexto(p, l)}</span></div>`;
       }).join('');
-      return `<div class="sub">${nomeG(l.g)} · ${num(l.danoTotal)} de dano no total</div>${linhas}`;
+      return `<div class="sub">${nomeG(l.g)}</div>${linhas}`;
     }).join('');
+    const dica = (p) => `${p.nome} Nv ${p.nivel}: causou ${num(p.danoCausado)} (${num(p.danoGolpes)} em golpes, ${num(p.danoHabilidade)} de habilidade), recebeu ${num(p.danoRecebido)} em ${p.golpesRecebidos} golpe(s), curou ${num(p.curaRecebida)}, ${p.abates} abate(s), ${pkhFmtTempo(p.tempoVivo)} em campo`;
+    const abaCausado = blocoPorTime(
+      (p) => p.danoCausado,
+      (p, l) => `${Math.round((p.danoCausado / (l.danoTotal || 1)) * 100)}%${p.abates ? ` · ${p.abates}☠` : ''}`,
+      dica, (x, y) => y.danoCausado - x.danoCausado,
+    );
+    const abaAguentou = blocoPorTime(
+      (p) => p.danoRecebido + p.curaRecebida,
+      (p) => `${num(p.danoRecebido)}${p.curaRecebida ? ` · +${num(p.curaRecebida)}` : ''}${p.desvios ? ` · ${p.desvios}🕳️` : ''}`,
+      dica, (x, y) => (y.danoRecebido + y.curaRecebida) - (x.danoRecebido + x.curaRecebida),
+    );
+    const abaParticipacao = blocoPorTime(
+      (p) => p.participacao,
+      (p) => `${Math.round(p.participacao * 100)}% · ${p.ataques} golpes`,
+      dica, (x, y) => y.participacao - x.participacao || y.ataques - x.ataques,
+    );
+    const abas = `
+      <div class="abas" role="tablist">
+        <button class="on" data-aba="causado">Quem fez o dano</button>
+        <button data-aba="aguentou">Quem aguentou o dano</button>
+        <button data-aba="participacao">Participação</button>
+      </div>
+      <div class="barras" data-painel="causado">${abaCausado}</div>
+      <div class="barras hidden" data-painel="aguentou"><div class="nota">Dano recebido (sem contar o que passou do HP) · +cura recebida · 🕳️ esquivas</div>${abaAguentou}</div>
+      <div class="barras hidden" data-painel="participacao"><div class="nota">Tempo em campo (% da partida) e golpes dados</div>${abaParticipacao}</div>`;
+
+    // habilidades (passivas)
+    const comHab = [...a.lados[0].pokemons, ...a.lados[1].pokemons].filter((p) => p.habilidade || p.status.size || p.falhas || p.golpesConfusos || p.desvios);
+    const habilidades = comHab.length ? `<ul>${comHab.map((p) => {
+      const partes = [];
+      if (p.habilidade) {
+        const info = PKH_PASSIVAS[p.habilidade] ?? { nome: p.habilidade, icone: '✦', desc: '' };
+        let txt = `<b>${info.icone} ${esc(info.nome)}</b> <span class="mudo">(${esc(info.desc)})</span>: disparou ${p.ativacoes}×`;
+        if (p.danoHabilidade) txt += `, ${num(p.danoHabilidade)} de dano`;
+        if (p.curaFeita) txt += `, curou ${num(p.curaFeita)}`;
+        partes.push(txt);
+      }
+      if (p.status.size) partes.push(`sofreu ${[...p.status.entries()].map(([id, n]) => `${PKH_PASSIVAS[id]?.icone ?? ''} ${esc(PKH_PASSIVAS[id]?.nome ?? id)} ×${n}`).join(', ')}`);
+      if (p.danoHabilidadeRecebido) partes.push(`levou ${num(p.danoHabilidadeRecebido)} de dano de habilidades`);
+      if (p.falhas) partes.push(`falhou ${p.falhas} golpe(s)`);
+      if (p.golpesConfusos) partes.push(`atacou confuso ${p.golpesConfusos}×${p.danoEmAliados ? ` (${num(p.danoEmAliados)} nos aliados)` : ''}`);
+      if (p.desvios) partes.push(`esquivou ${p.desvios}×`);
+      return `<li><span style="color:${COR_LADO[p.g]}">●</span> <b>${esc(p.nome)}</b>: ${partes.join('; ')}</li>`;
+    }).join('')}</ul>` : '<span class="mudo">Nenhuma habilidade apareceu nesta partida.</span>';
 
     // 3) efetividade dos golpes, por time
     const efet = a.lados.map((l) => {
@@ -660,13 +791,21 @@
 
     $('resumo').innerHTML = `
       <h2>Resumo da partida</h2>
-      <div class="card"><h3>Quem fez o dano</h3><div class="barras">${barras}</div></div>
+      <div class="card">${abas}</div>
       <div class="card"><h3>Observações</h3>${obs ? `<ul>${obs}</ul>` : '<span class="mudo">Nada a destacar.</span>'}</div>
       <div class="card momentos"><h3>Abates, em ordem</h3>${momentos}</div>
       <div class="card"><h3>Efetividade dos golpes</h3>${efet}</div>
+      <div class="card"><h3>Habilidades (passivas)</h3>${habilidades}</div>
       <div class="card"><h3>Maiores golpes</h3><ul>${grandes || '<li class="mudo">—</li>'}</ul></div>`;
   }
   $('resumo').addEventListener('click', (e) => {
+    const aba = e.target.closest('button[data-aba]');
+    if (aba) {
+      const card = aba.closest('.card');
+      for (const b of card.querySelectorAll('button[data-aba]')) b.classList.toggle('on', b === aba);
+      for (const d of card.querySelectorAll('[data-painel]')) d.classList.toggle('hidden', d.dataset.painel !== aba.dataset.aba);
+      return;
+    }
     const alvo = e.target.closest('[data-ir]');
     if (!alvo) return;
     tempo = Math.max(0, Number(alvo.dataset.ir) - 1500);

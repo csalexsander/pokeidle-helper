@@ -9,7 +9,7 @@
 //               h: [slot, hp] × N                              (HP depois do quadro)
 //               m: [slots que desmaiaram]
 //               e: [{ k: 'abate', a: nick, ap: pokémon, as: slot, p: vítima, v: nick da vítima }] }]
-/* exported PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhObservacoes */
+/* exported PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhObservacoes, PKH_PASSIVAS */
 
 const PKH_NOME_TIPO = {
   NORMAL: 'Normal', FIRE: 'Fogo', WATER: 'Água', GRASS: 'Planta', ELECTRIC: 'Elétrico',
@@ -18,12 +18,35 @@ const PKH_NOME_TIPO = {
   DARK: 'Sombrio', STEEL: 'Aço', FAIRY: 'Fada',
 };
 
+// Habilidades (passivas) do PvP, iguais às de shared/pvp-passivas.mjs do jogo.
+// A descrição é um resumo dos parâmetros que o jogo usa.
+const PKH_PASSIVAS = {
+  rocky_helmet: { nome: 'Rocky Helmet', tipo: 'ROCK', icone: '⛰️', desc: 'devolve 20% do dano recebido a quem atacou' },
+  rain_dance: { nome: 'Rain Dance', tipo: 'WATER', icone: '🌧️', desc: 'no início: +20% de dano e recarga 10% menor' },
+  swarm: { nome: 'Swarm', tipo: 'BUG', icone: '🐝', desc: 'no início: +35% de dano (+5% por inseto no time, até 50%)' },
+  intimidate: { nome: 'Intimidate', tipo: 'DRAGON', icone: '🐉', desc: 'no início: inimigos causam 20% menos dano' },
+  iron_defense: { nome: 'Iron Defense', tipo: 'STEEL', icone: '🔩', desc: 'no início: +35% de defesa' },
+  burn: { nome: 'Burn', tipo: 'FIRE', icone: '🔥', desc: 'queima: 4% do HP por segundo durante 5s' },
+  poison: { nome: 'Poison', tipo: 'POISON', icone: '☠️', desc: 'envenena: 1,5% do HP por segundo durante 12s' },
+  freeze: { nome: 'Freeze', tipo: 'ICE', icone: '❄️', desc: 'congela por 2,5s; o alvo recebe +20% de dano' },
+  paralyze: { nome: 'Paralyze', tipo: 'ELECTRIC', icone: '🌩️', desc: 'paralisa por 12s: recarga 30% maior e 25% de chance de falhar o golpe' },
+  leech_seed: { nome: 'Leech Seed', tipo: 'GRASS', icone: '🌱', desc: 'drena 1,5% do HP por segundo durante 10s e cura quem plantou' },
+  dig: { nome: 'Dig', tipo: 'GROUND', icone: '🕳️', desc: 'esquiva de golpes' },
+  confusion: { nome: 'Confusion', tipo: 'PSYCHIC', icone: '💫', desc: 'confunde: o alvo pode acertar os próprios aliados' },
+  fear: { nome: 'Fear', tipo: 'GHOST', icone: '👻', desc: 'medo por 4s: o alvo recua' },
+  rock_smash: { nome: 'Rock Smash', tipo: 'FIGHTING', icone: '👊', desc: 'o alvo perde 20% de defesa por 15s' },
+  whirlwind: { nome: 'Whirlwind', tipo: 'FLYING', icone: '🌪️', desc: 'empurra o alvo (+15% de dano)' },
+  assurance: { nome: 'Assurance', tipo: 'DARK', icone: '🌑', desc: 'golpe extra de 25% em alvos feridos' },
+  charm: { nome: 'Charm', tipo: 'FAIRY', icone: '💗', desc: 'empurra o alvo (+10% de dano)' },
+  recover: { nome: 'Recover', tipo: 'NORMAL', icone: '💚', desc: 'cura 20% do HP quando cai abaixo de 50%' },
+};
+
 const PKH_PROMPT_IA = `Você é um analista experiente de PvP do jogo pokeidle.io (um jogo idle de Pokémon em que as batalhas são automáticas: cada jogador monta o time e a formação, e os Pokémon lutam sozinhos).
 
 Abaixo está o resumo de uma partida minha, gerado a partir do replay oficial do jogo. Analise e me responda em português:
 1. Por que a partida terminou com esse resultado? Quais foram os momentos decisivos?
 2. Quais Pokémon do meu time renderam bem e quais foram peso morto (pouco dano, morreram cedo, nível baixo demais)?
-3. Como foram os matchups de tipo? Onde eu levei desvantagem?
+3. Como foram os matchups de tipo e as habilidades (passivas)? Onde eu levei desvantagem?
 4. O que eu deveria mudar no time ou na formação para a próxima partida contra um time parecido? Seja concreto (trocar X por algo do tipo Y, subir o nível de Z, etc.).
 
 Se algum dado não for suficiente para concluir algo, diga isso em vez de inventar.`;
@@ -66,11 +89,32 @@ function pkhAnalisar(reg) {
       morreuEm: null,
       golpes: new Map(), // nome -> { usos, dano, tipo, efSoma }
       maiorGolpe: null,
+      habilidade: a.pas ?? null, // id da passiva (ex.: rocky_helmet)
+      danoGolpes: 0,
+      danoHabilidade: 0, // dano causado pela passiva (queimadura, veneno, Rocky Helmet…)
+      danoHabilidadeRecebido: 0,
+      curaRecebida: 0,
+      curaFeita: 0,
+      golpesRecebidos: 0, // quantas vezes foi alvo (foco do inimigo)
+      ativacoes: 0, // vezes que a passiva dele disparou
+      desvios: 0, // golpes que ele esquivou
+      falhas: 0, // golpes que ele falhou (paralisia)
+      golpesConfusos: 0, // golpes que deu confuso
+      danoEmAliados: 0,
+      status: new Map(), // passiva sofrida -> vezes (queimado, envenenado…)
     });
   }
 
   const eventos = [];
   const golpesGrandes = [];
+  const tabelaPas = Array.isArray(rep.pas) ? rep.pas : [];
+  const pasDe = (i) => tabelaPas[i]?.id ?? null;
+  const usoPassiva = new Map(); // id -> { ativacoes, dano, cura, desvios, falhas, confusos, status }
+  const uso = (id) => {
+    if (!usoPassiva.has(id)) usoPassiva.set(id, { ativacoes: 0, dano: 0, cura: 0, desvios: 0, falhas: 0, confusos: 0, status: 0 });
+    return usoPassiva.get(id);
+  };
+  const lado = (slot) => pokemons.get(slot)?.g;
   const quadros = (Array.isArray(rep.quadros) ? rep.quadros : []).slice().sort((x, y) => (x.t ?? 0) - (y.t ?? 0));
   for (const q of quadros) {
     const t = q.t ?? 0;
@@ -85,6 +129,7 @@ function pkhAnalisar(reg) {
       if (alvo) alvo.hp = Math.max(0, alvo.hp - util);
       if (atk) {
         atk.danoCausado += util;
+        atk.danoGolpes += util;
         atk.ataques++;
         if (ef > 1) atk.superEfetivos++;
         else if (ef === 0) atk.imunes++;
@@ -96,9 +141,74 @@ function pkhAnalisar(reg) {
         atk.golpes.set(g.n, reg2);
         if (!atk.maiorGolpe || dano > atk.maiorGolpe.dano) atk.maiorGolpe = { golpe: g.n, dano, ef, t };
       }
-      if (alvo) alvo.danoRecebido += util;
+      if (alvo) { alvo.danoRecebido += util; alvo.golpesRecebidos++; }
       if (atk && alvo && dano > 0) golpesGrandes.push({ t, de: atk, para: alvo, golpe: g.n, tipo: g.t, dano, util, ef, stab: stab === 1 });
     }
+    // golpes dados confuso: [confuso, vítima, golpe, dano, ef×100, stab, …]
+    for (let i = 0; Array.isArray(q.cf) && i + 6 < q.cf.length; i += 7) {
+      const [de, para, gi, dano] = q.cf.slice(i, i + 4);
+      const atk = pokemons.get(de);
+      const alvo = pokemons.get(para);
+      const util = alvo ? Math.min(dano || 0, Math.max(0, alvo.hp)) : (dano || 0);
+      if (alvo) { alvo.hp = Math.max(0, alvo.hp - util); alvo.danoRecebido += util; }
+      if (atk) {
+        atk.golpesConfusos++;
+        if (alvo && alvo.g === atk.g) atk.danoEmAliados += util;
+        else atk.danoCausado += util;
+      }
+      uso('confusion').confusos++;
+      eventos.push({ t, tipo: 'confuso', de: atk?.nome, para: alvo?.nome, dano: util, golpe: golpes[gi]?.n });
+    }
+    // dano de passiva: [fonte, alvo, passiva, dano]
+    for (let i = 0; Array.isArray(q.pd) && i + 3 < q.pd.length; i += 4) {
+      const [de, para, pi, dano] = q.pd.slice(i, i + 4);
+      const fonte = pokemons.get(de);
+      const alvo = pokemons.get(para);
+      const util = alvo ? Math.min(dano || 0, Math.max(0, alvo.hp)) : (dano || 0);
+      if (alvo) { alvo.hp = Math.max(0, alvo.hp - util); alvo.danoRecebido += util; alvo.danoHabilidadeRecebido += util; }
+      if (fonte && fonte !== alvo) { fonte.danoCausado += util; fonte.danoHabilidade += util; }
+      const id = pasDe(pi);
+      if (id) uso(id).dano += util;
+    }
+    // cura de passiva: [fonte, alvo, passiva, cura]
+    for (let i = 0; Array.isArray(q.cu) && i + 3 < q.cu.length; i += 4) {
+      const [de, para, pi, cura] = q.cu.slice(i, i + 4);
+      const fonte = pokemons.get(de);
+      const alvo = pokemons.get(para);
+      if (alvo) alvo.curaRecebida += cura || 0;
+      if (fonte) fonte.curaFeita += cura || 0;
+      const id = pasDe(pi);
+      if (id) uso(id).cura += cura || 0;
+    }
+    // esquivas: [atacante, quem esquivou, …]
+    for (let i = 0; Array.isArray(q.ds) && i + 2 < q.ds.length; i += 3) {
+      const alvo = pokemons.get(q.ds[i + 1]);
+      if (alvo) alvo.desvios++;
+      uso('dig').desvios++;
+    }
+    // golpes que falharam (paralisia): [atacante, …]
+    for (let i = 0; Array.isArray(q.fl) && i + 2 < q.fl.length; i += 3) {
+      const atk = pokemons.get(q.fl[i]);
+      if (atk) atk.falhas++;
+      uso('paralyze').falhas++;
+    }
+    // ativações: [dono, passiva, alvo]
+    for (let i = 0; Array.isArray(q.pv) && i + 2 < q.pv.length; i += 3) {
+      const dono = pokemons.get(q.pv[i]);
+      if (dono) dono.ativacoes++;
+      const id = pasDe(q.pv[i + 1]);
+      if (id) uso(id).ativacoes++;
+    }
+    // estados aplicados: [slot, passiva, duração] (0 = acabou)
+    for (let i = 0; Array.isArray(q.st) && i + 2 < q.st.length; i += 3) {
+      const alvo = pokemons.get(q.st[i]);
+      const id = pasDe(q.st[i + 1]);
+      const dur = Number(q.st[i + 2]) || 0;
+      if (!alvo || !id || dur <= 0) continue; // -1 = passiva fixa do próprio Pokémon
+      alvo.status.set(id, (alvo.status.get(id) ?? 0) + 1);
+      uso(id).status++;
+    }
+
     for (let i = 0; Array.isArray(q.h) && i + 1 < q.h.length; i += 2) {
       const p = pokemons.get(q.h[i]);
       if (p) p.hp = q.h[i + 1];
@@ -152,12 +262,19 @@ function pkhAnalisar(reg) {
   const resultado = meuG == null || vencedorG == null ? 'indefinido' : vencedorG === meuG ? 'vitoria' : 'derrota';
   golpesGrandes.sort((x, y) => y.dano - x.dano);
 
+  const duracaoMs = rep.dur ?? meta.duracaoMs ?? (quadros.at(-1)?.t ?? 0);
+  for (const p of pokemons.values()) {
+    p.tempoVivo = p.morreuEm ?? duracaoMs;
+    p.participacao = duracaoMs ? Math.min(1, p.tempoVivo / duracaoMs) : 1;
+  }
+  for (const l of lados) l.danoRecebidoTotal = l.pokemons.reduce((s2, p) => s2 + p.danoRecebido, 0);
   return {
     lados,
     meuG,
     vencedorG,
     resultado,
-    duracaoMs: rep.dur ?? meta.duracaoMs ?? (quadros.at(-1)?.t ?? 0),
+    habilidades: [...usoPassiva.entries()].map(([id, u]) => ({ id, ...u, info: PKH_PASSIVAS[id] ?? { nome: id, icone: '✦', desc: '' } })),
+    duracaoMs,
     eventos,
     maioresGolpes: golpesGrandes.slice(0, 8),
     passivas: Array.isArray(rep.pas) ? rep.pas : [],
@@ -234,6 +351,41 @@ function pkhResumoMarkdown(reg, nomeCategoria) {
   linhas.push('');
   linhas.push('\\* Dano efetivo: não conta o que passou do HP que o alvo ainda tinha.');
   linhas.push('');
+
+  linhas.push('## Quem aguentou o dano');
+  linhas.push('');
+  linhas.push('| Pokémon | Time | Dano recebido* | % do recebido pelo time | Golpes recebidos | Aguentou (× o próprio HP) | Cura recebida | Esquivas | Tempo em campo |');
+  linhas.push('|---|---|---|---|---|---|---|---|---|');
+  for (const l of a.lados) {
+    const totalRec = l.danoRecebidoTotal || 1;
+    for (const p of [...l.pokemons].sort((x, y) => y.danoRecebido - x.danoRecebido)) {
+      linhas.push(`| ${p.nome} | ${rotuloLado(l.g).replace(' (você)', '')} | ${pkhNum(p.danoRecebido)} | ${pkhPct(p.danoRecebido / totalRec)} | ${p.golpesRecebidos} | ${(p.hpMax ? p.danoRecebido / p.hpMax : 0).toFixed(1)}× | ${pkhNum(p.curaRecebida)} | ${p.desvios} | ${pkhFmtTempo(p.tempoVivo)} (${pkhPct(p.participacao)}) |`);
+    }
+  }
+  linhas.push('');
+
+  const comHab = [...a.lados[0].pokemons, ...a.lados[1].pokemons].filter((p) => p.habilidade || p.status.size || p.falhas || p.golpesConfusos);
+  if (comHab.length || a.habilidades.length) {
+    linhas.push('## Habilidades (passivas)');
+    linhas.push('');
+    for (const p of comHab) {
+      const partes = [];
+      if (p.habilidade) {
+        const info = PKH_PASSIVAS[p.habilidade] ?? { nome: p.habilidade, icone: '', desc: '' };
+        let txt = `${info.icone} ${info.nome}${info.desc ? ` (${info.desc})` : ''}: disparou ${p.ativacoes}×`;
+        if (p.danoHabilidade) txt += `, causou ${pkhNum(p.danoHabilidade)} de dano`;
+        if (p.curaFeita) txt += `, curou ${pkhNum(p.curaFeita)}`;
+        partes.push(txt);
+      }
+      if (p.status.size) partes.push(`sofreu: ${[...p.status.entries()].map(([id, n]) => `${PKH_PASSIVAS[id]?.nome ?? id} ×${n}`).join(', ')}`);
+      if (p.danoHabilidadeRecebido) partes.push(`levou ${pkhNum(p.danoHabilidadeRecebido)} de dano de habilidades`);
+      if (p.falhas) partes.push(`falhou ${p.falhas} golpe(s) por paralisia`);
+      if (p.golpesConfusos) partes.push(`atacou confuso ${p.golpesConfusos}×${p.danoEmAliados ? ` (${pkhNum(p.danoEmAliados)} de dano nos próprios aliados)` : ''}`);
+      if (p.desvios) partes.push(`esquivou ${p.desvios} golpe(s)`);
+      linhas.push(`- **${nomeDe(p)}:** ${partes.join('; ')}`);
+    }
+    linhas.push('');
+  }
 
   const abates = a.eventos.filter((e) => e.tipo === 'abate');
   if (abates.length) {
@@ -320,6 +472,24 @@ function pkhObservacoes(a) {
     const ataques = l.pokemons.reduce((s, p) => s + p.ataques, 0);
     const ruins = l.pokemons.reduce((s, p) => s + p.resistidos + p.imunes, 0);
     if (ataques >= 10 && ruins / ataques >= 0.5) obs.push({ txt: `${pkhPct(ruins / ataques)} dos ataques de ${rotuloLado(l.g)} foram pouco efetivos ou sem efeito.` });
+  }
+
+  // quem segurou o dano
+  for (const l of a.lados) {
+    const tanque = l.pokemons.reduce((x, p) => (!x || p.danoRecebido > x.danoRecebido ? p : x), null);
+    if (tanque?.hpMax && tanque.danoRecebido >= tanque.hpMax * 1.3) {
+      obs.push({ txt: `${nomeDe(tanque)} segurou ${pkhNum(tanque.danoRecebido)} de dano, ${(tanque.danoRecebido / tanque.hpMax).toFixed(1)}× o próprio HP${tanque.curaRecebida ? ` (curou ${pkhNum(tanque.curaRecebida)})` : ''}.` });
+    }
+  }
+  // habilidades que fizeram diferença
+  for (const p of [...a.lados[0].pokemons, ...a.lados[1].pokemons]) {
+    const total = a.lados[p.g].danoTotal || 1;
+    if (p.danoHabilidade && p.danoHabilidade / total >= 0.1) {
+      obs.push({ txt: `A habilidade ${PKH_PASSIVAS[p.habilidade]?.nome ?? p.habilidade ?? ''} de ${nomeDe(p)} causou ${pkhNum(p.danoHabilidade)} de dano (${pkhPct(p.danoHabilidade / total)} do time).` });
+    }
+    if (p.falhas >= 2) obs.push({ txt: `${nomeDe(p)} falhou ${p.falhas} golpes por paralisia.` });
+    if (p.danoEmAliados) obs.push({ txt: `${nomeDe(p)} ficou confuso e causou ${pkhNum(p.danoEmAliados)} de dano nos próprios aliados.` });
+    if (p.desvios >= 2) obs.push({ txt: `${nomeDe(p)} esquivou ${p.desvios} golpes.` });
   }
 
   // fim

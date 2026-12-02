@@ -44,6 +44,7 @@
     .log div.golpe { color: #cfc4ea; }
     .log div.grande { color: #fff; font-weight: 600; }
     .log div.abate { color: #ffd0c7; font-weight: 600; }
+    .log div.habilidade { color: #c8e6ff; }
     .log div:hover { color: #fff; }
     .log .t { color: var(--mudo); font-variant-numeric: tabular-nums; margin-right: 6px; }
     .erro { padding: 60px; text-align: center; color: var(--mudo); }
@@ -70,6 +71,12 @@
     .efet i { display: block; height: 100%; }
     .legenda { font-size: 11px; color: var(--mudo); display: flex; gap: 10px; flex-wrap: wrap; }
     .legenda b { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; vertical-align: 0; }
+    .abas { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+    .abas button { background: transparent; border: 1px solid var(--borda); font-size: 12px; padding: 4px 9px; }
+    .abas button.on { background: var(--roxo); border-color: var(--roxo); }
+    .hidden { display: none !important; }
+    .nota { font-size: 11px; color: var(--mudo); margin-bottom: 2px; }
+    .barras .linha { grid-template-columns: 130px 1fr 110px !important; }
     .atalhos { font-size: 11px; color: var(--mudo); margin-top: 8px; }
   </style>
 </head>
@@ -110,6 +117,7 @@
             <option value="tudo">Todos os golpes</option>
             <option value="grandes">Abates e golpes grandes</option>
             <option value="abates">Só abates</option>
+            <option value="habilidades">Só habilidades</option>
             <option value="meu">Só o meu time</option>
             <option value="oponente">Só o oponente</option>
           </select>
