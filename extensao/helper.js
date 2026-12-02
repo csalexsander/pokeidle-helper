@@ -1,0 +1,752 @@
+// PokeIdle Helper — roda no "mundo" da página (MAIN) em pokeidle.io/app.
+// Só ESCUTA as mensagens do WebSocket do jogo e mostra um painel com:
+//  - o Pokémon da sua party RECOMENDADO para a zona (em destaque, no topo)
+//  - as espécies da zona de farm (lidas assim que você entra), agrupadas por tipagem
+//  - o Pokémon em combate (fica fixo até trocar de alvo ou passar 1 minuto)
+//  - tipagem, fraquezas, resistências e contra quem cada um bate forte
+//
+// A recomendação não olha só tipo: ela estima quantos golpes cada Pokémon da
+// party leva para derrubar o adversário e quantos golpes aguenta, usando os
+// stats e o nível dos dois lados. As estimativas se calibram sozinhas com o
+// dano real que aparece nos eventos de batalha.
+(() => {
+  'use strict';
+  if (window.__pkHelper) return;
+
+  const MANTER_COMBATE_MS = 60_000;
+  const MARGEM_SEGURA = 1.5; // aguenta 50% mais golpes do que precisa para vencer = folgado
+
+  // ---------------------------------------------------------------- tipos
+  const TIPOS = [
+    'NORMAL', 'FIRE', 'WATER', 'GRASS', 'ELECTRIC', 'ICE', 'FIGHTING', 'POISON', 'GROUND',
+    'FLYING', 'PSYCHIC', 'BUG', 'ROCK', 'GHOST', 'DRAGON', 'DARK', 'STEEL', 'FAIRY',
+  ];
+  const NOME_PT = {
+    NORMAL: 'Normal', FIRE: 'Fogo', WATER: 'Água', GRASS: 'Planta', ELECTRIC: 'Elétrico',
+    ICE: 'Gelo', FIGHTING: 'Lutador', POISON: 'Veneno', GROUND: 'Terra', FLYING: 'Voador',
+    PSYCHIC: 'Psíquico', BUG: 'Inseto', ROCK: 'Pedra', GHOST: 'Fantasma', DRAGON: 'Dragão',
+    DARK: 'Sombrio', STEEL: 'Aço', FAIRY: 'Fada',
+  };
+  const COR = {
+    NORMAL: '#9fa19f', FIRE: '#e62829', WATER: '#2980ef', GRASS: '#3fa129', ELECTRIC: '#d9a600',
+    ICE: '#2fb8dc', FIGHTING: '#ff8000', POISON: '#9141cb', GROUND: '#915121', FLYING: '#6f9fd8',
+    PSYCHIC: '#ef4179', BUG: '#91a119', ROCK: '#9a9370', GHOST: '#704170', DRAGON: '#5060e1',
+    DARK: '#624d4e', STEEL: '#60a1b8', FAIRY: '#e060e0',
+  };
+
+  // Tabela padrão (igual à que o servidor manda hoje). Se o servidor mandar
+  // outra no "welcome", a dele é usada.
+  const TABELA_PADRAO = {
+    NORMAL: { ROCK: 0.5, GHOST: 0, STEEL: 0.5 },
+    FIRE: { WATER: 0.5, GRASS: 2, ICE: 2, BUG: 2, ROCK: 0.5, DRAGON: 0.5, STEEL: 2 },
+    WATER: { FIRE: 2, GRASS: 0.5, GROUND: 2, ROCK: 2, DRAGON: 0.5 },
+    ELECTRIC: { WATER: 2, GRASS: 0.5, GROUND: 0, FLYING: 2, DRAGON: 0.5 },
+    GRASS: { FIRE: 0.5, WATER: 2, POISON: 0.5, GROUND: 2, FLYING: 0.5, BUG: 0.5, ROCK: 2, DRAGON: 0.5, STEEL: 0.5 },
+    ICE: { FIRE: 0.5, WATER: 0.5, GRASS: 2, GROUND: 2, FLYING: 2, DRAGON: 2, STEEL: 0.5 },
+    FIGHTING: { NORMAL: 2, ICE: 2, POISON: 0.5, FLYING: 0.5, PSYCHIC: 0.5, BUG: 0.5, ROCK: 2, GHOST: 0, DARK: 2, STEEL: 2, FAIRY: 0.5 },
+    POISON: { GRASS: 2, GROUND: 0.5, ROCK: 0.5, GHOST: 0.5, STEEL: 0, FAIRY: 2 },
+    GROUND: { FIRE: 2, ELECTRIC: 2, GRASS: 0.5, POISON: 2, FLYING: 0, BUG: 0.5, ROCK: 2, STEEL: 2 },
+    FLYING: { ELECTRIC: 0.5, GRASS: 2, FIGHTING: 2, BUG: 2, ROCK: 0.5, STEEL: 0.5 },
+    PSYCHIC: { FIGHTING: 2, POISON: 2, DARK: 0, STEEL: 0.5 },
+    BUG: { FIRE: 0.5, GRASS: 2, FIGHTING: 0.5, POISON: 0.5, FLYING: 0.5, PSYCHIC: 2, GHOST: 0.5, DARK: 2, STEEL: 0.5, FAIRY: 0.5 },
+    ROCK: { FIRE: 2, ICE: 2, FIGHTING: 0.5, GROUND: 0.5, FLYING: 2, BUG: 2, STEEL: 0.5 },
+    GHOST: { NORMAL: 0, PSYCHIC: 2, DARK: 0.5 },
+    DRAGON: { STEEL: 0.5, FAIRY: 0 },
+    DARK: { FIGHTING: 0.5, PSYCHIC: 2, GHOST: 2, FAIRY: 0.5 },
+    STEEL: { FIRE: 0.5, WATER: 0.5, ELECTRIC: 0.5, ICE: 2, ROCK: 2, FAIRY: 2 },
+    FAIRY: { FIRE: 0.5, FIGHTING: 2, POISON: 0.5, DRAGON: 2, DARK: 2, STEEL: 0.5 },
+  };
+  // Mesma regra do jogo (shared/tipo-efetividade.mjs): tipo contra ele mesmo.
+  const DIAGONAL = {
+    FIRE: 0.5, WATER: 0.5, ELECTRIC: 0.5, GRASS: 0.5, ICE: 0.5, POISON: 0.5, PSYCHIC: 0.5,
+    DARK: 0.5, STEEL: 0.5, GHOST: 2, DRAGON: 2,
+  };
+
+  const up = (s) => String(s ?? '').toUpperCase();
+  const chaveNome = (s) => String(s ?? '').trim().toLowerCase();
+
+  function multContra(atq, def, linha) {
+    const a = up(atq);
+    const d = up(def);
+    if (a === d) return DIAGONAL[a] ?? 1;
+    return linha[d] ?? 1;
+  }
+  function efetividade(atq, def1, def2) {
+    const linha = estado.tabela[up(atq)] ?? {};
+    let v = multContra(atq, def1, linha);
+    if (def2 && up(def2) !== up(def1)) v *= multContra(atq, def2, linha);
+    return v;
+  }
+  const melhorAtaque = (tiposAtq, tiposDef) =>
+    tiposAtq.reduce((m, a) => Math.max(m, efetividade(a, tiposDef[0], tiposDef[1])), 0);
+
+  // ---------------------------------------------------------------- estado
+  const estado = {
+    tabela: TABELA_PADRAO,
+    multDanoSelvagem: 1.8,
+    eu: null, // estado do jogador, mesclado igual ao jogo faz
+    hunts: new Map(), // slug -> hunt (do welcome)
+    zona: null, // { slug, nome, especies: Map(chave -> especie da zona), semFarm }
+    mobs: new Map(), // slot -> campos que importam de cada mob do campo
+    combate: null, // { nome, chave, tipos, level, hp, maxHp, vistoEm }
+  };
+
+  // Calibração: razão (dano real ÷ dano estimado), média móvel, por lado.
+  // Também guarda a força média dos golpes vista nos eventos.
+  const calib = { jog: 1, sel: 1, nJog: 0, nSel: 0, pwJog: 40, pwSel: 60, pwPor: {} };
+  // pwPor: força média dos golpes por espécie ("meu:Blastoise", "sel:Camerupt")
+  try {
+    Object.assign(calib, JSON.parse(localStorage.getItem('pkHelper.calib') || '{}'));
+  } catch { /* sem storage */ }
+
+  // Catálogo de espécies (os mesmos arquivos públicos que o jogo baixa).
+  const catalogo = { porId: new Map(), porNome: new Map(), pronto: false };
+  const aprendidos = new Map(); // nome -> tipos vistos em "selvagem" (vale mais que o catálogo)
+  try {
+    for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem('pkHelper.tipos') || '{}'))) aprendidos.set(k, v);
+  } catch { /* sem storage */ }
+
+  async function carregarCatalogo() {
+    const arquivos = [
+      '/assets/creatures.json',
+      '/assets/creatures-novos.json',
+      '/assets/creatures-outland-novos.json',
+      '/assets/creatures-formas.json',
+    ];
+    await Promise.all(arquivos.map(async (url) => {
+      try {
+        const r = await fetch(url);
+        if (!r.ok) return;
+        const j = await r.json();
+        const lista = j?.creatures ?? (Array.isArray(j) ? j : []);
+        for (const c of lista) {
+          if (!c?.name || !c.type1) continue;
+          const info = {
+            pokeId: c.pokeId,
+            nome: c.name,
+            tipos: [c.type1, c.type2].filter(Boolean).map(up),
+            base: {
+              hp: c.baseHp, atk: c.baseAtk, def: c.baseDef, spAtk: c.baseSpAtk, spDef: c.baseSpDef,
+            },
+          };
+          if (c.pokeId != null) catalogo.porId.set(Number(c.pokeId), info);
+          if (!catalogo.porNome.has(chaveNome(c.name))) catalogo.porNome.set(chaveNome(c.name), info);
+        }
+      } catch (err) {
+        console.warn('[PokeIdle Helper] catálogo', url, err);
+      }
+    }));
+    catalogo.pronto = true;
+    if (estado.zona) for (const e of estado.zona.especies.values()) if (!e.tipos.length) e.tipos = tiposDe(e.nome, e.pokeId);
+    agendar();
+  }
+
+  const infoCatalogo = (nome, pokeId) =>
+    (pokeId != null && catalogo.porId.get(Number(pokeId))) || catalogo.porNome.get(chaveNome(nome)) || null;
+
+  function tiposDe(nome, pokeId) {
+    const k = chaveNome(nome);
+    if (aprendidos.has(k)) return aprendidos.get(k);
+    return infoCatalogo(nome, pokeId)?.tipos ?? [];
+  }
+
+  function aprender(nome, tipos) {
+    const k = chaveNome(nome);
+    const t = tipos.map(up);
+    const antes = aprendidos.get(k);
+    if (antes && antes.join() === t.join()) return;
+    aprendidos.set(k, t);
+    try { localStorage.setItem('pkHelper.tipos', JSON.stringify(Object.fromEntries(aprendidos))); } catch { /* ok */ }
+  }
+
+  // Réplica de shared/estado-delta.mjs: "estado" chega em pedaços.
+  const mesclarEstado = (() => {
+    let campos = null;
+    let pokemons = new Map();
+    return (parcial) => {
+      if (!parcial) return campos ? montar() : null;
+      const { cheio, pokemons: lista, pkMud, pkFora, dexMud, dexFora, ...resto } = parcial;
+      if (cheio || !campos) {
+        campos = resto;
+        pokemons = new Map((lista ?? []).map((k) => [k.id, k]));
+        return montar();
+      }
+      Object.assign(campos, resto);
+      if (lista) pokemons = new Map(lista.map((k) => [k.id, k]));
+      for (const k of pkMud ?? []) pokemons.set(k.id, k);
+      for (const id of pkFora ?? []) pokemons.delete(id);
+      return montar();
+    };
+    function montar() {
+      return { ...campos, pokemons: [...pokemons.values()] };
+    }
+  })();
+
+  // ---------------------------------------------------------------- força (stats → dano)
+  // Fórmula de stat do jogo (shared/ginasios.mjs → statsNoNivel), com IV médio
+  // e qualidade 1 para os selvagens, que o servidor não manda.
+  const statSelvagem = (base, nivel) => Math.max(1, ((Number(base) || 70) + 2 * 16) * (nivel / 100));
+
+  function statsDoAdversario(alvo) {
+    const info = infoCatalogo(alvo.nomes?.[0] ?? alvo.nome, alvo.pokeId);
+    const b = info?.base ?? {};
+    const nivel = Math.max(1, Number(alvo.level) || 1);
+    return {
+      nivel,
+      atk: Math.max(statSelvagem(b.atk, nivel), statSelvagem(b.spAtk, nivel)),
+      def: (statSelvagem(b.def, nivel) + statSelvagem(b.spDef, nivel)) / 2,
+    };
+  }
+
+  function statsDoMeu(pk) {
+    const s = pk.stats;
+    if (s && (s.atk || s.spAtk)) {
+      return { nivel: Number(pk.level) || 1, atk: Math.max(s.atk || 0, s.spAtk || 0), def: ((s.def || 0) + (s.spDef || 0)) / 2 || 1 };
+    }
+    // sem stats: usa o nível como aproximação
+    const nivel = Number(pk.level) || 1;
+    return { nivel, atk: statSelvagem(80, nivel), def: statSelvagem(80, nivel) };
+  }
+
+  // Dano de um golpe (fórmula do jogo, notaGolpeGinasio), sem tipo/STAB.
+  const danoBase = (nivel, pw, atk, def) => (((2 * nivel) / 5 + 2) * pw * atk) / Math.max(1, def) / 50 + 2;
+
+  function aprenderCalib(lado, real, estimado) {
+    if (!(real > 0) || !(estimado > 0)) return;
+    const r = real / estimado;
+    if (!Number.isFinite(r)) return;
+    const n = lado === 'jog' ? calib.nJog++ : calib.nSel++;
+    const a = n < 5 ? 0.5 : 0.15; // aprende rápido no começo, depois suaviza
+    calib[lado] = calib[lado] * (1 - a) + r * a;
+    salvarCalib();
+  }
+
+  // Força dos golpes de cada espécie, aprendida dos eventos (1ª observação vale direto).
+  function aprenderPw(chave, pw) {
+    if (!(pw > 0)) return;
+    calib.pwPor ??= {};
+    const antes = calib.pwPor[chave];
+    calib.pwPor[chave] = antes == null ? pw : antes * 0.8 + pw * 0.2;
+    salvarCalib();
+  }
+  const pwDe = (chave, padrao) => calib.pwPor?.[chave] ?? padrao;
+
+  let salvarPendente = false;
+  function salvarCalib() {
+    if (salvarPendente) return;
+    salvarPendente = true;
+    setTimeout(() => {
+      salvarPendente = false;
+      try { localStorage.setItem('pkHelper.calib', JSON.stringify(calib)); } catch { /* ok */ }
+    }, 2000);
+  }
+
+  // Usa os eventos de ataque reais para ajustar as estimativas.
+  function aoBatalha(lista) {
+    const eu = estado.eu;
+    const ativo = eu?.pokemons?.find((p) => p.id === eu.activeId);
+    if (!ativo) return;
+    for (const e of lista ?? []) {
+      if (e?.k !== 'ataque' || !(e.dano > 0)) continue;
+      const mob = estado.mobs.get(e.slot);
+      const nomeMob = mob?.n ?? (estado.combate?.nome);
+      if (!nomeMob) continue;
+      const tiposMob = tiposDe(nomeMob, null);
+      if (!tiposMob.length) continue;
+      const adv = statsDoAdversario({ nome: nomeMob, level: mob?.nv ?? estado.combate?.level });
+      const meu = statsDoMeu(ativo);
+      if (e.por === 'jogador') {
+        const ef = efetividade(e.tipo, tiposMob[0], tiposMob[1]);
+        if (!ef) continue;
+        const est = danoBase(meu.nivel, e.pw || calib.pwJog, meu.atk, adv.def) * (e.stab ? 1.5 : 1) * ef;
+        aprenderCalib('jog', e.dano, est);
+        aprenderPw(`meu:${chaveNome(ativo.nome)}`, e.pw);
+      } else if (e.por === 'selvagem') {
+        const meusTipos = (ativo.tipos ?? []).map(up);
+        const ef = efetividade(e.tipo, meusTipos[0], meusTipos[1]);
+        if (!ef) continue;
+        const stab = tiposMob.includes(up(e.tipo)) ? 1.5 : 1;
+        const est = danoBase(adv.nivel, e.pw || calib.pwSel, adv.atk, meu.def) * stab * ef * estado.multDanoSelvagem;
+        aprenderCalib('sel', e.dano, est);
+        aprenderPw(`sel:${chaveNome(nomeMob)}`, e.pw);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- zona e combate
+  function novaZona(m) {
+    const hunt = estado.hunts.get(m.slug);
+    const andarTorre = /^torre_0*(\d+)/.exec(String(m.slug ?? ''))?.[1];
+    let nome = hunt?.nome ?? null;
+    if (!nome && andarTorre) nome = `Torre · andar ${andarTorre}`;
+    if (!nome) nome = String(m.slug ?? '').replace(/[_-]+/g, ' ');
+    estado.zona = { slug: m.slug, nome, especies: new Map(), semFarm: !!(m.centro || m.casa) };
+    estado.mobs.clear();
+    // espécies da hunt: já dá para mostrar antes de qualquer mob aparecer
+    for (const e of hunt?.especies ?? []) {
+      adicionarEspecie(e.nome, { pokeId: e.pokeId, pontos: e.pontos, nivel: hunt.nivel });
+    }
+    if (estado.combate && !estado.zona.especies.has(estado.combate.chave)) estado.combate = null;
+  }
+
+  function adicionarEspecie(nome, { pokeId = null, pontos = null, nivel = null, maxHp = null } = {}) {
+    if (!estado.zona || !nome) return;
+    const k = chaveNome(nome);
+    let e = estado.zona.especies.get(k);
+    if (!e) {
+      e = { chave: k, nome, pokeId, pontos, nvMin: null, nvMax: null, hpMax: null, vistos: 0, tipos: tiposDe(nome, pokeId) };
+      estado.zona.especies.set(k, e);
+      agendar();
+    }
+    if (pontos != null && e.pontos == null) e.pontos = pontos;
+    if (nivel != null) {
+      if (e.nvMin == null || nivel < e.nvMin) { e.nvMin = nivel; agendar(); }
+      if (e.nvMax == null || nivel > e.nvMax) { e.nvMax = nivel; agendar(); }
+    }
+    if (maxHp != null && (e.hpMax == null || maxHp > e.hpMax)) { e.hpMax = maxHp; agendar(); }
+    if (!e.tipos.length) e.tipos = tiposDe(nome, e.pokeId);
+    return e;
+  }
+
+  const ehSelvagem = (m) => m.n && !m.tr && m.dn == null && m.eq == null && !m.bn && m.ti == null
+    && !m.cura && !m.tm && !m.depot;
+
+  function aplicarMobs(lista, fora) {
+    for (const b of lista ?? []) {
+      if (b?.s == null) continue;
+      let e = estado.mobs.get(b.s);
+      if (!e) estado.mobs.set(b.s, (e = {}));
+      for (const campo of ['n', 'nv', 'mhp', 'tr', 'dn', 'eq', 'bn', 'ti', 'cura', 'tm', 'depot']) {
+        if (b[campo] !== undefined) e[campo] = b[campo];
+      }
+      if (ehSelvagem(e)) {
+        const esp = adicionarEspecie(e.n, { nivel: e.nv, maxHp: e.mhp });
+        if (esp && !e.contado) { esp.vistos++; e.contado = true; }
+      }
+    }
+    for (const slot of fora ?? []) estado.mobs.delete(slot);
+  }
+
+  function atualizarCombate() {
+    const s = estado.eu?.selvagem;
+    if (!s || !s.nome) return;
+    const tipos = Array.isArray(s.tipos) && s.tipos.length ? s.tipos.map(up) : tiposDe(s.nome, s.speciesId);
+    if (Array.isArray(s.tipos) && s.tipos.length) aprender(s.nome, s.tipos);
+    const chave = chaveNome(s.nome);
+    estado.combate = {
+      nome: s.nome, chave, tipos, level: s.level, hp: s.hp, maxHp: s.maxHp, pokeId: s.speciesId, vistoEm: Date.now(),
+    };
+    const esp = adicionarEspecie(s.nome, { pokeId: s.speciesId, nivel: s.level, maxHp: s.maxHp });
+    if (esp && tipos.length) esp.tipos = tipos;
+  }
+
+  function processar(m) {
+    if (!m || typeof m !== 'object') return;
+    switch (m.t) {
+      case 'welcome':
+        if (m.tabelaTipos && Object.keys(m.tabelaTipos).length) estado.tabela = m.tabelaTipos;
+        if (Number(m.multDanoSelvagem) > 0) estado.multDanoSelvagem = Number(m.multDanoSelvagem);
+        if (Array.isArray(m.hunts)) estado.hunts = new Map(m.hunts.map((h) => [h.slug, h]));
+        estado.eu = mesclarEstado({ ...(m.estado ?? {}), cheio: true });
+        atualizarCombate();
+        agendar();
+        break;
+      case 'estado':
+        estado.eu = mesclarEstado(m.estado);
+        if (m.estado && 'selvagem' in m.estado) atualizarCombate();
+        agendar();
+        break;
+      case 'campo.init':
+        novaZona(m);
+        aplicarMobs(m.mobs, m.fora);
+        agendar();
+        break;
+      case 'campo':
+        if (!estado.zona) break;
+        if (m.slug && m.slug !== estado.zona.slug) break;
+        aplicarMobs(m.mobs, m.fora);
+        break;
+      case 'batalha':
+        aoBatalha(m.ev);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------- WebSocket (só escuta)
+  const WSOriginal = window.WebSocket;
+  function aoMensagem(ev) {
+    if (typeof ev.data !== 'string' || ev.data.length < 8) return;
+    if (!/"t":"(welcome|estado|campo|batalha)/.test(ev.data.slice(0, 40))) return;
+    try { processar(JSON.parse(ev.data)); } catch (err) { console.warn('[PokeIdle Helper]', err); }
+  }
+  function WebSocketEspiao(url, protocolos) {
+    const ws = protocolos === undefined ? new WSOriginal(url) : new WSOriginal(url, protocolos);
+    try {
+      if (new URL(url, location.href).host === location.host) ws.addEventListener('message', aoMensagem);
+    } catch { /* url estranha: ignora */ }
+    return ws;
+  }
+  WebSocketEspiao.prototype = WSOriginal.prototype;
+  Object.setPrototypeOf(WebSocketEspiao, WSOriginal);
+  window.WebSocket = WebSocketEspiao;
+
+  // ---------------------------------------------------------------- análise de tipo
+  function analisarDefesa(tipos) {
+    const fraco = [];
+    const resiste = [];
+    for (const atq of TIPOS) {
+      const v = efetividade(atq, tipos[0], tipos[1]);
+      if (v >= 2) fraco.push({ tipo: atq, v });
+      else if (v < 1) resiste.push({ tipo: atq, v });
+    }
+    fraco.sort((a, b) => b.v - a.v);
+    resiste.sort((a, b) => a.v - b.v);
+    return { fraco, resiste };
+  }
+
+  function analisarAtaque(tipos) {
+    const forte = [];
+    for (const def of TIPOS) if (melhorAtaque(tipos, [def]) >= 2) forte.push({ tipo: def, v: 2 });
+    return forte;
+  }
+
+  function tiposDeAtaqueDo(pk) {
+    const t = (pk.tipos ?? []).map(up);
+    const tm = pk.tmElemental;
+    const tmTipo = typeof tm === 'string' ? tm : (tm && (tm.tipo || tm.type));
+    if (tmTipo && TIPOS.includes(up(tmTipo)) && !t.includes(up(tmTipo))) t.push(up(tmTipo));
+    return t;
+  }
+
+  // ---------------------------------------------------------------- grupos da zona
+  // Espécies agrupadas por tipagem (linhas evolutivas costumam ter a mesma).
+  function gruposDaZona() {
+    const especies = estado.zona ? [...estado.zona.especies.values()] : [];
+    const c = estado.combate;
+    const chaveLuta = c?.chave ?? null;
+    if (chaveLuta && !especies.some((e) => e.chave === chaveLuta)) {
+      especies.push({ chave: chaveLuta, nome: c.nome, pokeId: c.pokeId, tipos: c.tipos, nvMin: c.level, nvMax: c.level, hpMax: c.maxHp });
+    }
+    const grupos = new Map();
+    for (const e of especies) {
+      const k = e.tipos.length ? e.tipos.join('/') : `?${e.chave}`;
+      let g = grupos.get(k);
+      if (!g) grupos.set(k, (g = { chave: k, nomes: [], especies: [], tipos: e.tipos, nvMin: null, nvMax: null, peso: 0, luta: false }));
+      const luta = e.chave === chaveLuta;
+      if (luta) { g.luta = true; g.nomes.unshift(e.nome); g.especies.unshift(e); } else { g.nomes.push(e.nome); g.especies.push(e); }
+      g.peso += e.pontos || e.vistos || 1;
+      for (const nv of [e.nvMin, e.nvMax]) {
+        if (nv == null) continue;
+        if (g.nvMin == null || nv < g.nvMin) g.nvMin = nv;
+        if (g.nvMax == null || nv > g.nvMax) g.nvMax = nv;
+      }
+    }
+    const lista = [...grupos.values()];
+    for (const g of lista) g.nome = g.nomes.join(' · ');
+    return lista.sort((a, b) => b.luta - a.luta || b.peso - a.peso);
+  }
+
+  // O adversário "pior caso" de um grupo: o de maior nível / maior HP.
+  function adversarioDoGrupo(g) {
+    const c = estado.combate;
+    if (g.luta && c) {
+      return { nome: c.nome, pokeId: c.pokeId, tipos: c.tipos, level: Math.max(c.level ?? 0, g.nvMax ?? 0) || c.level, hpMax: Math.max(c.maxHp ?? 0, ...g.especies.map((e) => e.hpMax ?? 0)) || null };
+    }
+    const e = [...g.especies].sort((a, b) => (b.nvMax ?? 0) - (a.nvMax ?? 0))[0];
+    return { nome: e.nome, pokeId: e.pokeId, tipos: g.tipos, level: g.nvMax ?? e.nvMax ?? 1, hpMax: Math.max(...g.especies.map((x) => x.hpMax ?? 0)) || null };
+  }
+
+  // ---------------------------------------------------------------- avaliação de duelo
+  // Quantos golpes para derrubar o adversário e quantos golpes aguenta.
+  function duelo(pk, adv) {
+    const meus = (pk.tipos ?? []).map(up);
+    const ofensivo = melhorAtaque(tiposDeAtaqueDo(pk), adv.tipos);
+    const recebe = meus.length ? adv.tipos.reduce((m, a) => Math.max(m, efetividade(a, meus[0], meus[1])), 0) : 1;
+    // o selvagem usa golpes dos dois tipos; para o duelo vale a média, não o pior caso
+    const recebeMedio = meus.length ? adv.tipos.reduce((s, a) => s + efetividade(a, meus[0], meus[1]), 0) / adv.tipos.length : 1;
+    const eu = statsDoMeu(pk);
+    const ele = statsDoAdversario(adv);
+    const hpAdv = adv.hpMax || statSelvagem(infoCatalogo(adv.nome, adv.pokeId)?.base?.hp, ele.nivel) * 5;
+    const meuHp = Number(pk.maxHp) || Number(pk.hp) || 1;
+
+    const danoMeu = danoBase(eu.nivel, pwDe(`meu:${chaveNome(pk.nome)}`, calib.pwJog), eu.atk, ele.def) * 1.5 * ofensivo * calib.jog;
+    const danoDele = danoBase(ele.nivel, pwDe(`sel:${chaveNome(adv.nome)}`, calib.pwSel), ele.atk, eu.def) * 1.5 * recebeMedio * estado.multDanoSelvagem * calib.sel;
+
+    const golpesPraMatar = danoMeu > 0 ? Math.max(1, Math.ceil(hpAdv / danoMeu)) : Infinity;
+    const golpesQueAguenta = danoDele > 0 ? Math.max(0, Math.floor(meuHp / danoDele)) : Infinity;
+    const margem = golpesQueAguenta / golpesPraMatar;
+    return { ofensivo, recebe, golpesPraMatar, golpesQueAguenta, margem, vence: margem >= 1, folgado: margem >= MARGEM_SEGURA };
+  }
+
+  function avaliar(pk, alvos) {
+    const vivo = !(pk.hp != null && pk.hp <= 0);
+    const porAlvo = alvos.map((a) => ({ ...duelo(pk, adversarioDoGrupo(a)), alvo: a }));
+    const principal = porAlvo[0];
+    const vence = porAlvo.every((x) => x.vence);
+    // vence todos → mais rápido é melhor; senão, quem aguenta mais
+    const somaPeso = alvos.reduce((s, a) => s + a.peso, 0) || 1;
+    const velocidade = porAlvo.reduce((s, x) => s + (x.alvo.peso / somaPeso) / x.golpesPraMatar, 0);
+    const piorMargem = Math.min(...porAlvo.map((x) => x.margem));
+    return { pk, vivo, porAlvo, principal, vence: vivo && vence, velocidade, piorMargem };
+  }
+
+  const ordenar = (a, b) =>
+    (b.vivo - a.vivo) || (b.vence - a.vence)
+    || (a.vence ? b.velocidade - a.velocidade : (b.piorMargem - a.piorMargem) || (b.velocidade - a.velocidade))
+    || ((Number(b.pk.level) || 0) - (Number(a.pk.level) || 0));
+
+  function sugestoes(alvos) {
+    const todos = estado.eu?.pokemons ?? [];
+    const party = todos.filter((p) => p.slot != null).map((p) => avaliar(p, alvos)).sort(ordenar);
+    const caixa = todos.filter((p) => p.slot == null).map((p) => avaliar(p, alvos)).sort(ordenar);
+    return { party, melhorCaixa: caixa[0] ?? null };
+  }
+
+  // ---------------------------------------------------------------- UI
+  let raiz = null;
+  let corpo = null;
+  let ultimoHtml = '';
+  let minimizado = false;
+  try { minimizado = localStorage.getItem('pkHelper.min') === '1'; } catch { /* sem storage */ }
+
+  const CSS = `
+    :host { all: initial; }
+    .painel { position: fixed; top: 64px; right: 12px; width: 270px; z-index: 2147483000;
+      font: 12px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #ece6f7;
+      background: rgba(24, 18, 36, .94); border: 1px solid #4a3a6e; border-radius: 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,.4); user-select: none; overflow: hidden; }
+    .topo { display: flex; align-items: center; gap: 6px; padding: 5px 8px; cursor: move;
+      border-bottom: 1px solid #3a2d55; font-weight: 600; font-size: 11px; color: #b8a9d9; }
+    .topo span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .topo button { all: unset; cursor: pointer; padding: 0 4px; font-size: 13px; color: #b8a9d9; }
+    .minimizado .corpo { display: none; }
+    .minimizado .topo { border-bottom: 0; }
+    .corpo { padding: 0 10px 8px; max-height: 75vh; overflow: auto; user-select: text; }
+
+    .rec { margin: 8px -2px 4px; padding: 8px 10px; border-radius: 8px;
+      background: linear-gradient(135deg, #1f4a2c, #173822); border: 1px solid #3f9a5a; }
+    .rec.alerta { background: linear-gradient(135deg, #4a2a1f, #38201a); border-color: #b0623f; }
+    .rec .rot { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #9fe0b0; }
+    .rec.alerta .rot { color: #ffb48f; }
+    .rec .quem { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
+    .rec .quem b { font-size: 16px; font-weight: 800; color: #fff; }
+    .rec .quem span { font-size: 11px; color: #c4e8cf; }
+    .rec.alerta .quem span { color: #f0cbb8; }
+    .rec .porque { font-size: 11px; color: #d6f0dd; margin-top: 2px; }
+    .rec.alerta .porque { color: #f3d9cc; }
+    .rec .acao { margin-top: 5px; font-size: 11px; font-weight: 700; color: #fff; }
+    .rec .acao.ok { color: #9fe0b0; font-weight: 600; }
+
+    .esp { padding: 7px 0; border-bottom: 1px solid #2e2445; }
+    .cab { display: flex; align-items: baseline; gap: 6px; }
+    .nome { font-size: 13px; font-weight: 700; flex: 1; min-width: 0; }
+    .luta .nome::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+      background: #ff7a4d; margin-right: 6px; vertical-align: 1px; box-shadow: 0 0 6px #ff7a4d; }
+    .nv { color: #8f80b3; font-size: 11px; white-space: nowrap; }
+    .tipos { display: flex; gap: 3px; margin-top: 3px; }
+    .chip { padding: 0 6px; border-radius: 8px; color: #fff; font-size: 10px; font-weight: 600; line-height: 16px; }
+    .hp { height: 2px; background: #2e2445; border-radius: 1px; margin-top: 5px; overflow: hidden; }
+    .hp i { display: block; height: 100%; background: #5ad16b; transition: width .2s; }
+    .lin { display: flex; gap: 6px; margin-top: 4px; font-size: 11px; }
+    .lin .r { flex: 0 0 44px; color: #8f80b3; }
+    .lista { flex: 1; }
+    .t { white-space: nowrap; margin-right: 7px; }
+    .t i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 3px; vertical-align: 1px; }
+    .t b { font-size: 10px; color: #ffcf5c; margin-left: 2px; }
+    .mudo { color: #8f80b3; }
+    .vazio { color: #8f80b3; font-style: italic; padding: 8px 0; }
+    .titulo { margin-top: 8px; font-size: 10px; color: #8f80b3; }
+    .pk { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; font-size: 11px; }
+    .pk .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pk .n small { color: #8f80b3; }
+    .pk.morto { opacity: .4; }
+    .pk .det { white-space: nowrap; }
+    .bom { color: #7ee08a; } .ruim { color: #ff8a7a; }
+    .ativo { font-size: 9px; color: #b8a9d9; border: 1px solid #4a3a6e; border-radius: 3px; padding: 0 3px; margin-left: 4px; }
+  `;
+
+  function montarUI() {
+    if (raiz || !document.documentElement) return;
+    const host = document.createElement('div');
+    host.id = 'pokeidle-helper';
+    const sombra = host.attachShadow({ mode: 'open' });
+    sombra.innerHTML = `<style>${CSS}</style>
+      <div class="painel${minimizado ? ' minimizado' : ''}">
+        <div class="topo"><span class="tit">⚔️ PokeIdle Helper</span><button class="min" title="Minimizar">${minimizado ? '▢' : '–'}</button></div>
+        <div class="corpo"></div>
+      </div>`;
+    (document.body ?? document.documentElement).appendChild(host);
+    raiz = sombra.querySelector('.painel');
+    corpo = sombra.querySelector('.corpo');
+
+    const btn = sombra.querySelector('.min');
+    btn.addEventListener('click', () => {
+      minimizado = !minimizado;
+      raiz.classList.toggle('minimizado', minimizado);
+      btn.textContent = minimizado ? '▢' : '–';
+      try { localStorage.setItem('pkHelper.min', minimizado ? '1' : '0'); } catch { /* ok */ }
+    });
+
+    try {
+      const pos = JSON.parse(localStorage.getItem('pkHelper.pos') || 'null');
+      if (pos) Object.assign(raiz.style, { left: `${pos.x}px`, top: `${pos.y}px`, right: 'auto' });
+    } catch { /* ok */ }
+    const topo = sombra.querySelector('.topo');
+    topo.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      const r = raiz.getBoundingClientRect();
+      const dx = e.clientX - r.left;
+      const dy = e.clientY - r.top;
+      topo.setPointerCapture(e.pointerId);
+      const mover = (ev) => {
+        const x = Math.max(0, Math.min(innerWidth - 60, ev.clientX - dx));
+        const y = Math.max(0, Math.min(innerHeight - 30, ev.clientY - dy));
+        Object.assign(raiz.style, { left: `${x}px`, top: `${y}px`, right: 'auto' });
+      };
+      const soltar = () => {
+        topo.removeEventListener('pointermove', mover);
+        topo.removeEventListener('pointerup', soltar);
+        const r2 = raiz.getBoundingClientRect();
+        try { localStorage.setItem('pkHelper.pos', JSON.stringify({ x: r2.left, y: r2.top })); } catch { /* ok */ }
+      };
+      topo.addEventListener('pointermove', mover);
+      topo.addEventListener('pointerup', soltar);
+    });
+    render();
+  }
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtMult = (v) => (v === 0 ? '0×' : v === 0.25 ? '¼×' : v === 0.5 ? '½×' : `${+v.toFixed(2)}×`);
+  const num = (n) => Number(n || 0).toLocaleString('pt-BR');
+  const golpes = (n) => (!Number.isFinite(n) ? '∞' : n > 99 ? '99+' : String(n));
+  const chip = (tipo) => `<span class="chip" style="background:${COR[tipo] ?? '#777'}">${esc(NOME_PT[tipo] ?? tipo)}</span>`;
+  const listaTipos = (lista) => (lista.length
+    ? lista.map((x) => {
+      const extremo = x.v >= 4 || x.v <= 0.25;
+      return `<span class="t"><i style="background:${COR[x.tipo] ?? '#777'}"></i>${esc(NOME_PT[x.tipo] ?? x.tipo)}${extremo ? `<b>${fmtMult(x.v)}</b>` : ''}</span>`;
+    }).join('')
+    : '<span class="mudo">—</span>');
+
+  function htmlGrupo(g) {
+    const c = g.luta ? estado.combate : null;
+    const pct = c?.maxHp ? Math.max(0, Math.min(100, (c.hp / c.maxHp) * 100)) : null;
+    const nv = g.luta && c?.level != null
+      ? `Nv ${num(c.level)}`
+      : g.nvMin == null ? '' : g.nvMin === g.nvMax ? `Nv ${num(g.nvMin)}` : `Nv ${num(g.nvMin)}–${num(g.nvMax)}`;
+    const cab = `<div class="cab"><span class="nome">${esc(g.nome)}</span><span class="nv">${nv}</span></div>`;
+    if (!g.tipos.length) {
+      return `<div class="esp${g.luta ? ' luta' : ''}">${cab}<div class="mudo">${catalogo.pronto ? 'tipos desconhecidos' : 'carregando tipos…'}</div></div>`;
+    }
+    const def = analisarDefesa(g.tipos);
+    const forte = analisarAtaque(g.tipos);
+    return `<div class="esp${g.luta ? ' luta' : ''}">
+      ${cab}
+      <div class="tipos">${g.tipos.map(chip).join('')}</div>
+      ${pct != null ? `<div class="hp"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}
+      <div class="lin"><span class="r">Fraco</span><span class="lista">${listaTipos(def.fraco)}</span></div>
+      <div class="lin"><span class="r">Forte</span><span class="lista">${listaTipos(forte)}</span></div>
+      <div class="lin mudo"><span class="r">Resiste</span><span class="lista">${def.resiste.map((x) => `${esc(NOME_PT[x.tipo])}${x.v <= 0.25 ? ` ${fmtMult(x.v)}` : ''}`).join(', ') || '—'}</span></div>
+    </div>`;
+  }
+
+  const resumoDuelo = (x) => (Number.isFinite(x.golpesPraMatar)
+    ? `derruba em ~${golpes(x.golpesPraMatar)} golpe${x.golpesPraMatar === 1 ? '' : 's'} · aguenta ~${golpes(x.golpesQueAguenta)}`
+    : `não causa dano · aguenta ~${golpes(x.golpesQueAguenta)}`);
+
+  function htmlRecomendado(melhor, ativo, alvoNome) {
+    if (!melhor) return '';
+    const x = melhor.principal;
+    const emCampo = ativo && melhor.pk.id === ativo.pk.id;
+    const alerta = !melhor.vence;
+    let acao;
+    if (alerta) acao = '<div class="acao">⚠️ Ninguém da party aguenta esse adversário. Considere outra zona ou treinar mais.</div>';
+    else if (!x.folgado) acao = emCampo ? '<div class="acao ok">✓ Já está em campo · luta apertada, de olho nas poções</div>' : `<div class="acao">↻ Troque o ${esc(ativo?.pk.nome ?? 'atual')} por ele · luta apertada</div>`;
+    else if (emCampo) acao = '<div class="acao ok">✓ Já está em campo</div>';
+    else acao = `<div class="acao">↻ Troque o ${esc(ativo?.pk.nome ?? 'atual')} por ele</div>`;
+    const tipoTxt = x.ofensivo > 1 ? `vantagem de tipo ${fmtMult(x.ofensivo)}` : x.ofensivo < 1 ? `tipo desfavorável ${fmtMult(x.ofensivo)}` : 'tipo neutro';
+    return `<div class="rec${alerta ? ' alerta' : ''}">
+      <div class="rot">${alerta ? 'Melhor chance (não aguenta)' : 'Recomendado'}${alvoNome ? ` contra ${esc(alvoNome)}` : ''}</div>
+      <div class="quem"><b>${esc(melhor.pk.nome)}</b><span>Nv ${num(melhor.pk.level)}</span></div>
+      <div class="porque">${resumoDuelo(x)} · ${tipoTxt}</div>
+      ${acao}
+    </div>`;
+  }
+
+  function htmlPk(a) {
+    const ativo = a.pk.id === estado.eu?.activeId;
+    const x = a.principal;
+    let det;
+    if (!a.vivo) det = '<span class="mudo">desmaiado</span>';
+    else if (!a.vence) det = '<span class="ruim">✗ não aguenta</span>';
+    else if (x.folgado) det = `<span class="bom">✓</span> ~${golpes(x.golpesPraMatar)} golpes`;
+    else det = `<span class="mudo">apertado</span> ~${golpes(x.golpesPraMatar)} golpes`;
+    return `<div class="pk${a.vivo ? '' : ' morto'}" title="bate ${fmtMult(x.ofensivo)} · leva ${fmtMult(x.recebe)} · derruba em ~${golpes(x.golpesPraMatar)} · aguenta ~${golpes(x.golpesQueAguenta)}">
+      <span class="n">${esc(a.pk.nome)} <small>Nv ${num(a.pk.level)}</small>${ativo ? '<span class="ativo">em campo</span>' : ''}</span>
+      <span class="det">${det}</span>
+    </div>`;
+  }
+
+  function montarHtml() {
+    if (!estado.eu) return '<div class="vazio">Esperando o jogo conectar… Se você já estava logado antes de instalar, recarregue a página.</div>';
+    const z = estado.zona;
+    if (z?.semFarm) return '<div class="vazio">Fora de uma zona de farm.</div>';
+    const grupos = gruposDaZona();
+    if (!grupos.length) return '<div class="vazio">Entre numa zona de farm para ver os Pokémon dela.</div>';
+
+    let topo = '';
+    let resto = '';
+    const alvos = grupos.filter((g) => g.tipos.length);
+    if (alvos.length) {
+      const { party, melhorCaixa } = sugestoes(alvos);
+      const melhor = party.find((a) => a.vivo) ?? null;
+      const ativo = party.find((a) => a.pk.id === estado.eu.activeId) ?? null;
+      topo = htmlRecomendado(melhor, ativo, alvos.length > 1 ? alvos[0].nomes[0] : null);
+      const outros = party.filter((a) => a !== melhor);
+      if (outros.length) resto += `<div class="titulo">Resto da party</div>${outros.map(htmlPk).join('')}`;
+      if (melhorCaixa && melhorCaixa.vivo && melhor
+        && ((melhorCaixa.vence && !melhor.vence) || (melhorCaixa.vence && melhorCaixa.velocidade > melhor.velocidade * 1.3))) {
+        resto += `<div class="titulo">📦 Fora da party, ${esc(melhorCaixa.pk.nome)} (Nv ${num(melhorCaixa.pk.level)}) ${melhor.vence ? 'seria mais rápido' : 'venceria'} aqui</div>`;
+      }
+    }
+    return topo + grupos.map(htmlGrupo).join('') + resto;
+  }
+
+  function render() {
+    if (!corpo) return;
+    if (estado.combate && Date.now() - estado.combate.vistoEm > MANTER_COMBATE_MS) estado.combate = null;
+    const tit = raiz?.querySelector('.tit');
+    if (tit) tit.textContent = estado.zona?.nome && !estado.zona.semFarm ? `⚔️ ${estado.zona.nome}` : '⚔️ PokeIdle Helper';
+    const html = montarHtml();
+    if (html === ultimoHtml) return; // não redesenha à toa (evita piscar)
+    ultimoHtml = html;
+    const scroll = corpo.scrollTop;
+    corpo.innerHTML = html;
+    corpo.scrollTop = scroll;
+  }
+
+  let pendente = false;
+  function agendar() {
+    if (pendente) return;
+    pendente = true;
+    setTimeout(() => {
+      pendente = false;
+      if (!raiz) montarUI();
+      else render();
+    }, 200);
+  }
+  setInterval(() => { if (raiz) render(); }, 5000); // checa a expiração do combate
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montarUI, { once: true });
+  else montarUI();
+  carregarCatalogo();
+
+  // gancho para depurar pelo console
+  window.__pkHelper = {
+    processar,
+    get estado() { return estado; },
+    get calib() { return calib; },
+    efetividade,
+  };
+})();

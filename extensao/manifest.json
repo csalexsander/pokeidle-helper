@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "PokeIdle Helper",
+  "version": "0.4.1",
+  "description": "Mostra a tipagem, fraquezas e forças do Pokémon que você está enfrentando no pokeidle.io e sugere o melhor Pokémon da sua party.",
+  "content_scripts": [
+    {
+      "matches": ["https://pokeidle.io/app*"],
+      "js": ["helper.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    }
+  ]
+}
