@@ -9,7 +9,7 @@
 //               h: [slot, hp] × N                              (HP depois do quadro)
 //               m: [slots que desmaiaram]
 //               e: [{ k: 'abate', a: nick, ap: pokémon, as: slot, p: vítima, v: nick da vítima }] }]
-/* exported PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo */
+/* exported PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhObservacoes */
 
 const PKH_NOME_TIPO = {
   NORMAL: 'Normal', FIRE: 'Fogo', WATER: 'Água', GRASS: 'Planta', ELECTRIC: 'Elétrico',
@@ -266,34 +266,70 @@ function pkhResumoMarkdown(reg, nomeCategoria) {
     linhas.push('');
   }
 
-  // Observações automáticas, só fatos tirados dos números
-  const obs = [];
-  for (const l of a.lados) {
-    const total = l.danoTotal || 1;
-    const carregou = l.pokemons.filter((p) => p.danoCausado / total >= 0.6);
-    for (const p of carregou) obs.push(`${nomeDe(p)} causou ${pkhPct(p.danoCausado / total)} de todo o dano do time.`);
-    const nivelMax = Math.max(0, ...l.pokemons.map((p) => p.nivel || 0));
-    for (const p of l.pokemons) {
-      if (nivelMax >= 50 && (p.nivel || 0) <= nivelMax * 0.15 && p.danoCausado / total < 0.05) {
-        obs.push(`${nomeDe(p)} entrou com Nv ${p.nivel} (o mais forte do time é Nv ${nivelMax}) e quase não causou dano.`);
-      }
-    }
-    const ataques = l.pokemons.reduce((s, p) => s + p.ataques, 0);
-    const ruins = l.pokemons.reduce((s, p) => s + p.resistidos + p.imunes, 0);
-    if (ataques >= 10 && ruins / ataques >= 0.5) obs.push(`${pkhPct(ruins / ataques)} dos ataques de ${rotuloLado(l.g)} foram pouco efetivos ou sem efeito.`);
-  }
-  const primeiro = abates[0];
-  if (primeiro) obs.push(`Primeiro abate em ${pkhFmtTempo(primeiro.t)}: ${primeiro.atacante} (${primeiro.nickAtacante}) derrotou ${primeiro.vitima}.`);
+  const obs = pkhObservacoes(a);
   if (obs.length) {
     linhas.push('## Observações automáticas');
     linhas.push('');
-    for (const o of obs) linhas.push(`- ${o}`);
+    for (const o of obs) linhas.push(`- ${o.txt}`);
     linhas.push('');
   }
 
   linhas.push('---');
   linhas.push('*Gerado pelo PokeIdle Helper a partir do replay do jogo. O replay completo (quadro a quadro) está no arquivo .json.*');
   return linhas.join('\n');
+}
+
+// Observações automáticas: só fatos tirados dos números do replay.
+// Recebe o resultado de pkhAnalisar. Devolve [{ t?, txt }].
+function pkhObservacoes(a) {
+  const rotuloLado = (g) => {
+    const l = a.lados[g];
+    return `${l.nicks.join(', ') || (g === 0 ? 'Lado A' : 'Lado B')}${a.meuG === g ? ' (você)' : ''}`;
+  };
+  const dono = (p) => a.lados[p.g].nicks.join(', ') || (p.g === 0 ? 'Lado A' : 'Lado B');
+  const nomeDe = (p) => `${p.nome} (${dono(p)})`;
+  const obs = [];
+  const abates = a.eventos.filter((e) => e.tipo === 'abate');
+
+  // começo da luta
+  const inicio = abates.filter((e) => e.t <= 5000);
+  if (inicio.length) {
+    const porLado = [0, 1].map((g) => inicio.filter((e) => e.g === g).length);
+    if (porLado[0] !== porLado[1]) {
+      const g = porLado[0] > porLado[1] ? 0 : 1;
+      obs.push({ t: inicio[0].t, txt: `${rotuloLado(g)} ganhou a abertura: ${porLado[g]} abate(s) contra ${porLado[1 - g]} nos primeiros 5 segundos.` });
+    }
+  }
+  if (abates[0]) obs.push({ t: abates[0].t, txt: `Primeiro abate em ${pkhFmtTempo(abates[0].t)}: ${abates[0].atacante} (${abates[0].nickAtacante}) derrotou ${abates[0].vitima}.` });
+
+  // quem carregou / quem não rendeu
+  const todos = [...a.lados[0].pokemons, ...a.lados[1].pokemons];
+  const mvp = todos.reduce((x, p) => (!x || p.danoCausado > x.danoCausado ? p : x), null);
+  if (mvp?.danoCausado) obs.push({ txt: `Quem mais causou dano na partida: ${nomeDe(mvp)}, com ${pkhNum(mvp.danoCausado)} e ${mvp.abates} abate(s).` });
+  for (const l of a.lados) {
+    const total = l.danoTotal || 1;
+    for (const p of l.pokemons.filter((x) => x.danoCausado / total >= 0.6)) {
+      obs.push({ txt: `${nomeDe(p)} causou ${pkhPct(p.danoCausado / total)} de todo o dano do time: o time dependeu dele.` });
+    }
+    const nivelMax = Math.max(0, ...l.pokemons.map((p) => p.nivel || 0));
+    for (const p of l.pokemons) {
+      if (nivelMax >= 50 && (p.nivel || 0) <= nivelMax * 0.15 && p.danoCausado / total < 0.05) {
+        obs.push({ t: p.morreuEm ?? undefined, txt: `${nomeDe(p)} entrou com Nv ${p.nivel} (o mais forte do time é Nv ${nivelMax}) e quase não causou dano.` });
+      }
+    }
+    const ataques = l.pokemons.reduce((s, p) => s + p.ataques, 0);
+    const ruins = l.pokemons.reduce((s, p) => s + p.resistidos + p.imunes, 0);
+    if (ataques >= 10 && ruins / ataques >= 0.5) obs.push({ txt: `${pkhPct(ruins / ataques)} dos ataques de ${rotuloLado(l.g)} foram pouco efetivos ou sem efeito.` });
+  }
+
+  // fim
+  if (a.vencedorG != null) {
+    const vivos = a.lados[a.vencedorG].pokemons.filter((p) => p.morreuEm == null && p.hp > 0);
+    if (vivos.length) {
+      obs.push({ txt: `Terminaram de pé (${rotuloLado(a.vencedorG)}): ${vivos.map((p) => `${p.nome} com ${pkhPct(p.hpMax ? p.hp / p.hpMax : 0)} de HP`).join(', ')}.` });
+    }
+  }
+  return obs;
 }
 
 function pkhTextoParaIA(reg, nomeCategoria) {

@@ -1,6 +1,6 @@
 // Player de replays próprio da extensão. Não usa nada do jogo: lê o replay
 // salvo (atores, golpes e quadros) e desenha tudo num <canvas>.
-/* global PKH_CATEGORIAS, pkhAnalisar, pkhFmtTempo, pkhRank, pkhRotuloElo, pkhEstimarElo */
+/* global PKH_CATEGORIAS, pkhAnalisar, pkhFmtTempo, pkhRank, pkhRotuloElo, pkhEstimarElo, pkhObservacoes */
 (async () => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -610,6 +610,70 @@
     else if (e.code === 'ArrowRight') { tempo = Math.min(duracao, tempo + 5000); }
     else if (e.code === 'ArrowLeft') { tempo = Math.max(0, tempo - 5000); }
   });
+
+  // ---------------------------------------------------------------- resumo da partida (embaixo do player)
+  function pintarResumo() {
+    const a = analise;
+    const ir = (t, txt) => (t == null ? esc(txt) : `<span class="ir" data-ir="${t}"><span class="t">${pkhFmtTempo(t)}</span>${esc(txt)}</span>`);
+    const nomeG = (g) => esc(nomeLado(g));
+
+    // 1) momentos decisivos: abates em ordem
+    const abates = a.eventos.filter((e) => e.tipo === 'abate');
+    const momentos = abates.length
+      ? abates.map((e) => `<div style="border-left:2px solid ${COR_LADO[e.g] ?? '#555'};padding-left:6px">${ir(e.t, `${e.atacante} derrotou ${e.vitima}`)}</div>`).join('')
+      : '<span class="mudo">Nenhum abate.</span>';
+
+    // 2) quem fez o dano, por time
+    const barras = a.lados.map((l) => {
+      const total = l.danoTotal || 1;
+      const linhas = [...l.pokemons].sort((x, y) => y.danoCausado - x.danoCausado).map((p) => {
+        const pct = p.danoCausado / total;
+        return `<div class="linha" title="${esc(`${p.nome} Nv ${p.nivel}: ${num(p.danoCausado)} de dano causado, ${num(p.danoRecebido)} recebido, ${p.abates} abate(s)`)}">
+          <span class="nm">${esc(p.nome)} <span class="mudo">Nv ${num(p.nivel)}</span></span>
+          <span class="br"><b style="width:${(pct * 100).toFixed(1)}%;background:${COR_LADO[l.g]}"></b></span>
+          <span class="vl">${Math.round(pct * 100)}%${p.abates ? ` · ${p.abates}☠` : ''}</span></div>`;
+      }).join('');
+      return `<div class="sub">${nomeG(l.g)} · ${num(l.danoTotal)} de dano no total</div>${linhas}`;
+    }).join('');
+
+    // 3) efetividade dos golpes, por time
+    const efet = a.lados.map((l) => {
+      const s = l.pokemons.reduce((acc, p) => {
+        acc.total += p.ataques; acc.super += p.superEfetivos; acc.pouco += p.resistidos; acc.imune += p.imunes;
+        return acc;
+      }, { total: 0, super: 0, pouco: 0, imune: 0 });
+      const neutro = Math.max(0, s.total - s.super - s.pouco - s.imune);
+      const pct = (v) => (s.total ? (v / s.total) * 100 : 0);
+      return `<div class="sub">${nomeG(l.g)} · ${s.total} ataques</div>
+        <div class="efet"><i style="width:${pct(s.super)}%;background:#5ad16b"></i><i style="width:${pct(neutro)}%;background:#8f80b3"></i><i style="width:${pct(s.pouco)}%;background:#f2c14e"></i><i style="width:${pct(s.imune)}%;background:#ff6b5a"></i></div>
+        <div class="legenda"><span><b style="background:#5ad16b"></b>super ${Math.round(pct(s.super))}%</span><span><b style="background:#8f80b3"></b>neutro ${Math.round(pct(neutro))}%</span><span><b style="background:#f2c14e"></b>pouco efetivo ${Math.round(pct(s.pouco))}%</span>${s.imune ? `<span><b style="background:#ff6b5a"></b>sem efeito ${Math.round(pct(s.imune))}%</span>` : ''}</div>`;
+    }).join('');
+
+    // 4) maiores golpes
+    const grandes = a.maioresGolpes.slice(0, 6).map((x) => {
+      const sobra = x.dano > x.util ? ` (alvo tinha ${num(x.util)} de HP)` : '';
+      return `<li>${ir(x.t, `${x.de.nome} → ${x.para.nome}: ${x.golpe}, ${num(x.dano)}${sobra}${x.ef > 1 ? `, super efetivo ${x.ef}×` : x.ef < 1 ? `, ${x.ef}×` : ''}`)}</li>`;
+    }).join('');
+
+    // 5) observações
+    const obs = pkhObservacoes(a).map((o) => `<li>${ir(o.t, o.txt)}</li>`).join('');
+
+    $('resumo').innerHTML = `
+      <h2>Resumo da partida</h2>
+      <div class="card"><h3>Quem fez o dano</h3><div class="barras">${barras}</div></div>
+      <div class="card"><h3>Observações</h3>${obs ? `<ul>${obs}</ul>` : '<span class="mudo">Nada a destacar.</span>'}</div>
+      <div class="card momentos"><h3>Abates, em ordem</h3>${momentos}</div>
+      <div class="card"><h3>Efetividade dos golpes</h3>${efet}</div>
+      <div class="card"><h3>Maiores golpes</h3><ul>${grandes || '<li class="mudo">—</li>'}</ul></div>`;
+  }
+  $('resumo').addEventListener('click', (e) => {
+    const alvo = e.target.closest('[data-ir]');
+    if (!alvo) return;
+    tempo = Math.max(0, Number(alvo.dataset.ir) - 1500);
+    tocando = true;
+    document.querySelector('.palco').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  pintarResumo();
 
   // ---------------------------------------------------------------- laço
   reiniciar();

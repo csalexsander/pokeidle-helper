@@ -50,6 +50,26 @@
     .opcoes { display: flex; gap: 14px; padding: 0 10px 8px; font-size: 12px; color: var(--mudo); }
     .opcoes label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
     .opcoes input { accent-color: var(--verde); }
+    .resumo { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+    .resumo > h2 { grid-column: 1 / -1; margin: 4px 0 0; }
+    .card { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; }
+    .card h3 { margin: 0 0 8px; font-size: 13px; }
+    .card .ir { cursor: pointer; }
+    .card .ir:hover { color: #fff; text-decoration: underline; }
+    .card .t { color: var(--mudo); font-variant-numeric: tabular-nums; margin-right: 6px; }
+    .card ul { margin: 0; padding-left: 16px; }
+    .card li { margin: 3px 0; font-size: 12px; }
+    .momentos div { font-size: 12px; padding: 2px 0; }
+    .barras .linha { display: grid; grid-template-columns: 120px 1fr 64px; gap: 8px; align-items: center; font-size: 12px; padding: 2px 0; }
+    .barras .linha .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .barras .linha .br { height: 8px; background: #2e2445; border-radius: 4px; overflow: hidden; }
+    .barras .linha .br b { display: block; height: 100%; border-radius: 4px; }
+    .barras .linha .vl { text-align: right; color: var(--mudo); font-variant-numeric: tabular-nums; }
+    .barras .sub { font-size: 11px; color: var(--mudo); margin: 6px 0 2px; }
+    .efet { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 4px 0 2px; }
+    .efet i { display: block; height: 100%; }
+    .legenda { font-size: 11px; color: var(--mudo); display: flex; gap: 10px; flex-wrap: wrap; }
+    .legenda b { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 3px; vertical-align: 0; }
     .atalhos { font-size: 11px; color: var(--mudo); margin-top: 8px; }
   </style>
 </head>
@@ -79,6 +99,7 @@
           <label><input type="checkbox" id="optCoords"> Coordenadas das casas</label>
         </div>
       </div>
+      <section class="resumo" id="resumo"></section>
       <div class="atalhos">Atalhos: <b>espaço</b> toca/pausa · <b>← →</b> volta/avança 5s · clique numa linha do registro para pular até aquele momento</div>
     </div>
     <div>
