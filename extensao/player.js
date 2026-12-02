@@ -188,19 +188,29 @@
     const h = tela.clientHeight;
     ctx.clearRect(0, 0, w, h);
 
-    // grade
-    ctx.strokeStyle = 'rgba(255,255,255,.04)';
-    ctx.lineWidth = 1;
-    for (let c = limites.c0; c <= limites.c1 + 1; c++) {
-      const x = ox + c * escala;
-      ctx.beginPath(); ctx.moveTo(x, oy + limites.r0 * escala); ctx.lineTo(x, oy + (limites.r1 + 1) * escala); ctx.stroke();
+    // tabuleiro quadriculado com as coordenadas de cada casa
+    for (let c = limites.c0; c <= limites.c1; c++) {
+      for (let r = limites.r0; r <= limites.r1; r++) {
+        ctx.fillStyle = (c + r) % 2 === 0 ? '#211933' : '#1a1428';
+        ctx.fillRect(ox + c * escala, oy + r * escala, escala + 0.5, escala + 0.5);
+      }
     }
-    for (let r = limites.r0; r <= limites.r1 + 1; r++) {
-      const y = oy + r * escala;
-      ctx.beginPath(); ctx.moveTo(ox + limites.c0 * escala, y); ctx.lineTo(ox + (limites.c1 + 1) * escala, y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.07)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ox + limites.c0 * escala, oy + limites.r0 * escala, (limites.c1 - limites.c0 + 1) * escala, (limites.r1 - limites.r0 + 1) * escala);
+    if (mostrarCoordenadas && escala >= 22) {
+      ctx.font = `600 ${Math.min(11, escala * 0.22)}px system-ui, sans-serif`;
+      ctx.fillStyle = 'rgba(184,169,217,.35)';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      for (let c = limites.c0; c <= limites.c1; c++) {
+        for (let r = limites.r0; r <= limites.r1; r++) {
+          ctx.fillText(`${letraColuna(c - limites.c0)}${r - limites.r0 + 1}`, ox + c * escala + 3, oy + r * escala + 2);
+        }
+      }
     }
 
-    const raio = Math.max(7, Math.min(26, escala * 0.34));
+    const raio = Math.max(7, Math.min(28, escala * 0.36));
 
     // golpes (linha + projétil)
     for (const x of efeitos) {
@@ -243,18 +253,35 @@
         continue;
       }
       ctx.globalAlpha = e.morto ? 0.3 : 1;
-      // corpo
-      ctx.fillStyle = COR_TIPO[e.tipo] ?? '#5b4c7a';
-      ctx.beginPath(); ctx.arc(p.x, p.y, raio, 0, Math.PI * 2); ctx.fill();
-      ctx.lineWidth = Math.max(2, raio * 0.2);
-      ctx.strokeStyle = cor;
-      ctx.stroke();
-      // iniciais
-      ctx.fillStyle = '#fff';
-      ctx.font = `700 ${Math.max(9, raio * 0.72)}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(iniciais(e.a.n), p.x, p.y + 1);
+      const img = usarSprites ? spriteDe(e.a) : null;
+      if (img) {
+        // sombra na cor do time + sprite
+        ctx.fillStyle = cor;
+        ctx.globalAlpha = (e.morto ? 0.15 : 0.45);
+        ctx.beginPath(); ctx.ellipse(p.x, p.y + raio * 0.75, raio * 0.95, raio * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = e.morto ? 0.3 : 1;
+        ctx.lineWidth = Math.max(1.5, raio * 0.1);
+        ctx.strokeStyle = cor;
+        ctx.stroke();
+        const lado = Math.min(escala * 1.15, raio * 3.2);
+        ctx.imageSmoothingEnabled = false;
+        ctx.save();
+        if (e.g === 1) { ctx.translate(p.x, 0); ctx.scale(-1, 1); ctx.translate(-p.x, 0); } // time de cima olha para o outro lado
+        ctx.drawImage(img, p.x - lado / 2, p.y - lado * 0.62, lado, lado);
+        ctx.restore();
+      } else {
+        // sem sprite: círculo na cor do tipo com as iniciais
+        ctx.fillStyle = COR_TIPO[e.tipo] ?? '#5b4c7a';
+        ctx.beginPath(); ctx.arc(p.x, p.y, raio, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = Math.max(2, raio * 0.2);
+        ctx.strokeStyle = cor;
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.font = `700 ${Math.max(9, raio * 0.72)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(iniciais(e.a.n), p.x, p.y + 1);
+      }
       if (e.morto) {
         ctx.strokeStyle = '#ff8a7a';
         ctx.lineWidth = 2;
@@ -292,6 +319,39 @@
       ctx.globalAlpha = 1;
     }
   }
+
+  // Sprites: imagens públicas do repositório PokeAPI/sprites, baixadas na hora
+  // (não vêm do jogo nem ficam dentro da extensão). O número da Pokédex sai do
+  // "looktype" do replay: 6xxxx = normal, 7xxxx = shiny; formas regionais caem
+  // no sprite da forma base.
+  const URL_SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
+  const sprites = new Map(); // url -> HTMLImageElement | null (falhou)
+  function urlDoSprite(a) {
+    const lt = Number(a.lt);
+    let dex = null;
+    let shiny = !!a.sh;
+    if (lt >= 60000 && lt < 80000) {
+      shiny = shiny || lt >= 70000;
+      const resto = lt % 10000;
+      dex = resto >= 1 && resto <= 1025 ? resto : resto % 1000;
+    } else if (Number(a.e) >= 1 && Number(a.e) <= 1025) {
+      dex = Number(a.e);
+    }
+    if (!dex || dex > 1025) return null;
+    return `${URL_SPRITES}/${shiny ? 'shiny/' : ''}${dex}.png`;
+  }
+  function spriteDe(a) {
+    const url = urlDoSprite(a);
+    if (!url) return null;
+    if (sprites.has(url)) return sprites.get(url);
+    const img = new Image();
+    sprites.set(url, null);
+    img.onload = () => sprites.set(url, img);
+    img.onerror = () => sprites.set(url, null);
+    img.src = url;
+    return null;
+  }
+  const letraColuna = (i) => (i < 26 ? String.fromCharCode(65 + i) : `${String.fromCharCode(64 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`);
 
   function rotulo(txt, x, y, cor, tam, negrito = false) {
     ctx.font = `${negrito ? 800 : 600} ${tam}px system-ui, sans-serif`;
@@ -346,6 +406,22 @@
   // ---------------------------------------------------------------- controles
   let tempo = 0;
   let tocando = false;
+  let usarSprites = true;
+  let mostrarCoordenadas = true;
+  try {
+    usarSprites = localStorage.getItem('pkhPlayerSprites') !== '0';
+    mostrarCoordenadas = localStorage.getItem('pkhPlayerCoords') !== '0';
+  } catch { /* ok */ }
+  $('optSprites').checked = usarSprites;
+  $('optCoords').checked = mostrarCoordenadas;
+  $('optSprites').addEventListener('change', (e) => {
+    usarSprites = e.target.checked;
+    try { localStorage.setItem('pkhPlayerSprites', usarSprites ? '1' : '0'); } catch { /* ok */ }
+  });
+  $('optCoords').addEventListener('change', (e) => {
+    mostrarCoordenadas = e.target.checked;
+    try { localStorage.setItem('pkhPlayerCoords', mostrarCoordenadas ? '1' : '0'); } catch { /* ok */ }
+  });
   let vel = 1;
   try { vel = Number(localStorage.getItem('pkhPlayerVel')) || 1; } catch { /* ok */ }
 

@@ -99,7 +99,9 @@ O **▶ Assistir** abre o replay num player próprio da extensão. O jogo nem pr
 
 <p align="center"><img src="docs/8-player.png" width="820" alt="Player de replays da extensão"></p>
 
-- O campo mostra cada Pokémon como um círculo com a **cor do tipo** do primeiro golpe que ele usou e a **borda da cor do time** (azul ou laranja). Em cima fica a barra de HP e embaixo o nível. Quando um Pokémon é derrotado, ele fica apagado e marcado com um X.
+- O campo é um **tabuleiro quadriculado**, e cada casa tem a sua coordenada (A1, B1, C1…) para você saber exatamente onde cada Pokémon estava.
+- Cada Pokémon aparece com o **sprite** dele sobre uma sombra na **cor do time** (azul ou laranja). Em cima fica a barra de HP e embaixo o nível. Quando um Pokémon é derrotado, ele fica apagado e marcado com um X.
+- Os sprites vêm do repositório público [PokeAPI/sprites](https://github.com/PokeAPI/sprites) e são baixados na hora; não vêm do jogo nem ficam dentro da extensão. Sem internet, ou desligando a opção **Sprites** embaixo do player, cada Pokémon vira um círculo na cor do tipo com as iniciais. A opção **Coordenadas das casas** esconde ou mostra as coordenadas.
 - Cada golpe aparece como um disparo na cor do tipo, com o dano subindo do alvo. Os números em **amarelo com "!"** são golpes super efetivos.
 - Ao lado ficam os dois times **ao vivo** (HP, dano causado até o momento e abates) e o **registro** com os abates e os golpes grandes. Clicar numa linha do registro pula para alguns segundos antes daquele momento.
 - Controles: tocar/pausar, voltar ao começo, linha do tempo para arrastar e velocidades 0.5× a 8×. Atalhos: **espaço** toca/pausa e **← →** voltam ou avançam 5 segundos.
@@ -230,7 +232,7 @@ Formato do replay (o mesmo do player do jogo): `atores` (`s` slot, `g` lado, `n`
 
 No console da página, `window.__pkHelper.estado` e `window.__pkHelper.calib` ajudam a depurar.
 
-Este é um projeto de fã, sem ligação com o pokeidle.io, a Nintendo, a Game Freak, a Creatures ou a The Pokémon Company.
+Este é um projeto de fã, sem ligação com o pokeidle.io, a Nintendo, a Game Freak, a Creatures ou a The Pokémon Company. Pokémon e os sprites são marcas e propriedade dos seus donos; os sprites são carregados do PokeAPI só para exibição.
 
 ## Licença
 
