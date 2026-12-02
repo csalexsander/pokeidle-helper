@@ -365,6 +365,7 @@
   $('menuGeral').addEventListener('click', async (e) => {
     const q = await abrirMenu(e.currentTarget, [
       { id: 'exportar', txt: '⬇ Exportar tudo', dica: '.json' },
+      { id: 'importar', txt: '⬆ Importar', dica: '.json exportado' },
       { id: 'apagarTudo', txt: '🗑 Apagar tudo', ruim: true },
     ]);
     if (q === 'exportar') {
@@ -372,6 +373,30 @@
       const todos = await chrome.storage.local.get(indice.map((m) => `pkhRp:${m.id}`));
       const lista = indice.map((m) => todos[`pkhRp:${m.id}`]).filter(Boolean);
       baixar(`pokeidle_replays_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(lista), 'application/json');
+    } else if (q === 'importar') {
+      const ent = document.createElement('input');
+      ent.type = 'file';
+      ent.accept = '.json,application/json';
+      ent.addEventListener('change', async () => {
+        try {
+          const dados = JSON.parse(await ent.files[0].text());
+          const lista = (Array.isArray(dados) ? dados : [dados]).filter((r) => typeof r?.id === 'string' && Array.isArray(r.replay?.atores));
+          const ja = new Set(indice.map((m) => m.id));
+          const novos = lista.filter((r) => !ja.has(r.id));
+          if (!novos.length) return toast(lista.length ? 'Esses replays já estão aqui' : 'Nenhum replay nesse arquivo');
+          const quando = (m) => Date.parse(m.criadoEm ?? m.salvoEm) || 0;
+          const metas = novos.map(pkhMetaDoReplay);
+          const novoIndice = [...indice, ...metas].sort((a, b) => quando(b) - quando(a));
+          await chrome.storage.local.set({ ...Object.fromEntries(novos.map((r) => [`pkhRp:${r.id}`, r])), pkhIndice: novoIndice });
+          indice = novoIndice;
+          opcoesDosFiltros();
+          pintar();
+          toast(`${novos.length} replay${novos.length > 1 ? 's' : ''} importado${novos.length > 1 ? 's' : ''}`);
+        } catch {
+          toast('Arquivo inválido');
+        }
+      });
+      ent.click();
     } else if (q === 'apagarTudo') {
       if (!indice.length) return;
       if (!confirm(`Apagar os ${indice.length} replays salvos? Não dá para desfazer.`)) return;

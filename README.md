@@ -100,7 +100,7 @@ Clique na partida (ou no **▶**) para assistir no player da extensão. O **⋯*
 | **Baixar .json** | baixa o replay completo, quadro a quadro (o mesmo formato que o jogo usa) |
 | **Apagar** | apaga o replay |
 
-O **⋯** do topo tem **Exportar tudo** (todos os replays num único `.json`, bom para backup ou para analisar várias partidas de uma vez) e **Apagar tudo**.
+O **⋯** do topo tem **Exportar tudo** (todos os replays num único `.json`, bom para backup ou para analisar várias partidas de uma vez), **Importar** (traz de volta um `.json` exportado, sem duplicar) e **Apagar tudo**.
 
 ### Assistir um replay
 
@@ -213,6 +213,10 @@ Abra (ou recarregue, se já estava aberto) o [pokeidle.io/app](https://pokeidle.
 1. Baixe o ZIP de novo (Passo 1) e substitua os arquivos da pasta antiga pelos novos.
 2. Em `chrome://extensions`, clique no ícone **↻** (recarregar) do PokeIdle Helper.
 3. Recarregue a página do jogo.
+
+Prefira atualizar assim, sem remover a extensão. Se precisar remover e instalar de novo (ou se o seu app só deixa fazer assim), os replays não se perdem: a partir da v0.14.0 cada replay também fica guardado numa cópia de segurança no próprio site do jogo, e volta sozinho para a lista na primeira vez que você abrir o jogo depois de reinstalar. A configuração volta junto.
+
+A cópia fica no navegador (ou app) e na conta em que o replay foi gravado. Limpar os dados do site pokeidle.io apaga ela também. Para guardar fora dali, use **Exportar tudo** na lista de replays, e **Importar** para trazer de volta.
 
 ---
 

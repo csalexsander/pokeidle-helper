@@ -3,7 +3,7 @@
 // tem acesso às APIs da extensão. Este script roda isolado, ao lado dele:
 //  - manda a configuração (do painel de configuração) para o helper.js
 //  - recebe os replays capturados pelo helper.js e guarda no armazenamento da extensão
-/* global pkhCarregarConfig, pkhSalvarConfig, pkhMesclarConfig, pkhMetaDoReplay */
+/* global pkhCarregarConfig, pkhSalvarConfig, pkhAreaConfig, pkhMesclarConfig, pkhMetaDoReplay */
 (() => {
   'use strict';
 
@@ -56,6 +56,80 @@
     if (frame && ev.source === frame.contentWindow && ev.data?.pkh === 'replays' && ev.data.tipo === 'fechar') fecharReplays();
   });
 
+  // ------------------------------------------------------------ cópia de segurança
+  // Remover/reinstalar a extensão apaga o armazenamento dela. Por isso cada
+  // replay (e a configuração) também fica guardado no IndexedDB do próprio site
+  // do jogo, que sobrevive à reinstalação. Ao abrir o jogo, o que sumiu da
+  // extensão volta de lá.
+  //  - pkhInstalado marca que este armazenamento já foi sincronizado. Se ele
+  //    não existe, a extensão é nova (ou foi reinstalada): restaura tudo.
+  //  - se existe, a extensão manda: o que foi apagado nela sai da cópia.
+  const BANCO = 'pokeidle-helper';
+  let bancoP = null;
+  function banco() {
+    bancoP ??= new Promise((ok, erro) => {
+      const req = indexedDB.open(BANCO, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('replays')) db.createObjectStore('replays', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+      };
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => erro(req.error);
+    });
+    return bancoP;
+  }
+  async function noBanco(loja, modo, fn) {
+    const db = await banco();
+    return new Promise((ok, erro) => {
+      const tx = db.transaction(loja, modo);
+      const req = fn(tx.objectStore(loja));
+      tx.oncomplete = () => ok(req?.result);
+      tx.onerror = () => erro(tx.error);
+      tx.onabort = () => erro(tx.error);
+    });
+  }
+  const copiaGuardar = (registro) => noBanco('replays', 'readwrite', (st) => st.put(registro));
+  const copiaApagar = (ids) => noBanco('replays', 'readwrite', (st) => { for (const id of ids) st.delete(id); });
+  const copiaIds = () => noBanco('replays', 'readonly', (st) => st.getAllKeys());
+  const copiaPegar = (id) => noBanco('replays', 'readonly', (st) => st.get(id));
+  const copiaConfig = (c) => noBanco('kv', 'readwrite', (st) => st.put(c, 'config'));
+  const copiaLerConfig = () => noBanco('kv', 'readonly', (st) => st.get('config'));
+
+  async function sincronizarCopia() {
+    const { pkhInstalado, pkhIndice = [] } = await chrome.storage.local.get(['pkhInstalado', 'pkhIndice']);
+    const naCopia = new Set(await copiaIds());
+    const naExtensao = new Set(pkhIndice.map((m) => m.id));
+    if (pkhInstalado) {
+      // a extensão manda: apaga da cópia o que você apagou
+      const sobrando = [...naCopia].filter((id) => !naExtensao.has(id));
+      if (sobrando.length) await copiaApagar(sobrando);
+    } else {
+      // instalação nova ou reinstalação: traz de volta o que estava na cópia
+      const faltando = [...naCopia].filter((id) => !naExtensao.has(id));
+      if (faltando.length) {
+        const cfg = config ?? (await pkhCarregarConfig());
+        const novos = {};
+        const metas = [];
+        for (const id of faltando) {
+          const reg = await copiaPegar(id);
+          if (!reg?.replay?.atores) continue;
+          try { metas.push(pkhMetaDoReplay(reg)); novos[`pkhRp:${id}`] = reg; } catch { /* replay estranho, pula */ }
+        }
+        const quando = (m) => Date.parse(m.criadoEm ?? m.salvoEm) || 0;
+        const indice = [...pkhIndice, ...metas].sort((a, b) => quando(b) - quando(a));
+        const sobra = indice.splice(cfg.replays.limite);
+        for (const m of sobra) delete novos[`pkhRp:${m.id}`];
+        await chrome.storage.local.set({ ...novos, pkhIndice: indice });
+        if (metas.length) console.info(`[PokeIdle Helper] ${metas.length} replays recuperados da cópia de segurança`);
+      }
+      await chrome.storage.local.set({ pkhInstalado: Date.now() });
+    }
+    // os que só existem na extensão (versões antigas, importados) entram na cópia
+    const regs = await chrome.storage.local.get(pkhIndice.filter((m) => !naCopia.has(m.id)).map((m) => `pkhRp:${m.id}`));
+    for (const reg of Object.values(regs)) await copiaGuardar(reg);
+  }
+
   // fila para gravar um replay por vez (evita corrida no índice)
   let fila = Promise.resolve();
 
@@ -74,6 +148,10 @@
     const sobra = indice.splice(cfg.replays.limite);
     await chrome.storage.local.set({ [`pkhRp:${registro.id}`]: registro, pkhIndice: indice });
     if (sobra.length) await chrome.storage.local.remove(sobra.map((m) => `pkhRp:${m.id}`));
+    try {
+      await copiaGuardar(registro);
+      if (sobra.length) await copiaApagar(sobra.map((m) => m.id));
+    } catch (err) { console.warn('[PokeIdle Helper] sem cópia de segurança do replay', err); }
     return meta;
   }
 
@@ -99,13 +177,36 @@
   chrome.storage.onChanged.addListener((mudou, area) => {
     if (mudou.pkhConfig && (area === 'sync' || area === 'local')) {
       config = pkhMesclarConfig(mudou.pkhConfig.newValue);
+      copiaConfig(config).catch(() => {});
       enviarConfig();
+    }
+    // replays apagados na lista também saem da cópia
+    if (area === 'local' && mudou.pkhIndice) {
+      const antes = new Set((mudou.pkhIndice.oldValue ?? []).map((m) => m.id));
+      for (const m of mudou.pkhIndice.newValue ?? []) antes.delete(m.id);
+      if (antes.size) fila = fila.then(() => copiaApagar([...antes])).catch(() => {});
     }
   });
 
-  pkhCarregarConfig().catch(() => pkhMesclarConfig(null)).then((c) => {
+  (async () => {
+    let c = null;
+    let nova = false;
+    try {
+      nova = !(await chrome.storage.local.get('pkhInstalado')).pkhInstalado;
+      const area = await pkhAreaConfig();
+      const salva = (await area.get('pkhConfig')).pkhConfig;
+      // extensão reinstalada sem configuração: usa a da cópia
+      if (!salva && nova) {
+        const copia = await copiaLerConfig().catch(() => null);
+        if (copia) { c = pkhMesclarConfig(copia); await pkhSalvarConfig(c); }
+      }
+      c ??= pkhMesclarConfig(salva);
+    } catch { c = pkhMesclarConfig(null); }
     config = c;
+    copiaConfig(config).catch(() => {});
     enviarConfig();
     esperandoConfig.length = 0;
-  });
+    fila = fila.then(sincronizarCopia).then(() => enviarConfig())
+      .catch((err) => console.warn('[PokeIdle Helper] cópia de segurança indisponível', err));
+  })();
 })();
