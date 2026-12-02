@@ -13,6 +13,14 @@
     .topo .esp { flex: 1; }
     .filtros { display: flex; gap: 8px; align-items: center; max-width: 1100px; margin: 0 auto 10px; flex-wrap: wrap; }
     select, input[type=search] { background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 6px; padding: 5px 8px; font: inherit; }
+    .filtroPk { min-height: 34px; }
+    .chips { display: flex; gap: 5px; flex-wrap: wrap; }
+    .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--roxo); border-radius: 12px; padding: 2px 4px 2px 9px; font-size: 12px; }
+    .chip button { background: transparent; padding: 0 5px; font-size: 13px; line-height: 1; }
+    #pkEntrada { background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 6px; padding: 5px 8px; font: inherit; min-width: 210px; }
+    .flag { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+    .flag input { accent-color: var(--verde); }
+    .rp .times .marcado { color: #ffd84d; font-weight: 700; }
     .dica { max-width: 1100px; margin: 0 auto 14px; padding: 10px 12px; background: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; font-size: 12px; }
     .lista { max-width: 1100px; margin: 0 auto; display: grid; gap: 8px; }
     .rp { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
@@ -55,7 +63,23 @@
       <option value="vitoria">Só vitórias</option>
       <option value="derrota">Só derrotas</option>
     </select>
-    <input type="search" id="fBusca" placeholder="Buscar jogador ou Pokémon…">
+    <select id="fJogador"><option value="">Qualquer jogador</option></select>
+    <input type="search" id="fBusca" placeholder="Buscar no texto…">
+    <button class="sec" id="limparFiltros">Limpar filtros</button>
+  </div>
+  <div class="filtros filtroPk">
+    <span class="mudo">Pokémon:</span>
+    <div class="chips" id="pkChips"></div>
+    <input type="text" id="pkEntrada" list="pkLista" placeholder="Adicionar Pokémon (até 5)…" autocomplete="off">
+    <datalist id="pkLista"></datalist>
+    <select id="pkLado" title="Em qual time o Pokémon precisa estar">
+      <option value="">em qualquer time</option>
+      <option value="meu">no meu time</option>
+      <option value="oponente">no time do oponente</option>
+    </select>
+    <label class="flag" title="Marcado: o mesmo time precisa ter TODOS os Pokémon selecionados. Desmarcado: basta ter um deles.">
+      <input type="checkbox" id="pkFechado"> Time fechado (todos no mesmo time)
+    </label>
   </div>
 
   <div class="lista" id="lista"></div>

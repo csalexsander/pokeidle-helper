@@ -24,6 +24,7 @@
 
   async function carregar() {
     ({ pkhIndice: indice = [] } = await chrome.storage.local.get('pkhIndice'));
+    opcoesDosFiltros();
     pintar();
   }
 
@@ -47,19 +48,98 @@
     return `pokeidle_${m.categoria}_${data}_vs_${op}.${ext}`;
   };
 
+  // ---- filtros de jogador e de Pokémon
+  const MAX_PK = 5;
+  const pkSelecionados = [];
+  const nomeDoPokemon = (txt) => String(txt).replace(/\s+Nv\s+[\d.,]+$/i, '').trim();
+  const chave = (s) => String(s ?? '').trim().toLowerCase();
+
+  function opcoesDosFiltros() {
+    const jogadores = new Set();
+    const pokemons = new Set();
+    for (const m of indice) {
+      for (const l of m.lados ?? []) {
+        for (const n of l.nicks ?? []) if (n && n !== m.meuNick) jogadores.add(n);
+        for (const p of l.pokemons ?? []) pokemons.add(nomeDoPokemon(p));
+      }
+    }
+    const atual = $('fJogador').value;
+    $('fJogador').innerHTML = '<option value="">Qualquer jogador</option>'
+      + [...jogadores].sort((x, y) => x.localeCompare(y)).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    $('fJogador').value = jogadores.has(atual) ? atual : '';
+    $('pkLista').innerHTML = [...pokemons].sort((x, y) => x.localeCompare(y)).map((n) => `<option value="${esc(n)}">`).join('');
+  }
+
+  function pintarChips() {
+    $('pkChips').innerHTML = pkSelecionados.map((n, i) => `<span class="chip">${esc(n)}<button data-i="${i}" title="Remover">×</button></span>`).join('');
+    $('pkEntrada').disabled = pkSelecionados.length >= MAX_PK;
+    $('pkEntrada').placeholder = pkSelecionados.length >= MAX_PK ? 'Máximo de 5 Pokémon' : 'Adicionar Pokémon (até 5)…';
+  }
+
+  function adicionarPokemon() {
+    const v = $('pkEntrada').value.trim();
+    if (!v || pkSelecionados.length >= MAX_PK) return;
+    // usa o nome como aparece nos replays, se existir
+    const conhecido = [...$('pkLista').options].map((o) => o.value).find((n) => chave(n) === chave(v)) ?? v;
+    if (!pkSelecionados.some((n) => chave(n) === chave(conhecido))) pkSelecionados.push(conhecido);
+    $('pkEntrada').value = '';
+    pintarChips();
+    pintar();
+  }
+  $('pkEntrada').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); adicionarPokemon(); } });
+  $('pkEntrada').addEventListener('change', adicionarPokemon); // escolher na lista sugerida
+  $('pkChips').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-i]');
+    if (!b) return;
+    pkSelecionados.splice(Number(b.dataset.i), 1);
+    pintarChips();
+    pintar();
+  });
+  $('limparFiltros').addEventListener('click', () => {
+    for (const id of ['fCategoria', 'fResultado', 'fJogador', 'fBusca', 'pkLado']) $(id).value = '';
+    $('pkFechado').checked = false;
+    pkSelecionados.length = 0;
+    pintarChips();
+    pintar();
+  });
+
+  // lados da partida que podem contar para o filtro de Pokémon
+  function ladosPermitidos(m) {
+    const quais = $('pkLado').value;
+    return (m.lados ?? []).filter((_, g) => {
+      if (!quais || m.meuG == null) return true;
+      return quais === 'meu' ? g === m.meuG : g !== m.meuG;
+    });
+  }
+
+  function passaPokemon(m) {
+    if (!pkSelecionados.length) return true;
+    const alvos = pkSelecionados.map(chave);
+    const fechado = $('pkFechado').checked;
+    return ladosPermitidos(m).some((l) => {
+      const time = new Set((l.pokemons ?? []).map((p) => chave(nomeDoPokemon(p))));
+      // time fechado: o mesmo time tem TODOS os selecionados; senão, basta um
+      return fechado ? alvos.every((n) => time.has(n)) : alvos.some((n) => time.has(n));
+    });
+  }
+
   function filtrados() {
     const cat = $('fCategoria').value;
     const res = $('fResultado').value;
+    const jogador = $('fJogador').value;
     const busca = $('fBusca').value.trim().toLowerCase();
     return indice.filter((m) => (!cat || m.categoria === cat)
       && (!res || m.resultado === res)
+      && (!jogador || (m.lados ?? []).some((l) => (l.nicks ?? []).includes(jogador)))
+      && passaPokemon(m)
       && (!busca || JSON.stringify([m.oponente, m.lados]).toLowerCase().includes(busca)));
   }
 
   function pintar() {
-    $('contagem').textContent = `${indice.length} no total`;
     const lista = filtrados();
     const host = $('lista');
+    const algumFiltro = lista.length !== indice.length;
+    $('contagem').textContent = algumFiltro ? `${lista.length} de ${indice.length}` : `${indice.length} no total`;
     if (!indice.length) {
       host.innerHTML = '<div class="vazio">Nenhum replay salvo ainda.<br>Com a gravação ligada no painel de configuração, as partidas de PvP são salvas automaticamente quando terminam.</div>';
       return;
@@ -76,7 +156,9 @@
       const delta = typeof m.delta === 'number' ? ` <span class="${m.delta >= 0 ? 'vitoria' : 'derrota'}">${m.delta >= 0 ? '+' : ''}${m.delta} pts</span>` : '';
       const lados = (m.lados ?? []).map((l, g) => {
         const quem = esc(l.nicks.join(', ') || (g === 0 ? 'Lado A' : 'Lado B'));
-        return `<b>${quem}${m.meuG === g ? ' (você)' : ''}:</b> ${esc(l.pokemons.join(', '))}`;
+        const sel = new Set(pkSelecionados.map(chave));
+        const pks = l.pokemons.map((p) => (sel.has(chave(nomeDoPokemon(p))) ? `<span class="marcado">${esc(p)}</span>` : esc(p))).join(', ');
+        return `<b>${quem}${m.meuG === g ? ' (você)' : ''}:</b> ${pks}`;
       }).join('<br>');
       return `<div class="rp" data-id="${esc(m.id)}">
         <div class="cab">${res}${delta}
@@ -159,7 +241,7 @@
     pintar();
   });
 
-  for (const id of ['fCategoria', 'fResultado', 'fBusca']) $(id).addEventListener('input', pintar);
+  for (const id of ['fCategoria', 'fResultado', 'fJogador', 'fBusca', 'pkLado', 'pkFechado']) $(id).addEventListener('input', pintar);
   chrome.storage.onChanged.addListener((mud, area) => { if (area === 'local' && mud.pkhIndice) carregar(); });
 
   carregar();

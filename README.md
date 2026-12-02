@@ -76,7 +76,16 @@ Tipos gravados (dá para escolher cada um no painel de configuração):
 
 ### Ver os replays salvos
 
-Clique no ícone da extensão e depois em **Ver replays salvos**. A página lista todas as partidas com resultado, pontos ganhos ou perdidos, oponente, data, duração e os times dos dois lados. Dá para filtrar por tipo, só vitórias ou só derrotas, e buscar por jogador ou Pokémon.
+Clique no ícone da extensão e depois em **Ver replays salvos**. A página lista todas as partidas com resultado, pontos ganhos ou perdidos, oponente, data, duração e os times dos dois lados. Dá para filtrar por:
+
+- **tipo de partida** e **resultado** (só vitórias ou só derrotas);
+- **jogador**: escolha um da lista (todos os jogadores que aparecem nos seus replays);
+- **Pokémon**: adicione até 5 (a lista sugere os que já apareceram nos seus replays). Sem a opção de time fechado, aparecem as partidas que têm **qualquer um** deles. Com **Time fechado** marcado, aparecem só as partidas em que **o mesmo time tem todos** os selecionados: com 5 selecionados você acha um time exato; com 3, os times que têm os 3; e assim por diante;
+- **em qual time**: em qualquer time, só no seu ou só no do oponente (útil para achar as partidas contra um time específico).
+
+Os Pokémon do filtro ficam destacados em amarelo na lista, e o contador mostra quantas partidas passaram no filtro.
+
+<p align="center"><img src="docs/10-filtros.png" width="820" alt="Filtros de jogador e Pokémon na lista de replays"></p>
 
 <p align="center"><img src="docs/5-replays.png" width="820" alt="Página de replays salvos"></p>
 
