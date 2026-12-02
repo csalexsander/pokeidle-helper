@@ -4,6 +4,8 @@
 //  - as espécies da zona de farm (lidas assim que você entra), agrupadas por tipagem
 //  - o Pokémon em combate (fica fixo até trocar de alvo ou passar 1 minuto)
 //  - tipagem, fraquezas, resistências e contra quem cada um bate forte
+// E grava os replays de PvP que o servidor manda (ranqueado, amistoso, guerra…)
+// para a página "Replays salvos" da extensão.
 //
 // A recomendação não olha só tipo: ela estima quantos golpes cada Pokémon da
 // party leva para derrubar o adversário e quantos golpes aguenta, usando os
@@ -81,6 +83,9 @@
     tiposAtq.reduce((m, a) => Math.max(m, efetividade(a, tiposDef[0], tiposDef[1])), 0);
 
   // ---------------------------------------------------------------- estado
+  let raiz = null; // .painel dentro do Shadow DOM
+  let corpo = null;
+  let ultimoHtml = '';
   const estado = {
     tabela: TABELA_PADRAO,
     multDanoSelvagem: 1.8,
@@ -374,12 +379,95 @@
     }
   }
 
+  // ---------------------------------------------------------------- configuração (vem da ponte.js)
+  let config = { painel: true, replays: { ativo: false, avisar: true, categorias: {} } };
+
+  function aplicarConfig(c) {
+    if (!c || typeof c !== 'object') return;
+    config = c;
+    if (raiz) raiz.getRootNode().host.style.display = config.painel ? '' : 'none';
+    ultimoHtml = '';
+    agendar();
+  }
+
+  window.addEventListener('message', (ev) => {
+    if (ev.source !== window || ev.origin !== location.origin) return;
+    const d = ev.data;
+    if (!d || d.pkh !== 'ponte') return;
+    if (d.tipo === 'config') aplicarConfig(d.config);
+    else if (d.tipo === 'replaySalvo') avisar(`🎞️ Replay salvo${d.meta?.oponente ? ` · contra ${d.meta.oponente}` : ''}`);
+  });
+  window.postMessage({ pkh: 'main', tipo: 'pedirConfig' }, location.origin);
+
+  // ---------------------------------------------------------------- replays de PvP
+  // Qualquer mensagem que traga um objeto com "atores" + "quadros" é um replay
+  // (é o formato que o player de replays do jogo usa).
+  const CATEGORIA_POR_MENSAGEM = {
+    pvp: 'ranqueado', amigos: 'amistoso', guild: 'guerra', ginasio: 'ginasio', campeonato: 'campeonato',
+    showdown: 'showdown', comunidade: 'torneio', treino: 'treino', raid: 'raid',
+  };
+  const replaysVistos = new Set();
+
+  function hashTexto(txt) {
+    let h = 2166136261;
+    for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36);
+  }
+
+  function acharReplays(obj, pai, prof, achados) {
+    if (!obj || typeof obj !== 'object' || prof > 6) return;
+    if (Array.isArray(obj.atores) && Array.isArray(obj.quadros)) { achados.push({ replay: obj, pai }); return; }
+    if (Array.isArray(obj)) { for (const x of obj) acharReplays(x, obj, prof + 1, achados); return; }
+    for (const k of Object.keys(obj)) acharReplays(obj[k], obj, prof + 1, achados);
+  }
+
+  function capturarReplays(m) {
+    if (!config.replays?.ativo) return;
+    const categoria = CATEGORIA_POR_MENSAGEM[m.t] ?? 'outro';
+    if (config.replays.categorias?.[categoria] === false) return;
+    const achados = [];
+    acharReplays(m, null, 0, achados);
+    for (const { replay, pai } of achados) {
+      const meta = {};
+      if (pai && !Array.isArray(pai)) {
+        for (const [k, v] of Object.entries(pai)) {
+          if (v === replay || k === 'replay') continue;
+          if (v == null || typeof v !== 'object' || JSON.stringify(v).length < 2000) meta[k] = v;
+        }
+      }
+      const base = meta.id ?? meta.partida ?? hashTexto(JSON.stringify([
+        replay.slug, replay.dur, replay.quadros.length, replay.atores.map((a) => a.pid ?? a.n), replay.quadros[0],
+      ]));
+      const id = `${categoria}-${base}`;
+      if (replaysVistos.has(id)) continue;
+      replaysVistos.add(id);
+      window.postMessage({
+        pkh: 'main',
+        tipo: 'replay',
+        registro: {
+          id,
+          categoria,
+          mensagem: m.t,
+          salvoEm: new Date().toISOString(),
+          meuNick: estado.eu?.nick ?? null,
+          meta,
+          replay,
+        },
+      }, location.origin);
+    }
+  }
+
   // ---------------------------------------------------------------- WebSocket (só escuta)
   const WSOriginal = window.WebSocket;
   function aoMensagem(ev) {
     if (typeof ev.data !== 'string' || ev.data.length < 8) return;
-    if (!/"t":"(welcome|estado|campo|batalha)/.test(ev.data.slice(0, 40))) return;
-    try { processar(JSON.parse(ev.data)); } catch (err) { console.warn('[PokeIdle Helper]', err); }
+    const doHelper = /"t":"(welcome|estado|campo|batalha)/.test(ev.data.slice(0, 40));
+    const temReplay = config.replays?.ativo && ev.data.length > 500 && ev.data.includes('"atores"');
+    if (!doHelper && !temReplay) return;
+    let m;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (temReplay) { try { capturarReplays(m); } catch (err) { console.warn('[PokeIdle Helper] replay', err); } }
+    if (doHelper) { try { processar(m); } catch (err) { console.warn('[PokeIdle Helper]', err); } }
   }
   function WebSocketEspiao(url, protocolos) {
     const ws = protocolos === undefined ? new WSOriginal(url) : new WSOriginal(url, protocolos);
@@ -505,9 +593,6 @@
   }
 
   // ---------------------------------------------------------------- UI
-  let raiz = null;
-  let corpo = null;
-  let ultimoHtml = '';
   let minimizado = false;
   try { minimizado = localStorage.getItem('pkHelper.min') === '1'; } catch { /* sem storage */ }
 
@@ -564,8 +649,29 @@
     .pk.morto { opacity: .4; }
     .pk .det { white-space: nowrap; }
     .bom { color: #7ee08a; } .ruim { color: #ff8a7a; }
+    .aviso { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(10px); z-index: 2147483001;
+      background: rgba(24, 18, 36, .96); color: #ece6f7; border: 1px solid #3f9a5a; border-radius: 8px; padding: 7px 12px;
+      font: 12px/1.3 system-ui, sans-serif; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
+    .aviso.on { opacity: 1; transform: translateX(-50%) translateY(0); }
     .ativo { font-size: 9px; color: #b8a9d9; border: 1px solid #4a3a6e; border-radius: 3px; padding: 0 3px; margin-left: 4px; }
   `;
+
+  // Aviso rápido no canto de baixo (aparece mesmo com o painel desligado).
+  let avisoEl = null;
+  function avisar(txt) {
+    if (!avisoEl) {
+      const host = document.createElement('div');
+      host.id = 'pokeidle-helper-aviso';
+      const sombra = host.attachShadow({ mode: 'open' });
+      sombra.innerHTML = `<style>${CSS}</style><div class="aviso"></div>`;
+      (document.body ?? document.documentElement).appendChild(host);
+      avisoEl = sombra.querySelector('.aviso');
+    }
+    avisoEl.textContent = txt;
+    avisoEl.classList.add('on');
+    clearTimeout(avisar.timer);
+    avisar.timer = setTimeout(() => avisoEl.classList.remove('on'), 2500);
+  }
 
   function montarUI() {
     if (raiz || !document.documentElement) return;
@@ -578,6 +684,7 @@
         <div class="corpo"></div>
       </div>`;
     (document.body ?? document.documentElement).appendChild(host);
+    host.style.display = config.painel ? '' : 'none';
     raiz = sombra.querySelector('.painel');
     corpo = sombra.querySelector('.corpo');
 
@@ -714,7 +821,7 @@
   }
 
   function render() {
-    if (!corpo) return;
+    if (!corpo || !config.painel) return;
     if (estado.combate && Date.now() - estado.combate.vistoEm > MANTER_COMBATE_MS) estado.combate = null;
     const tit = raiz?.querySelector('.tit');
     if (tit) tit.textContent = estado.zona?.nome && !estado.zona.semFarm ? `⚔️ ${estado.zona.nome}` : '⚔️ PokeIdle Helper';

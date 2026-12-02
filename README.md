@@ -2,7 +2,10 @@
 
 Um facilitador de qualidade de vida para o [pokeidle.io](https://pokeidle.io).
 
-É uma extensão de navegador que coloca um painel por cima do jogo. Ele mostra **qual Pokémon da sua party usar** na zona em que você está farmando, junto com a tipagem, as fraquezas e as forças dos Pokémon selvagens.
+É uma extensão de navegador com duas funcionalidades, e cada uma pode ser ligada ou desligada no painel de configuração:
+
+- **Painel de batalha:** um painel por cima do jogo que mostra **qual Pokémon da sua party usar** na zona em que você está farmando, junto com a tipagem, as fraquezas e as forças dos Pokémon selvagens.
+- **Gravação de replays de PvP:** salva automaticamente as suas partidas de PvP (ranqueado, amistoso, guerra de guild, ginásio, campeonato, showdown e torneio) para você rever, baixar e **analisar com IA**.
 
 <p align="center">
   <img src="docs/1-recomendado.png" width="270" alt="Painel recomendando o Blastoise contra Camerupt">
@@ -12,7 +15,7 @@ Um facilitador de qualidade de vida para o [pokeidle.io](https://pokeidle.io).
 
 ---
 
-## O que ele mostra
+## Painel de batalha
 
 ### 1. Qual Pokémon usar (cartão verde, no topo)
 
@@ -60,6 +63,67 @@ Passe o mouse sobre uma linha para ver os números completos. Se nenhum Pokémon
 
 ---
 
+## Replays de PvP
+
+Com a gravação ligada, toda partida de PvP que o jogo te mostra é salva automaticamente quando termina. Um aviso rápido aparece no jogo: *🎞️ Replay salvo · contra Fulano*. Os replays ficam guardados **só no seu navegador**.
+
+Tipos gravados (dá para escolher cada um no painel de configuração):
+
+| Tipo | Padrão |
+|---|---|
+| PvP ranqueado, PvP amistoso (amigos), guerra de guild, desafio de ginásio, campeonato, showdown, torneio da comunidade | ligado |
+| Treino (bancada) e raid, que não são PvP | desligado |
+
+### Ver os replays salvos
+
+Clique no ícone da extensão e depois em **Ver replays salvos**. A página lista todas as partidas com resultado, pontos ganhos ou perdidos, oponente, data, duração e os times dos dois lados. Dá para filtrar por tipo, só vitórias ou só derrotas, e buscar por jogador ou Pokémon.
+
+<p align="center"><img src="docs/5-replays.png" width="820" alt="Página de replays salvos"></p>
+
+Cada replay tem estes botões:
+
+| Botão | O que faz |
+|---|---|
+| **Copiar para IA** | copia um pedido de análise pronto + o resumo da partida. É só colar no ChatGPT, Claude, Gemini etc. |
+| **Ver resumo** | mostra o resumo na tela |
+| **.md** | baixa o resumo em Markdown |
+| **.json** | baixa o replay completo, quadro a quadro (o mesmo formato que o jogo usa) |
+| **✕** | apaga o replay |
+
+**Exportar tudo** baixa todos os replays num único `.json`, bom para backup ou para analisar várias partidas de uma vez.
+
+### Analisar com IA
+
+O resumo gerado traz:
+
+- resultado, pontos, duração e como a partida terminou;
+- os dois times, com nível, HP, **dano causado e recebido** de cada Pokémon (sem contar o dano que passou do HP do alvo), abates e em que momento cada um caiu;
+- a **linha do tempo dos abates**;
+- os **golpes de cada Pokémon**: quantas vezes usou, dano total e efetividade média, e quantos foram super efetivos ou pouco efetivos;
+- os **maiores golpes** da partida;
+- **observações automáticas**: quem carregou o time, quem entrou com nível baixo demais e quantos dos ataques foram pouco efetivos.
+
+<p align="center"><img src="docs/7-resumo-ia.png" width="820" alt="Resumo da partida pronto para a IA"></p>
+
+Ao clicar em **Copiar para IA**, vai junto um pedido pedindo à IA que explique por que você ganhou ou perdeu, quais Pokémon renderam ou foram peso morto, como foram os matchups de tipo e o que mudar no time. Para uma análise ainda mais detalhada, anexe também o arquivo **.json**.
+
+---
+
+## Painel de configuração
+
+Clique no **ícone da extensão** na barra do navegador para abrir as configurações. Se o ícone não aparecer, clique no ícone de quebra-cabeça 🧩 e fixe o PokeIdle Helper com o alfinete 📌.
+
+<p align="center"><img src="docs/6-configuracoes.png" width="300" alt="Painel de configuração"></p>
+
+- **Painel de batalha:** liga ou desliga o painel por cima do jogo. Vale na hora, sem recarregar.
+- **Gravar replays de PvP:** liga ou desliga a gravação.
+  - escolha quais tipos de partida gravar;
+  - **Avisar no jogo quando salvar:** mostra ou esconde o aviso de replay salvo;
+  - **Guardar no máximo N replays:** quando passar do limite, os mais antigos são apagados (padrão: 300).
+- **Ver replays salvos:** abre a página de replays.
+
+---
+
 ## Como instalar
 
 Funciona no **Google Chrome, Microsoft Edge, Brave, Opera** e outros navegadores baseados no Chromium. Por enquanto a extensão não está na Chrome Web Store, então a instalação é manual. Leva uns 2 minutos.
@@ -92,9 +156,13 @@ Ligue a chave **Modo do desenvolvedor** (*Developer mode*). No Chrome ela fica n
 2. Escolha a pasta **`extensao`**, que fica dentro da pasta que você descompactou. É a pasta onde está o arquivo `manifest.json`.
 3. O **PokeIdle Helper** aparece na lista de extensões.
 
-### Passo 5: jogue
+### Passo 5: fixe o ícone (opcional, mas recomendado)
 
-Abra (ou recarregue, se já estava aberto) o [pokeidle.io/app](https://pokeidle.io/app). O painel aparece no canto superior direito assim que o jogo conecta.
+Clique no ícone de quebra-cabeça 🧩 ao lado da barra de endereço e no alfinete 📌 do **PokeIdle Helper**. Assim o ícone das configurações fica sempre à mão.
+
+### Passo 6: jogue
+
+Abra (ou recarregue, se já estava aberto) o [pokeidle.io/app](https://pokeidle.io/app). O painel aparece no canto superior direito assim que o jogo conecta, e os replays de PvP começam a ser gravados.
 
 - **Arraste** o painel pelo título para mudar de lugar. A posição fica salva.
 - Clique em **`–`** para minimizar.
@@ -114,10 +182,16 @@ Abra (ou recarregue, se já estava aberto) o [pokeidle.io/app](https://pokeidle.
 ## Perguntas frequentes
 
 **A extensão joga por mim ou mexe na minha conta?**
-Não. Ela só **lê** as informações que o servidor do jogo já manda para o seu navegador, como a zona, os mobs, a sua party e o dano dos golpes. Ela não envia nada ao servidor, não clica em nada e não troca Pokémon sozinha. A troca é sempre com você.
+Não. Ela só **lê** as informações que o servidor do jogo já manda para o seu navegador, como a zona, os mobs, a sua party, o dano dos golpes e os replays. Ela não envia nada ao servidor, não clica em nada e não troca Pokémon sozinha. A troca é sempre com você.
 
 **Ela coleta meus dados?**
-Não. Tudo roda no seu navegador. Só ficam salvos localmente a posição do painel, os tipos já vistos e a calibração de dano.
+Não. Tudo roda no seu navegador. Ficam salvos localmente só as configurações, a posição do painel, os tipos já vistos, a calibração de dano e os seus replays. Nada é enviado para fora. A IA só recebe o que você mesmo copiar e colar.
+
+**Quanto espaço os replays ocupam?**
+Uns 10 a 30 KB cada. 300 replays ocupam menos de 10 MB.
+
+**Um replay não foi salvo. Por quê?**
+Confira se a gravação e o tipo daquela partida estão ligados no painel de configuração. O replay só é salvo quando o jogo envia a partida para o seu navegador, ou seja, quando a partida termina com o jogo aberto. Se a mesma partida chegar de novo (por exemplo, ao abrir o histórico), ela não é duplicada.
 
 **Por que os números são aproximados ("~")?**
 O servidor manda o nível e o HP dos selvagens, mas não manda o ataque e a defesa deles. Esses valores são estimados pelos stats base da espécie e depois corrigidos com o dano real dos combates. Golpes de cobertura, itens e poções não entram na conta.
@@ -129,9 +203,19 @@ Não. Navegadores de celular, em geral, não aceitam extensões instaladas assim
 
 ## Para desenvolvedores
 
-- `extensao/manifest.json`: extensão Manifest V3 com um único content script em `world: "MAIN"`, rodando em `https://pokeidle.io/app*`.
-- `extensao/helper.js`: escuta o WebSocket do jogo (mensagens `welcome`, `estado`, `campo`, `campo.init` e `batalha`), monta o estado e desenha o painel num Shadow DOM.
-- No console da página, `window.__pkHelper.estado` e `window.__pkHelper.calib` ajudam a depurar.
+| Arquivo | Função |
+|---|---|
+| `extensao/manifest.json` | Manifest V3: um content script no `world: "MAIN"`, outro isolado, o popup e as permissões `storage`/`unlimitedStorage` |
+| `extensao/helper.js` | roda dentro da página: escuta o WebSocket do jogo (`welcome`, `estado`, `campo`, `campo.init`, `batalha`), desenha o painel num Shadow DOM e captura qualquer objeto de replay (`atores` + `quadros`) |
+| `extensao/ponte.js` | content script isolado: leva a configuração para o `helper.js` e grava os replays em `chrome.storage.local` (via `window.postMessage`) |
+| `extensao/config.js` | configuração padrão e categorias de replay |
+| `extensao/analisador.js` | transforma o replay em estatísticas e no resumo em Markdown para IA |
+| `extensao/popup.*` | painel de configuração |
+| `extensao/replays.*` | página de replays salvos |
+
+Formato do replay (o mesmo do player do jogo): `atores` (`s` slot, `g` lado, `n` nome, `nv`, `mhp`, `dono`, `tr` = treinador), `golpes` (tabela `n`/`t`/`pw`) e `quadros` (`t` ms, `a` = ataques em grupos de 6: `[de, para, golpe, dano, ef×100, stab]`, `h` = `[slot, hp]…`, `m` = desmaiados, `e` = eventos como `abate`).
+
+No console da página, `window.__pkHelper.estado` e `window.__pkHelper.calib` ajudam a depurar.
 
 Este é um projeto de fã, sem ligação com o pokeidle.io, a Nintendo, a Game Freak, a Creatures ou a The Pokémon Company.
 
