@@ -1,6 +1,6 @@
 // Configuração padrão do PokeIdle Helper e utilitários compartilhados entre
 // a ponte (content script isolado), o popup e a página de replays.
-/* exported PKH_PADRAO, PKH_CATEGORIAS, pkhMesclarConfig, pkhCarregarConfig, pkhSalvarConfig, pkhRotuloElo */
+/* exported PKH_PADRAO, PKH_CATEGORIAS, pkhMesclarConfig, pkhCarregarConfig, pkhSalvarConfig, pkhRank, pkhRotuloElo */
 
 const PKH_CATEGORIAS = {
   ranqueado: { nome: 'PvP ranqueado', pvp: true },
@@ -50,30 +50,44 @@ async function pkhSalvarConfig(config) {
   await chrome.storage.sync.set({ pkhConfig: pkhMesclarConfig(config) });
 }
 
-// Elo do PvP ranqueado (mesmas faixas de shared/pvp-rank.mjs do jogo).
-// Abaixo de 1500 pontos o elo sai direto dos pontos; de 1500 para cima
-// (Mestre, Grão-Mestre, Challenger) depende da posição no ranking, então só
-// dá para saber com o rank que o jogo manda para você.
+// Elo do PvP ranqueado: mesma regra de shared/pvp-rank.mjs do jogo.
+// - abaixo de 1500 pontos: Bronze/Prata/Ouro/Platina/Diamante, 3 divisões
+//   de 100 pontos cada (I, II, III; a III é a mais alta);
+// - de 1500 para cima depende da posição no ranking: top 100 Challenger,
+//   top 250 Grão-Mestre, top 500 Mestre; fora disso fica Diamante III
+//   "aguardando vaga".
 const PKH_TIERS = [
-  { id: 'bronze', nome: 'Bronze', de: 0 },
-  { id: 'prata', nome: 'Prata', de: 300 },
-  { id: 'ouro', nome: 'Ouro', de: 600 },
-  { id: 'platina', nome: 'Platina', de: 900 },
-  { id: 'diamante', nome: 'Diamante', de: 1200 },
+  { id: 'bronze', de: 0 },
+  { id: 'prata', de: 300 },
+  { id: 'ouro', de: 600 },
+  { id: 'platina', de: 900 },
+  { id: 'diamante', de: 1200 },
 ];
 const PKH_NOME_TIER = {
   bronze: 'Bronze', prata: 'Prata', ouro: 'Ouro', platina: 'Platina', diamante: 'Diamante',
   mestre: 'Mestre', graomestre: 'Grão-Mestre', challenger: 'Challenger',
 };
+const PKH_DIVISOES = ['I', 'II', 'III'];
 
-function pkhRotuloElo(pontos, rank = null) {
-  if (rank?.tierId) {
-    const nome = PKH_NOME_TIER[rank.tierId] ?? rank.tierId;
-    return rank.divisaoNum ? `${nome} ${rank.divisaoNum}` : nome;
+function pkhRank(pontosBruto, posicao = null) {
+  const pontos = Math.max(0, Math.round(Number(pontosBruto) || 0));
+  if (pontos < 1500) {
+    const tier = [...PKH_TIERS].reverse().find((x) => pontos >= x.de) ?? PKH_TIERS[0];
+    const dentro = Math.min(2, Math.floor((pontos - tier.de) / 100));
+    return { pontos, tierId: tier.id, divisaoNum: PKH_DIVISOES[dentro], exato: true };
   }
-  const p = Number(pontos);
-  if (!Number.isFinite(p)) return null;
-  if (p >= 1500) return 'Mestre+';
-  const tier = [...PKH_TIERS].reverse().find((x) => p >= x.de) ?? PKH_TIERS[0];
-  return tier.nome;
+  const pos = Number(posicao) || 0;
+  if (!pos) return { pontos, tierId: 'diamante', divisaoNum: 'III', minimo: true, exato: false };
+  if (pos <= 100) return { pontos, tierId: 'challenger', divisaoNum: '', posicao: pos, exato: true };
+  if (pos <= 250) return { pontos, tierId: 'graomestre', divisaoNum: '', posicao: pos, exato: true };
+  if (pos <= 500) return { pontos, tierId: 'mestre', divisaoNum: '', posicao: pos, exato: true };
+  return { pontos, tierId: 'diamante', divisaoNum: 'III', posicao: pos, aguardandoVaga: true, faltam: pos - 500, exato: true };
+}
+
+// "Diamante III", "Mestre", "Diamante III+" (sem posição, a partir de 1500)
+function pkhRotuloElo(pontos, posicao = null) {
+  if (pontos == null || !Number.isFinite(Number(pontos))) return null;
+  const r = pkhRank(pontos, posicao);
+  const nome = `${PKH_NOME_TIER[r.tierId] ?? r.tierId}${r.divisaoNum ? ` ${r.divisaoNum}` : ''}`;
+  return r.minimo ? `${nome}+` : nome;
 }
