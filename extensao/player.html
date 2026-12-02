@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Replay · PokeIdle Helper</title>
+  <link rel="icon" href="icones/icone-32.png">
+  <link rel="stylesheet" href="estilo.css">
+  <style>
+    body { padding: 16px 20px; }
+    .topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .topo img { width: 26px; height: 26px; }
+    .topo h1 { font-size: 17px; }
+    .topo .res { font-weight: 800; }
+    .topo .esp { flex: 1; }
+    .grade { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+    @media (max-width: 900px) { .grade { grid-template-columns: 1fr; } }
+    .palco { background: #120d1c; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 62vh; min-height: 360px; }
+    .controles { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--borda); flex-wrap: wrap; }
+    .controles button { padding: 4px 10px; min-width: 36px; }
+    .controles input[type=range] { flex: 1; min-width: 160px; accent-color: var(--verde); }
+    .controles .tempo { font-variant-numeric: tabular-nums; color: var(--mudo); font-size: 12px; min-width: 86px; text-align: right; }
+    .vels { display: flex; gap: 3px; }
+    .vels button { background: transparent; border: 1px solid var(--borda); font-size: 12px; padding: 3px 7px; min-width: 0; }
+    .vels button.on { background: var(--roxo); border-color: var(--roxo); }
+    .lado { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
+    .lado h3 { margin: 0 0 6px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+    .lado h3 i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .pk { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 4px 0; font-size: 12px; border-top: 1px solid #2e2445; }
+    .pk:first-of-type { border-top: 0; }
+    .pk.fora { opacity: .4; }
+    .pk .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pk .n small { color: var(--mudo); font-weight: 400; }
+    .pk .st { color: var(--mudo); white-space: nowrap; font-size: 11px; }
+    .pk .barra { grid-column: 1 / -1; height: 4px; background: #2e2445; border-radius: 2px; margin-top: 3px; overflow: hidden; }
+    .pk .barra b { display: block; height: 100%; background: var(--verde); }
+    .log { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; max-height: 30vh; overflow: auto; font-size: 12px; }
+    .log h3 { margin: 0 0 6px; font-size: 13px; }
+    .log div { padding: 2px 0; cursor: pointer; }
+    .log div:hover { color: #fff; }
+    .log .t { color: var(--mudo); font-variant-numeric: tabular-nums; margin-right: 6px; }
+    .erro { padding: 60px; text-align: center; color: var(--mudo); }
+    .atalhos { font-size: 11px; color: var(--mudo); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="topo">
+    <img src="icones/icone-48.png" alt="">
+    <h1 id="titulo">Replay</h1>
+    <span id="resultado" class="res"></span>
+    <span class="esp"></span>
+    <a href="replays.html">← Replays salvos</a>
+  </div>
+
+  <div class="grade" id="grade">
+    <div>
+      <div class="palco">
+        <canvas id="tela"></canvas>
+        <div class="controles">
+          <button id="inicio" title="Voltar ao começo">⏮</button>
+          <button id="play" title="Tocar/pausar (espaço)">▶</button>
+          <input type="range" id="linha" min="0" step="50" value="0">
+          <span class="tempo" id="tempo">0:00 / 0:00</span>
+          <div class="vels" id="vels"></div>
+        </div>
+      </div>
+      <div class="atalhos">Atalhos: <b>espaço</b> toca/pausa · <b>← →</b> volta/avança 5s · clique num abate do registro para pular até ele</div>
+    </div>
+    <div>
+      <div id="lados"></div>
+      <div class="log"><h3>Registro</h3><div id="log"></div></div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="analisador.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>

@@ -85,7 +85,8 @@
           <span class="mudo">${d.toLocaleString('pt-BR')} · ${pkhFmtTempo(m.duracaoMs)}</span></div>
         <div class="times">${lados}</div>
         <div class="botoes">
-          <button data-acao="ia">Copiar para IA</button>
+          <button data-acao="assistir">▶ Assistir</button>
+          <button class="sec" data-acao="ia">Copiar para IA</button>
           <button class="sec" data-acao="ver">Ver resumo</button>
           <button class="sec" data-acao="md" title="Resumo em Markdown">.md</button>
           <button class="sec" data-acao="json" title="Replay completo, quadro a quadro">.json</button>
@@ -104,6 +105,9 @@
     if (!m || !reg) return toast('Replay não encontrado');
     const cat = nomeCat(reg.categoria);
     switch (btn.dataset.acao) {
+      case 'assistir':
+        chrome.tabs.create({ url: chrome.runtime.getURL(`player.html?id=${encodeURIComponent(id)}`) });
+        break;
       case 'ia':
         await navigator.clipboard.writeText(pkhTextoParaIA(reg, cat));
         toast('Copiado! Agora é só colar na IA');

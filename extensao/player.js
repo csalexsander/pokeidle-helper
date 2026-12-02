@@ -1,0 +1,402 @@
+// Player de replays próprio da extensão. Não usa nada do jogo: lê o replay
+// salvo (atores, golpes e quadros) e desenha tudo num <canvas>.
+/* global PKH_CATEGORIAS, pkhAnalisar, pkhFmtTempo */
+(async () => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (n) => Number(n || 0).toLocaleString('pt-BR');
+
+  const COR_LADO = ['#4fb3ff', '#ff7a4d'];
+  const COR_TIPO = {
+    NORMAL: '#9fa19f', FIRE: '#e62829', WATER: '#2980ef', GRASS: '#3fa129', ELECTRIC: '#fac000',
+    ICE: '#3dcef3', FIGHTING: '#ff8000', POISON: '#9141cb', GROUND: '#915121', FLYING: '#81b9ef',
+    PSYCHIC: '#ef4179', BUG: '#91a119', ROCK: '#afa981', GHOST: '#704170', DRAGON: '#5060e1',
+    DARK: '#624d4e', STEEL: '#60a1b8', FAIRY: '#ef70ef',
+  };
+  const VELOCIDADES = [0.5, 1, 2, 4, 8];
+  const MS_TIRO = 450; // duração da animação de um golpe
+  const MS_NUMERO = 1000; // duração do número de dano
+
+  // ---------------------------------------------------------------- carregar
+  const id = new URLSearchParams(location.search).get('id');
+  const reg = id ? (await chrome.storage.local.get(`pkhRp:${id}`))[`pkhRp:${id}`] : null;
+  if (!reg?.replay?.atores) {
+    $('grade').innerHTML = '<div class="erro">Replay não encontrado. Ele pode ter sido apagado.</div>';
+    return;
+  }
+
+  const rep = reg.replay;
+  const golpes = Array.isArray(rep.golpes) ? rep.golpes : [];
+  const quadros = (rep.quadros ?? []).slice().sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
+  const duracao = Math.max(rep.dur ?? 0, (quadros.at(-1)?.t ?? 0) + 500);
+  const analise = pkhAnalisar(reg);
+  const meuG = analise.meuG;
+
+  // cabeçalho
+  const nomeCat = PKH_CATEGORIAS[reg.categoria]?.nome ?? reg.categoria;
+  const nomeLado = (g) => {
+    const nicks = analise.lados[g]?.nicks ?? [];
+    return (nicks.join(', ') || (g === 0 ? 'Lado A' : 'Lado B')) + (meuG === g ? ' (você)' : '');
+  };
+  $('titulo').textContent = `${nomeCat}: ${nomeLado(0)} × ${nomeLado(1)}`;
+  document.title = `${$('titulo').textContent} · Replay`;
+  if (analise.resultado === 'vitoria') { $('resultado').textContent = 'Vitória'; $('resultado').className = 'res vitoria'; }
+  else if (analise.resultado === 'derrota') { $('resultado').textContent = 'Derrota'; $('resultado').className = 'res derrota'; }
+
+  // ---------------------------------------------------------------- posições e limites do campo
+  const posInicial = new Map();
+  const ini = Array.isArray(rep.inicio) ? rep.inicio : [];
+  for (let i = 0; i + 2 < ini.length; i += 3) posInicial.set(ini[i], { c: ini[i + 1], r: ini[i + 2] });
+
+  const limites = { c0: Infinity, c1: -Infinity, r0: Infinity, r1: -Infinity };
+  const incluir = (c, r) => {
+    limites.c0 = Math.min(limites.c0, c); limites.c1 = Math.max(limites.c1, c);
+    limites.r0 = Math.min(limites.r0, r); limites.r1 = Math.max(limites.r1, r);
+  };
+  // o enquadramento considera só os Pokémon (os treinadores ficam longe e
+  // deixariam a luta pequena no meio da tela)
+  const ehTreinador = new Set(rep.atores.filter((a) => a.tr).map((a) => a.s));
+  for (const [s, p] of posInicial) if (!ehTreinador.has(s)) incluir(p.c, p.r);
+  for (const q of quadros) {
+    for (let i = 0; Array.isArray(q.p) && i + 2 < q.p.length; i += 3) {
+      if (!ehTreinador.has(q.p[i])) incluir(q.p[i + 1], q.p[i + 2]);
+    }
+  }
+  if (!Number.isFinite(limites.c0)) Object.assign(limites, { c0: 0, c1: 10, r0: 0, r1: 10 });
+  // margem e tamanho mínimo, para não ficar com zoom exagerado
+  const minimo = (a, b, n) => {
+    const falta = n - (limites[b] - limites[a] + 1);
+    if (falta > 0) { limites[a] -= Math.floor(falta / 2); limites[b] += Math.ceil(falta / 2); }
+  };
+  limites.c0 -= 1; limites.c1 += 1; limites.r0 -= 1; limites.r1 += 1;
+  minimo('c0', 'c1', 9);
+  minimo('r0', 'r1', 7);
+
+  // ---------------------------------------------------------------- estado da reprodução
+  let est; // slot -> ator em cena
+  let idx; // próximo quadro a aplicar
+  let efeitos; // golpes recentes (para desenhar)
+  let registro; // linhas do registro
+  let aplicadoAte;
+
+  function reiniciar() {
+    est = new Map();
+    for (const a of rep.atores) {
+      const p = posInicial.get(a.s) ?? { c: (limites.c0 + limites.c1) / 2, r: (limites.r0 + limites.r1) / 2 };
+      est.set(a.s, {
+        a,
+        treinador: !!a.tr,
+        g: a.g,
+        de: { ...p }, para: { ...p }, t0: 0, ms: a.ms ?? rep.passoMs ?? 250,
+        hp: a.hp ?? a.mhp ?? 0,
+        hpMax: a.mhp ?? a.hp ?? 1,
+        morto: false, fora: false,
+        dano: 0, abates: 0,
+        tipo: null, // tipo do primeiro golpe (para a cor)
+      });
+    }
+    idx = 0;
+    efeitos = [];
+    registro = [];
+    aplicadoAte = -1;
+  }
+
+  const posEm = (e, t) => {
+    const k = Math.max(0, Math.min(1, (t - e.t0) / Math.max(1, e.ms)));
+    return { c: e.de.c + (e.para.c - e.de.c) * k, r: e.de.r + (e.para.r - e.de.r) * k };
+  };
+
+  function aplicar(q) {
+    const t = q.t ?? 0;
+    for (let i = 0; Array.isArray(q.p) && i + 2 < q.p.length; i += 3) {
+      const e = est.get(q.p[i]);
+      if (!e) continue;
+      e.de = posEm(e, t);
+      e.para = { c: q.p[i + 1], r: q.p[i + 2] };
+      e.t0 = t;
+    }
+    for (let i = 0; Array.isArray(q.a) && i + 5 < q.a.length; i += 6) {
+      const [de, para, gi, dano, ef100] = q.a.slice(i, i + 5);
+      const g = golpes[gi] ?? {};
+      const atk = est.get(de);
+      const alvo = est.get(para);
+      const util = alvo ? Math.min(dano || 0, Math.max(0, alvo.hp)) : (dano || 0);
+      if (atk) {
+        atk.tipo ??= g.t ?? null;
+        atk.dano += util;
+      }
+      efeitos.push({ t, de, para, dano, ef: (Number(ef100) || 0) / 100, tipo: g.t, golpe: g.n });
+      // golpes grandes que não derrubaram (o abate já aparece no registro)
+      if (atk && alvo && alvo.hpMax && util >= alvo.hpMax * 0.4 && util < alvo.hp) {
+        registro.push({ t, txt: `💥 ${atk.a.n} usou ${g.n ?? 'golpe'} em ${alvo.a.n}: ${num(util)} de dano (${Math.round((util / alvo.hpMax) * 100)}% do HP)` });
+      }
+      if (alvo) alvo.hp = Math.max(0, alvo.hp - util);
+    }
+    for (let i = 0; Array.isArray(q.h) && i + 1 < q.h.length; i += 2) {
+      const e = est.get(q.h[i]);
+      if (e) e.hp = q.h[i + 1];
+    }
+    for (const s of Array.isArray(q.m) ? q.m : []) {
+      const e = est.get(s);
+      if (e) { e.morto = true; e.hp = 0; }
+    }
+    for (const s of Array.isArray(q.x) ? q.x : []) {
+      const e = est.get(s);
+      if (e) e.fora = true;
+    }
+    for (const ev of Array.isArray(q.e) ? q.e : []) {
+      if (ev?.k !== 'abate') continue;
+      const e = est.get(ev.as);
+      if (e) e.abates++;
+      registro.push({ t, abate: true, txt: `☠️ ${ev.ap} (${ev.a}) derrotou ${ev.p} (${ev.v})` });
+    }
+    aplicadoAte = t;
+  }
+
+  function irPara(t) {
+    if (t < aplicadoAte) reiniciar();
+    while (idx < quadros.length && (quadros[idx].t ?? 0) <= t) aplicar(quadros[idx++]);
+    // só guarda efeitos que ainda aparecem na tela
+    efeitos = efeitos.filter((x) => t - x.t <= MS_NUMERO);
+  }
+
+  // ---------------------------------------------------------------- desenho
+  const tela = $('tela');
+  const ctx = tela.getContext('2d');
+  let escala = 1;
+  let ox = 0;
+  let oy = 0;
+
+  function ajustarTela() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = tela.clientWidth;
+    const h = tela.clientHeight;
+    tela.width = Math.round(w * dpr);
+    tela.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cols = limites.c1 - limites.c0 + 1;
+    const lins = limites.r1 - limites.r0 + 1;
+    escala = Math.min(w / cols, h / lins);
+    ox = (w - cols * escala) / 2 - limites.c0 * escala;
+    oy = (h - lins * escala) / 2 - limites.r0 * escala;
+  }
+  const px = (p) => ({ x: ox + (p.c + 0.5) * escala, y: oy + (p.r + 0.5) * escala });
+
+  function desenhar(t) {
+    const w = tela.clientWidth;
+    const h = tela.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+
+    // grade
+    ctx.strokeStyle = 'rgba(255,255,255,.04)';
+    ctx.lineWidth = 1;
+    for (let c = limites.c0; c <= limites.c1 + 1; c++) {
+      const x = ox + c * escala;
+      ctx.beginPath(); ctx.moveTo(x, oy + limites.r0 * escala); ctx.lineTo(x, oy + (limites.r1 + 1) * escala); ctx.stroke();
+    }
+    for (let r = limites.r0; r <= limites.r1 + 1; r++) {
+      const y = oy + r * escala;
+      ctx.beginPath(); ctx.moveTo(ox + limites.c0 * escala, y); ctx.lineTo(ox + (limites.c1 + 1) * escala, y); ctx.stroke();
+    }
+
+    const raio = Math.max(7, Math.min(26, escala * 0.34));
+
+    // golpes (linha + projétil)
+    for (const x of efeitos) {
+      const k = (t - x.t) / MS_TIRO;
+      if (k < 0 || k > 1) continue;
+      const a = est.get(x.de);
+      const b = est.get(x.para);
+      if (!a || !b) continue;
+      const pa = px(posEm(a, t));
+      const pb = px(posEm(b, t));
+      const cor = COR_TIPO[x.tipo] ?? '#fff';
+      ctx.globalAlpha = 0.5 * (1 - k);
+      ctx.strokeStyle = cor;
+      ctx.lineWidth = Math.max(1.5, raio * 0.18);
+      ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+      const kp = Math.min(1, k * 2);
+      ctx.globalAlpha = 1 - k * 0.6;
+      ctx.fillStyle = cor;
+      ctx.beginPath();
+      ctx.arc(pa.x + (pb.x - pa.x) * kp, pa.y + (pb.y - pa.y) * kp, Math.max(3, raio * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // atores
+    const ordem = [...est.values()].filter((e) => !e.fora).sort((a, b) => posEm(a, t).r - posEm(b, t).r);
+    for (const e of ordem) {
+      const p = px(posEm(e, t));
+      const cor = COR_LADO[e.g] ?? '#ccc';
+      if (e.treinador) {
+        const pt = posEm(e, t);
+        if (pt.c < limites.c0 || pt.c > limites.c1 || pt.r < limites.r0 || pt.r > limites.r1) continue;
+        ctx.globalAlpha = 0.8;
+        ctx.fillStyle = cor;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - raio * 0.6); ctx.lineTo(p.x + raio * 0.5, p.y); ctx.lineTo(p.x, p.y + raio * 0.6); ctx.lineTo(p.x - raio * 0.5, p.y);
+        ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 1;
+        rotulo(e.a.n, p.x, p.y + raio * 0.6 + 11, '#b8a9d9', 10);
+        continue;
+      }
+      ctx.globalAlpha = e.morto ? 0.3 : 1;
+      // corpo
+      ctx.fillStyle = COR_TIPO[e.tipo] ?? '#5b4c7a';
+      ctx.beginPath(); ctx.arc(p.x, p.y, raio, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = Math.max(2, raio * 0.2);
+      ctx.strokeStyle = cor;
+      ctx.stroke();
+      // iniciais
+      ctx.fillStyle = '#fff';
+      ctx.font = `700 ${Math.max(9, raio * 0.72)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(iniciais(e.a.n), p.x, p.y + 1);
+      if (e.morto) {
+        ctx.strokeStyle = '#ff8a7a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(p.x - raio * 0.6, p.y - raio * 0.6); ctx.lineTo(p.x + raio * 0.6, p.y + raio * 0.6);
+        ctx.moveTo(p.x + raio * 0.6, p.y - raio * 0.6); ctx.lineTo(p.x - raio * 0.6, p.y + raio * 0.6);
+        ctx.stroke();
+      }
+      // barra de HP
+      if (!e.morto) {
+        const bw = raio * 2.2;
+        const bh = Math.max(3, raio * 0.2);
+        const by = p.y - raio - bh - 4;
+        const k = Math.max(0, Math.min(1, e.hp / (e.hpMax || 1)));
+        ctx.fillStyle = 'rgba(0,0,0,.6)';
+        ctx.fillRect(p.x - bw / 2, by, bw, bh);
+        ctx.fillStyle = k > 0.5 ? '#5ad16b' : k > 0.2 ? '#f2c14e' : '#ff6b5a';
+        ctx.fillRect(p.x - bw / 2, by, bw * k, bh);
+      }
+      ctx.globalAlpha = 1;
+      if (escala >= 46) rotulo(`${e.a.n} · Nv ${e.a.nv ?? '?'}`, p.x, p.y + raio + 11, e.morto ? '#6d6189' : '#ece6f7', 10);
+      else rotulo(`Nv ${e.a.nv ?? '?'}`, p.x, p.y + raio + 10, e.morto ? '#6d6189' : '#c9b8f0', 9);
+    }
+
+    // números de dano
+    for (const x of efeitos) {
+      const k = (t - x.t) / MS_NUMERO;
+      if (k < 0 || k > 1 || !(x.dano > 0)) continue;
+      const b = est.get(x.para);
+      if (!b) continue;
+      const pb = px(posEm(b, t));
+      const cor = x.ef === 0 ? '#9a8fb5' : x.ef > 1 ? '#ffd84d' : x.ef < 1 ? '#b5aacb' : '#ffffff';
+      ctx.globalAlpha = 1 - k;
+      rotulo(`-${num(x.dano)}${x.ef > 1 ? '!' : ''}`, pb.x + raio * 0.6, pb.y - raio - 14 - k * 22, cor, x.ef > 1 ? 13 : 11, true);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function rotulo(txt, x, y, cor, tam, negrito = false) {
+    ctx.font = `${negrito ? 800 : 600} ${tam}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(10,6,18,.85)';
+    ctx.strokeText(txt, x, y);
+    ctx.fillStyle = cor;
+    ctx.fillText(txt, x, y);
+  }
+
+  function iniciais(nome) {
+    const partes = String(nome ?? '?').split(/\s+/).filter(Boolean);
+    const ultimo = partes.at(-1) ?? '?';
+    return ultimo.slice(0, 2);
+  }
+
+  // ---------------------------------------------------------------- painéis laterais
+  function pintarLados() {
+    $('lados').innerHTML = [0, 1].map((g) => {
+      const lista = [...est.values()].filter((e) => !e.treinador && e.g === g);
+      const linhas = lista.map((e) => {
+        const k = Math.max(0, Math.min(1, e.hp / (e.hpMax || 1)));
+        return `<div class="pk${e.morto ? ' fora' : ''}">
+          <span class="n">${esc(e.a.n)} <small>Nv ${num(e.a.nv)}</small></span>
+          <span class="st">${e.morto ? 'derrotado' : `${num(e.hp)} HP`} · ${num(e.dano)} dano${e.abates ? ` · ${e.abates} ☠️` : ''}</span>
+          <span class="barra"><b style="width:${(k * 100).toFixed(1)}%"></b></span>
+        </div>`;
+      }).join('');
+      return `<div class="lado"><h3><i style="background:${COR_LADO[g]}"></i>${esc(nomeLado(g))}</h3>${linhas}</div>`;
+    }).join('');
+  }
+
+  let qtdRegistro = -1;
+  function pintarRegistro() {
+    if (registro.length === qtdRegistro) return;
+    qtdRegistro = registro.length;
+    const host = $('log');
+    host.innerHTML = registro.length
+      ? registro.map((r) => `<div data-t="${r.t}"><span class="t">${pkhFmtTempo(r.t)}</span>${esc(r.txt)}</div>`).join('')
+      : '<span class="mudo">Nada ainda.</span>';
+    host.parentElement.scrollTop = host.parentElement.scrollHeight;
+  }
+  $('log').addEventListener('click', (e) => {
+    const d = e.target.closest('[data-t]');
+    if (!d) return;
+    tempo = Math.max(0, Number(d.dataset.t) - 1500);
+    tocando = true;
+  });
+
+  // ---------------------------------------------------------------- controles
+  let tempo = 0;
+  let tocando = false;
+  let vel = 1;
+  try { vel = Number(localStorage.getItem('pkhPlayerVel')) || 1; } catch { /* ok */ }
+
+  $('vels').innerHTML = VELOCIDADES.map((v) => `<button data-v="${v}" class="${v === vel ? 'on' : ''}">${v}×</button>`).join('');
+  $('vels').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    vel = Number(b.dataset.v);
+    try { localStorage.setItem('pkhPlayerVel', String(vel)); } catch { /* ok */ }
+    for (const x of $('vels').children) x.classList.toggle('on', x === b);
+  });
+  $('linha').max = String(duracao);
+  $('linha').addEventListener('input', (e) => { tempo = Number(e.target.value); });
+  $('play').addEventListener('click', () => {
+    if (!tocando && tempo >= duracao) tempo = 0;
+    tocando = !tocando;
+  });
+  $('inicio').addEventListener('click', () => { tempo = 0; });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+    if (e.code === 'Space') { e.preventDefault(); $('play').click(); }
+    else if (e.code === 'ArrowRight') { tempo = Math.min(duracao, tempo + 5000); }
+    else if (e.code === 'ArrowLeft') { tempo = Math.max(0, tempo - 5000); }
+  });
+
+  // ---------------------------------------------------------------- laço
+  reiniciar();
+  ajustarTela();
+  window.addEventListener('resize', ajustarTela);
+
+  let ultimo = performance.now();
+  let ultimoPainel = 0;
+  function quadro(agora) {
+    const dt = Math.min(100, agora - ultimo);
+    ultimo = agora;
+    if (tocando) {
+      tempo += dt * vel;
+      if (tempo >= duracao) { tempo = duracao; tocando = false; }
+    }
+    irPara(tempo);
+    desenhar(tempo);
+    $('play').textContent = tocando ? '⏸' : '▶';
+    if (document.activeElement !== $('linha')) $('linha').value = String(Math.round(tempo));
+    $('tempo').textContent = `${pkhFmtTempo(tempo)} / ${pkhFmtTempo(duracao)}`;
+    if (agora - ultimoPainel > 150) {
+      ultimoPainel = agora;
+      pintarLados();
+      pintarRegistro();
+    }
+    requestAnimationFrame(quadro);
+  }
+  requestAnimationFrame(quadro);
+  tocando = true;
+})();

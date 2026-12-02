@@ -84,6 +84,7 @@ Cada replay tem estes botões:
 
 | Botão | O que faz |
 |---|---|
+| **▶ Assistir** | abre o replay no player da extensão (veja abaixo) |
 | **Copiar para IA** | copia um pedido de análise pronto + o resumo da partida. É só colar no ChatGPT, Claude, Gemini etc. |
 | **Ver resumo** | mostra o resumo na tela |
 | **.md** | baixa o resumo em Markdown |
@@ -91,6 +92,17 @@ Cada replay tem estes botões:
 | **✕** | apaga o replay |
 
 **Exportar tudo** baixa todos os replays num único `.json`, bom para backup ou para analisar várias partidas de uma vez.
+
+### Assistir um replay
+
+O **▶ Assistir** abre o replay num player próprio da extensão. O jogo nem precisa estar aberto: o player usa só o replay salvo, sem tocar no código nem nos arquivos do pokeidle.io.
+
+<p align="center"><img src="docs/8-player.png" width="820" alt="Player de replays da extensão"></p>
+
+- O campo mostra cada Pokémon como um círculo com a **cor do tipo** do primeiro golpe que ele usou e a **borda da cor do time** (azul ou laranja). Em cima fica a barra de HP e embaixo o nível. Quando um Pokémon é derrotado, ele fica apagado e marcado com um X.
+- Cada golpe aparece como um disparo na cor do tipo, com o dano subindo do alvo. Os números em **amarelo com "!"** são golpes super efetivos.
+- Ao lado ficam os dois times **ao vivo** (HP, dano causado até o momento e abates) e o **registro** com os abates e os golpes grandes. Clicar numa linha do registro pula para alguns segundos antes daquele momento.
+- Controles: tocar/pausar, voltar ao começo, linha do tempo para arrastar e velocidades 0.5× a 8×. Atalhos: **espaço** toca/pausa e **← →** voltam ou avançam 5 segundos.
 
 ### Analisar com IA
 
@@ -212,6 +224,7 @@ Não. Navegadores de celular, em geral, não aceitam extensões instaladas assim
 | `extensao/analisador.js` | transforma o replay em estatísticas e no resumo em Markdown para IA |
 | `extensao/popup.*` | painel de configuração |
 | `extensao/replays.*` | página de replays salvos |
+| `extensao/player.*` | player de replays próprio (canvas), independente do jogo |
 
 Formato do replay (o mesmo do player do jogo): `atores` (`s` slot, `g` lado, `n` nome, `nv`, `mhp`, `dono`, `tr` = treinador), `golpes` (tabela `n`/`t`/`pw`) e `quadros` (`t` ms, `a` = ataques em grupos de 6: `[de, para, golpe, dano, ef×100, stab]`, `h` = `[slot, hp]…`, `m` = desmaiados, `e` = eventos como `abate`).
 
