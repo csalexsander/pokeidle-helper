@@ -8,6 +8,9 @@
 
   let indice = [];
   let resultado = '';
+  let jogadorSel = '';
+  let listaJogadores = []; // [nome, partidas]
+  let listaPokemons = []; // [nome, partidas]
 
   for (const [k, v] of Object.entries(PKH_CATEGORIAS)) {
     const o = document.createElement('option');
@@ -92,23 +95,104 @@
   const pkSelecionados = [];
 
   function opcoesDosFiltros() {
-    const jogadores = new Set();
-    const pokemons = new Set();
+    const jogadores = new Map();
+    const pokemons = new Map();
     for (const m of indice) {
+      const vistos = new Set();
       for (const l of m.lados ?? []) {
-        for (const n of l.nicks ?? []) if (n && n !== m.meuNick) jogadores.add(n);
+        for (const n of l.nicks ?? []) if (n && n !== m.meuNick) jogadores.set(n, (jogadores.get(n) ?? 0) + 1);
         for (const p of pksDoLado(l)) {
-          pokemons.add(p.n);
+          if (!vistos.has(p.n)) { vistos.add(p.n); pokemons.set(p.n, (pokemons.get(p.n) ?? 0) + 1); }
           if (p.sp && !spritePorNome.has(chave(p.n))) spritePorNome.set(chave(p.n), p.sp);
         }
       }
     }
-    const atual = $('fJogador').value;
-    $('fJogador').innerHTML = '<option value="">Qualquer oponente</option>'
-      + [...jogadores].sort((x, y) => x.localeCompare(y)).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-    $('fJogador').value = jogadores.has(atual) ? atual : '';
-    $('pkLista').innerHTML = [...pokemons].sort((x, y) => x.localeCompare(y)).map((n) => `<option value="${esc(n)}">`).join('');
+    const ordem = (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]);
+    listaJogadores = [...jogadores].sort(ordem);
+    listaPokemons = [...pokemons].sort(ordem);
+    if (jogadorSel && !jogadores.has(jogadorSel)) escolherJogador('');
   }
+
+  // ---- caixinha de sugestões (escura, filtra por parte do nome)
+  const caixa = document.createElement('div');
+  caixa.className = 'sugestoes';
+  caixa.hidden = true;
+  document.body.appendChild(caixa);
+  let sugestaoAtiva = null; // { input, itens, i, escolher }
+
+  function marcar(nome, termo) {
+    if (!termo) return esc(nome);
+    const i = nome.toLowerCase().indexOf(termo.toLowerCase());
+    if (i < 0) return esc(nome);
+    return `${esc(nome.slice(0, i))}<mark>${esc(nome.slice(i, i + termo.length))}</mark>${esc(nome.slice(i + termo.length))}`;
+  }
+  function mostrarSugestoes(input, lista, { comSprite = false, ignorar = [] } = {}, escolher) {
+    const termo = input.value.trim();
+    const fora = new Set(ignorar.map(chave));
+    const itens = lista.filter(([n]) => !fora.has(chave(n)) && (!termo || n.toLowerCase().includes(termo.toLowerCase()))).slice(0, 60);
+    sugestaoAtiva = { input, itens, i: termo && itens.length ? 0 : -1, escolher };
+    caixa.innerHTML = itens.length
+      ? itens.map(([n, qtd], i) => `<div data-i="${i}">${comSprite ? imgPk({ n }) : ''}<span>${marcar(n, termo)}</span><small>${qtd} partida${qtd > 1 ? 's' : ''}</small></div>`).join('')
+      : `<div class="nada">${termo ? 'Ninguém com esse nome' : 'Nada salvo ainda'}</div>`;
+    const r = input.closest('.busca, .pkbusca').getBoundingClientRect();
+    Object.assign(caixa.style, { left: `${r.left + window.scrollX}px`, top: `${r.bottom + window.scrollY + 6}px`, minWidth: `${Math.max(r.width, 220)}px` });
+    caixa.hidden = false;
+    destacar();
+  }
+  function destacar() {
+    const a = sugestaoAtiva;
+    [...caixa.children].forEach((el, i) => el.classList.toggle('ativa', a && i === a.i));
+    caixa.children[a?.i]?.scrollIntoView({ block: 'nearest' });
+  }
+  function esconderSugestoes() { caixa.hidden = true; sugestaoAtiva = null; }
+  caixa.addEventListener('mousedown', (e) => {
+    e.preventDefault(); // não tira o foco do campo
+    const el = e.target.closest('[data-i]');
+    if (el && sugestaoAtiva) sugestaoAtiva.escolher(sugestaoAtiva.itens[Number(el.dataset.i)][0]);
+  });
+  function teclasDeSugestao(e) {
+    const a = sugestaoAtiva;
+    if (!a || a.input !== e.target) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = a.itens.length;
+      if (n) a.i = (a.i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      destacar();
+      return true;
+    }
+    if (e.key === 'Enter' && a.i >= 0 && a.itens[a.i]) {
+      e.preventDefault();
+      a.escolher(a.itens[a.i][0]);
+      return true;
+    }
+    if (e.key === 'Escape') { esconderSugestoes(); e.target.blur(); return true; }
+    return false;
+  }
+
+  // ---- oponente: escreve parte do nome e escolhe
+  function escolherJogador(nome) {
+    jogadorSel = nome;
+    $('fJogador').value = nome;
+    $('bJogador').classList.toggle('on', !!nome);
+    $('fJogadorX').hidden = !nome;
+    esconderSugestoes();
+    $('fJogador').blur();
+    pintar();
+  }
+  const sugerirJogadores = () => mostrarSugestoes($('fJogador'), listaJogadores, {}, escolherJogador);
+  $('fJogador').addEventListener('focus', () => { $('fJogador').select(); sugerirJogadores(); });
+  $('fJogador').addEventListener('input', () => {
+    $('bJogador').classList.remove('on');
+    if (!$('fJogador').value.trim() && jogadorSel) { jogadorSel = ''; $('fJogadorX').hidden = true; pintar(); }
+    sugerirJogadores();
+  });
+  $('fJogador').addEventListener('keydown', (e) => { teclasDeSugestao(e); });
+  $('fJogador').addEventListener('blur', () => {
+    esconderSugestoes();
+    $('fJogador').value = jogadorSel; // o que não foi escolhido volta ao que estava
+    $('bJogador').classList.toggle('on', !!jogadorSel);
+  });
+  $('fJogadorX').addEventListener('mousedown', (e) => { e.preventDefault(); escolherJogador(''); });
 
   function pintarChips() {
     $('pkChips').innerHTML = pkSelecionados.map((n, i) => `<span class="chip">${imgPk({ n })}${esc(n)}<button data-i="${i}" title="Remover">×</button></span>`).join('');
@@ -118,20 +202,25 @@
     $('pkExtras').classList.toggle('on', pkSelecionados.length > 0);
   }
 
-  function adicionarPokemon() {
-    const v = $('pkEntrada').value.trim();
+  function adicionarPokemon(nome) {
+    const v = String(nome ?? $('pkEntrada').value).trim();
     if (!v || pkSelecionados.length >= MAX_PK) return;
-    const conhecido = [...$('pkLista').options].map((o) => o.value).find((n) => chave(n) === chave(v)) ?? v;
+    const conhecido = listaPokemons.map(([n]) => n).find((n) => chave(n) === chave(v)) ?? v;
     if (!pkSelecionados.some((n) => chave(n) === chave(conhecido))) pkSelecionados.push(conhecido);
     $('pkEntrada').value = '';
     pintarChips();
     pintar();
+    if (pkSelecionados.length < MAX_PK) sugerirPokemons(); else esconderSugestoes();
   }
+  const sugerirPokemons = () => mostrarSugestoes($('pkEntrada'), listaPokemons, { comSprite: true, ignorar: pkSelecionados }, adicionarPokemon);
+  $('pkEntrada').addEventListener('focus', sugerirPokemons);
+  $('pkEntrada').addEventListener('input', sugerirPokemons);
+  $('pkEntrada').addEventListener('blur', esconderSugestoes);
   $('pkEntrada').addEventListener('keydown', (e) => {
+    if (teclasDeSugestao(e)) return;
     if (e.key === 'Enter') { e.preventDefault(); adicionarPokemon(); }
-    if (e.key === 'Backspace' && !e.target.value && pkSelecionados.length) { pkSelecionados.pop(); pintarChips(); pintar(); }
+    if (e.key === 'Backspace' && !e.target.value && pkSelecionados.length) { pkSelecionados.pop(); pintarChips(); pintar(); sugerirPokemons(); }
   });
-  $('pkEntrada').addEventListener('change', adicionarPokemon);
   $('pkBusca').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-i]');
     if (b) {
@@ -140,6 +229,7 @@
       pintar();
     }
     $('pkEntrada').focus();
+    sugerirPokemons();
   });
   $('fResultado').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-r]');
@@ -149,7 +239,11 @@
     pintar();
   });
   $('limparFiltros').addEventListener('click', () => {
-    for (const id of ['fCategoria', 'fJogador', 'pkLado']) $(id).value = '';
+    for (const id of ['fCategoria', 'pkLado']) $(id).value = '';
+    jogadorSel = '';
+    $('fJogador').value = '';
+    $('bJogador').classList.remove('on');
+    $('fJogadorX').hidden = true;
     $('pkFechado').checked = false;
     resultado = '';
     for (const x of $('fResultado').children) x.classList.toggle('on', x.dataset.r === '');
@@ -177,10 +271,10 @@
     });
   }
 
-  const temFiltroDeModo = () => !!($('fCategoria').value || $('fJogador').value);
+  const temFiltroDeModo = () => !!($('fCategoria').value || jogadorSel);
   function filtrados(semResultado = false) {
     const cat = $('fCategoria').value;
-    const jogador = $('fJogador').value;
+    const jogador = jogadorSel;
     return indice.filter((m) => (!cat || m.categoria === cat)
       && (semResultado || !resultado || m.resultado === resultado)
       && (!jogador || (m.lados ?? []).some((l) => (l.nicks ?? []).includes(jogador)))
@@ -414,14 +508,14 @@
     toast('Copiado — cole no ChatGPT, Claude ou Gemini');
   });
 
-  for (const id of ['fCategoria', 'fJogador', 'pkLado', 'pkFechado']) $(id).addEventListener('input', pintar);
+  for (const id of ['fCategoria', 'pkLado', 'pkFechado']) $(id).addEventListener('input', pintar);
   chrome.storage.onChanged.addListener((mud, area) => { if (area === 'local' && mud.pkhIndice) carregar(); });
 
 
   // dentro do jogo (iframe): Esc fecha a janela de replays
   if (window.top !== window) {
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open], .menu')) window.parent.postMessage({ pkh: 'replays', tipo: 'fechar' }, '*');
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open], .menu') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) window.parent.postMessage({ pkh: 'replays', tipo: 'fechar' }, '*');
     }, true);
   }
   carregar();

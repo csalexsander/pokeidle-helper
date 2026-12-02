@@ -82,8 +82,8 @@ Clique no ícone da extensão e depois em **Ver replays salvos**. As partidas ap
 
 Filtros:
 
-- **Todas / Vitórias / Derrotas**, **modo** (ranqueado, amistoso, guerra…) e **oponente** (um por vez);
-- **Pokémon**: digite e aperte Enter para adicionar até 5 (a lista sugere os que já apareceram nos seus replays). Sem **Time fechado**, aparecem as partidas que têm **qualquer um** deles. Com **Time fechado** ligado, aparecem só as partidas em que **o mesmo time tem todos**: com 5 você acha um time exato; com 3, os times que têm os 3; e assim por diante;
+- **Todas / Vitórias / Derrotas**, **modo** (ranqueado, amistoso, guerra…) e **oponente** (um por vez: escreva parte do nome e escolha na lista);
+- **Pokémon**: escreva parte do nome e escolha na lista (ou aperte Enter) para adicionar até 5. A lista mostra os que já apareceram nos seus replays. Sem **Time fechado**, aparecem as partidas que têm **qualquer um** deles. Com **Time fechado** ligado, aparecem só as partidas em que **o mesmo time tem todos**: com 5 você acha um time exato; com 3, os times que têm os 3; e assim por diante;
 - **em qual time**: qualquer um, o seu ou o do oponente (útil para achar as partidas contra um time específico).
 
 Os Pokémon do filtro ficam com borda dourada na lista, e os números do topo passam a contar só as partidas filtradas.
