@@ -675,6 +675,9 @@
 
   function montarUI() {
     if (raiz || !document.documentElement) return;
+    // Se sobrou um painel de uma versão anterior da extensão (atualizada sem
+    // recarregar a página, ou instalada duas vezes), tira ele da tela.
+    for (const velho of document.querySelectorAll('#pokeidle-helper')) velho.remove();
     const host = document.createElement('div');
     host.id = 'pokeidle-helper';
     const sombra = host.attachShadow({ mode: 'open' });
