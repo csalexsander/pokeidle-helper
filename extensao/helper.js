@@ -314,6 +314,17 @@
     return e;
   }
 
+  // No modo economia (cena desligada) o jogo não manda o campo nem os mobs,
+  // mas o estado traz a hunt em que você está (huntSlug). Com ela já dá para
+  // montar a zona com as espécies e o nível da hunt.
+  function zonaDoEstado() {
+    const e = estado.eu;
+    const slug = e?.huntSlug;
+    if (!slug || e.noCentro || e.casa?.dentro || e.boss?.arena || e.mistico || e.safari?.dentro || e.torre) return;
+    if (estado.zona?.slug === slug || !estado.hunts.has(slug)) return;
+    novaZona({ slug });
+  }
+
   const ehSelvagem = (m) => m.n && !m.tr && m.dn == null && m.eq == null && !m.bn && m.ti == null
     && !m.cura && !m.tm && !m.depot;
 
@@ -354,11 +365,13 @@
         if (Number(m.multDanoSelvagem) > 0) estado.multDanoSelvagem = Number(m.multDanoSelvagem);
         if (Array.isArray(m.hunts)) estado.hunts = new Map(m.hunts.map((h) => [h.slug, h]));
         estado.eu = mesclarEstado({ ...(m.estado ?? {}), cheio: true });
+        zonaDoEstado();
         atualizarCombate();
         agendar();
         break;
       case 'estado':
         estado.eu = mesclarEstado(m.estado);
+        zonaDoEstado();
         if (m.estado && 'selvagem' in m.estado) atualizarCombate();
         agendar();
         break;
