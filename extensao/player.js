@@ -49,29 +49,66 @@
   const ini = Array.isArray(rep.inicio) ? rep.inicio : [];
   for (let i = 0; i + 2 < ini.length; i += 3) posInicial.set(ini[i], { c: ini[i + 1], r: ini[i + 2] });
 
-  const limites = { c0: Infinity, c1: -Infinity, r0: Infinity, r1: -Infinity };
-  const incluir = (c, r) => {
-    limites.c0 = Math.min(limites.c0, c); limites.c1 = Math.max(limites.c1, c);
-    limites.r0 = Math.min(limites.r0, r); limites.r1 = Math.max(limites.r1, r);
-  };
-  // o enquadramento considera só os Pokémon (os treinadores ficam longe e
-  // deixariam a luta pequena no meio da tela)
-  const ehTreinador = new Set(rep.atores.filter((a) => a.tr).map((a) => a.s));
-  for (const [s, p] of posInicial) if (!ehTreinador.has(s)) incluir(p.c, p.r);
-  for (const q of quadros) {
-    for (let i = 0; Array.isArray(q.p) && i + 2 < q.p.length; i += 3) {
-      if (!ehTreinador.has(q.p[i])) incluir(q.p[i + 1], q.p[i + 2]);
-    }
+  // ---- tabuleiro de PvP: as mesmas casas do jogo (shared/pvp-tabuleiro.mjs)
+  // Cada lado tem 30 casas em 5 fileiras; o lado de cima é o de baixo girado
+  // em torno do centro da arena (cx → 29 - cx, cy → 25 - cy).
+  const GIRO = { cx: 29, cy: 25 };
+  const FILEIRAS = [
+    { cy: 13, de: 12, ate: 17 },
+    { cy: 14, de: 11, ate: 18 },
+    { cy: 15, de: 11, ate: 18 },
+    { cy: 16, de: 13, ate: 16 },
+    { cy: 17, de: 13, ate: 16 },
+  ];
+  const TREINADOR_BAIXO = { cx: 15, cy: 18 };
+  const CASAS = [];
+  FILEIRAS.forEach((f, fileira) => {
+    for (let cx = f.de; cx <= f.ate; cx++) CASAS.push({ casa: CASAS.length, fileira, coluna: cx - f.de, cx, cy: f.cy });
+  });
+  const girar = (c, r) => ({ c: GIRO.cx - c, r: GIRO.cy - r });
+  const ehTabuleiro = !!rep.tabuleiro;
+  // quem assiste fica sempre embaixo, como no jogo
+  const virarVista = ehTabuleiro && meuG === 1;
+  const naVista = (p) => (virarVista ? girar(p.c, p.r) : p);
+
+  // casas no mapa (coordenadas do jogo) -> { lado, fileira, coluna }
+  const casaDoMapa = new Map();
+  for (const k of CASAS) {
+    casaDoMapa.set(`${k.cx},${k.cy}`, { lado: 0, ...k });
+    const g = girar(k.cx, k.cy);
+    casaDoMapa.set(`${g.c},${g.r}`, { lado: 1, ...k });
   }
-  if (!Number.isFinite(limites.c0)) Object.assign(limites, { c0: 0, c1: 10, r0: 0, r1: 10 });
-  // margem e tamanho mínimo, para não ficar com zoom exagerado
-  const minimo = (a, b, n) => {
-    const falta = n - (limites[b] - limites[a] + 1);
-    if (falta > 0) { limites[a] -= Math.floor(falta / 2); limites[b] += Math.ceil(falta / 2); }
-  };
-  limites.c0 -= 1; limites.c1 += 1; limites.r0 -= 1; limites.r1 += 1;
-  minimo('c0', 'c1', 9);
-  minimo('r0', 'r1', 7);
+
+  // enquadramento (em casas, já na vista)
+  let quadroVista;
+  if (ehTabuleiro) {
+    // mesma área que o player do jogo mostra: as casas e os dois treinadores
+    const meio = { x: GIRO.cx / 2 + 0.5, y: GIRO.cy / 2 + 0.5 };
+    const cols = CASAS.map((k) => k.cx);
+    const meiaLargura = Math.max(meio.x - Math.min(...cols), Math.max(...cols) + 1 - meio.x) + 0.5;
+    const tCima = girar(TREINADOR_BAIXO.cx, TREINADOR_BAIXO.cy);
+    quadroVista = { x0: meio.x - meiaLargura, x1: meio.x + meiaLargura, y0: tCima.r - 0.7, y1: TREINADOR_BAIXO.cy + 1.15 };
+  } else {
+    // outros replays (sem tabuleiro): enquadra onde os Pokémon andaram
+    const lim = { c0: Infinity, c1: -Infinity, r0: Infinity, r1: -Infinity };
+    const incluir = (c, r) => {
+      lim.c0 = Math.min(lim.c0, c); lim.c1 = Math.max(lim.c1, c);
+      lim.r0 = Math.min(lim.r0, r); lim.r1 = Math.max(lim.r1, r);
+    };
+    const ehTreinador = new Set(rep.atores.filter((x) => x.tr).map((x) => x.s));
+    for (const [sl, p] of posInicial) if (!ehTreinador.has(sl)) incluir(p.c, p.r);
+    for (const q of quadros) {
+      for (let i = 0; Array.isArray(q.p) && i + 2 < q.p.length; i += 3) if (!ehTreinador.has(q.p[i])) incluir(q.p[i + 1], q.p[i + 2]);
+    }
+    if (!Number.isFinite(lim.c0)) Object.assign(lim, { c0: 0, c1: 10, r0: 0, r1: 10 });
+    quadroVista = { x0: lim.c0 - 1, x1: lim.c1 + 2, y0: lim.r0 - 1, y1: lim.r1 + 2 };
+    const ajustar = (a, b, n) => {
+      const falta = n - (quadroVista[b] - quadroVista[a]);
+      if (falta > 0) { quadroVista[a] -= falta / 2; quadroVista[b] += falta / 2; }
+    };
+    ajustar('x0', 'x1', 9);
+    ajustar('y0', 'y1', 7);
+  }
 
   // ---------------------------------------------------------------- estado da reprodução
   let est; // slot -> ator em cena
@@ -83,7 +120,7 @@
   function reiniciar() {
     est = new Map();
     for (const a of rep.atores) {
-      const p = posInicial.get(a.s) ?? { c: (limites.c0 + limites.c1) / 2, r: (limites.r0 + limites.r1) / 2 };
+      const p = posInicial.get(a.s) ?? { c: (quadroVista.x0 + quadroVista.x1) / 2, r: (quadroVista.y0 + quadroVista.y1) / 2 };
       est.set(a.s, {
         a,
         treinador: !!a.tr,
@@ -137,6 +174,14 @@
       const e = est.get(q.h[i]);
       if (e) e.hp = q.h[i + 1];
     }
+    // troca de forma no meio da luta (mega/evolução): o jogo manda em "c"
+    for (const c of Array.isArray(q.c) ? q.c : []) {
+      const e = est.get(c.s);
+      if (!e) continue;
+      e.a = { ...e.a, n: c.n ?? e.a.n, lt: c.lt ?? e.a.lt, nv: c.nv ?? e.a.nv, sh: c.sh ?? e.a.sh, mhp: c.mhp ?? e.a.mhp };
+      if (c.hp != null) e.hp = c.hp;
+      if (c.mhp != null) e.hpMax = c.mhp;
+    }
     for (const s of Array.isArray(q.m) ? q.m : []) {
       const e = est.get(s);
       if (e) { e.morto = true; e.hp = 0; }
@@ -175,40 +220,80 @@
     tela.width = Math.round(w * dpr);
     tela.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cols = limites.c1 - limites.c0 + 1;
-    const lins = limites.r1 - limites.r0 + 1;
+    const cols = quadroVista.x1 - quadroVista.x0;
+    const lins = quadroVista.y1 - quadroVista.y0;
     escala = Math.min(w / cols, h / lins);
-    ox = (w - cols * escala) / 2 - limites.c0 * escala;
-    oy = (h - lins * escala) / 2 - limites.r0 * escala;
+    ox = (w - cols * escala) / 2 - quadroVista.x0 * escala;
+    oy = (h - lins * escala) / 2 - quadroVista.y0 * escala;
   }
-  const px = (p) => ({ x: ox + (p.c + 0.5) * escala, y: oy + (p.r + 0.5) * escala });
+  // posição do jogo (casa) -> pixel na tela
+  const px = (p) => {
+    const v = naVista(p);
+    return { x: ox + (v.c + 0.5) * escala, y: oy + (v.r + 0.5) * escala };
+  };
+
+  const ladoDeBaixo = virarVista ? 1 : 0;
+  const COR_CASA = [
+    ['#1f2a44', '#1a2338'], // casas do lado de baixo (azuladas)
+    ['#3a2424', '#311e1f'], // casas do lado de cima (avermelhadas)
+  ];
+  const LETRAS = 'ABCDEFGH';
+
+  function desenharChao() {
+    const v = quadroVista;
+    if (!ehTabuleiro) {
+      for (let c = Math.floor(v.x0); c < Math.ceil(v.x1); c++) {
+        for (let r = Math.floor(v.y0); r < Math.ceil(v.y1); r++) {
+          ctx.fillStyle = (c + r) % 2 === 0 ? '#211933' : '#1a1428';
+          ctx.fillRect(ox + c * escala, oy + r * escala, escala + 0.5, escala + 0.5);
+          if (mostrarCoordenadas && escala >= 22) {
+            ctx.font = `600 ${Math.min(10, escala * 0.2)}px system-ui, sans-serif`;
+            ctx.fillStyle = 'rgba(184,169,217,.3)';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(`${c},${r}`, ox + c * escala + 3, oy + r * escala + 2);
+          }
+        }
+      }
+      return;
+    }
+    // chão da arena (fora das casas)
+    ctx.fillStyle = '#120d1c';
+    ctx.fillRect(ox + v.x0 * escala, oy + v.y0 * escala, (v.x1 - v.x0) * escala, (v.y1 - v.y0) * escala);
+    // linha do meio
+    ctx.strokeStyle = 'rgba(255,255,255,.12)';
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(ox + v.x0 * escala, oy + (GIRO.cy / 2 + 0.5) * escala);
+    ctx.lineTo(ox + v.x1 * escala, oy + (GIRO.cy / 2 + 0.5) * escala);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // as 30 casas de cada lado, quadriculadas
+    for (const [chave, k] of casaDoMapa) {
+      const [c, r] = chave.split(',').map(Number);
+      const vv = naVista({ c, r });
+      const ladoNaTela = k.lado === ladoDeBaixo ? 0 : 1;
+      ctx.fillStyle = COR_CASA[ladoNaTela][(k.fileira + k.coluna) % 2];
+      const x = ox + vv.c * escala;
+      const y = oy + vv.r * escala;
+      ctx.fillRect(x + 1, y + 1, escala - 2, escala - 2);
+      if (mostrarCoordenadas && escala >= 22) {
+        // fileira 1 = linha de frente; colunas A, B, C… da esquerda para a direita de quem joga aquele lado
+        ctx.font = `600 ${Math.min(10, escala * 0.2)}px system-ui, sans-serif`;
+        ctx.fillStyle = 'rgba(220,210,245,.35)';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${k.fileira + 1}${LETRAS[k.coluna] ?? '?'}`, x + 4, y + 3);
+      }
+    }
+  }
 
   function desenhar(t) {
     const w = tela.clientWidth;
     const h = tela.clientHeight;
     ctx.clearRect(0, 0, w, h);
 
-    // tabuleiro quadriculado com as coordenadas de cada casa
-    for (let c = limites.c0; c <= limites.c1; c++) {
-      for (let r = limites.r0; r <= limites.r1; r++) {
-        ctx.fillStyle = (c + r) % 2 === 0 ? '#211933' : '#1a1428';
-        ctx.fillRect(ox + c * escala, oy + r * escala, escala + 0.5, escala + 0.5);
-      }
-    }
-    ctx.strokeStyle = 'rgba(255,255,255,.07)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(ox + limites.c0 * escala, oy + limites.r0 * escala, (limites.c1 - limites.c0 + 1) * escala, (limites.r1 - limites.r0 + 1) * escala);
-    if (mostrarCoordenadas && escala >= 22) {
-      ctx.font = `600 ${Math.min(11, escala * 0.22)}px system-ui, sans-serif`;
-      ctx.fillStyle = 'rgba(184,169,217,.35)';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      for (let c = limites.c0; c <= limites.c1; c++) {
-        for (let r = limites.r0; r <= limites.r1; r++) {
-          ctx.fillText(`${letraColuna(c - limites.c0)}${r - limites.r0 + 1}`, ox + c * escala + 3, oy + r * escala + 2);
-        }
-      }
-    }
+    desenharChao();
 
     const raio = Math.max(7, Math.min(28, escala * 0.36));
 
@@ -236,13 +321,13 @@
     }
 
     // atores
-    const ordem = [...est.values()].filter((e) => !e.fora).sort((a, b) => posEm(a, t).r - posEm(b, t).r);
+    const ordem = [...est.values()].filter((e) => !e.fora).sort((a, b) => naVista(posEm(a, t)).r - naVista(posEm(b, t)).r);
     for (const e of ordem) {
       const p = px(posEm(e, t));
       const cor = COR_LADO[e.g] ?? '#ccc';
       if (e.treinador) {
-        const pt = posEm(e, t);
-        if (pt.c < limites.c0 || pt.c > limites.c1 || pt.r < limites.r0 || pt.r > limites.r1) continue;
+        const pt = naVista(posEm(e, t));
+        if (pt.c + 1 < quadroVista.x0 || pt.c > quadroVista.x1 || pt.r + 1 < quadroVista.y0 || pt.r > quadroVista.y1) continue;
         ctx.globalAlpha = 0.8;
         ctx.fillStyle = cor;
         ctx.beginPath();
@@ -266,7 +351,7 @@
         const lado = Math.min(escala * 1.15, raio * 3.2);
         ctx.imageSmoothingEnabled = false;
         ctx.save();
-        if (e.g === 1) { ctx.translate(p.x, 0); ctx.scale(-1, 1); ctx.translate(-p.x, 0); } // time de cima olha para o outro lado
+        if (e.g !== ladoDeBaixo) { ctx.translate(p.x, 0); ctx.scale(-1, 1); ctx.translate(-p.x, 0); } // o time de cima olha para o outro lado
         ctx.drawImage(img, p.x - lado / 2, p.y - lado * 0.62, lado, lado);
         ctx.restore();
       } else {
@@ -351,7 +436,6 @@
     img.src = url;
     return null;
   }
-  const letraColuna = (i) => (i < 26 ? String.fromCharCode(65 + i) : `${String.fromCharCode(64 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`);
 
   function rotulo(txt, x, y, cor, tam, negrito = false) {
     ctx.font = `${negrito ? 800 : 600} ${tam}px system-ui, sans-serif`;

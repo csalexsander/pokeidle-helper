@@ -99,7 +99,7 @@ O **▶ Assistir** abre o replay num player próprio da extensão. O jogo nem pr
 
 <p align="center"><img src="docs/8-player.png" width="820" alt="Player de replays da extensão"></p>
 
-- O campo é um **tabuleiro quadriculado**, e cada casa tem a sua coordenada (A1, B1, C1…) para você saber exatamente onde cada Pokémon estava.
+- O campo é o **mesmo tabuleiro do PvP do jogo**: 30 casas por lado, nas mesmas 5 fileiras (6, 8, 8, 4 e 4 casas). As suas casas ficam embaixo, em azul, e as do oponente em cima, em vermelho. Cada casa mostra a coordenada na visão de quem joga aquele lado: a fileira (1 = linha de frente) e a coluna (A, B, C…). Os movimentos, golpes e mortes seguem quadro a quadro o replay do jogo, com o mesmo tempo de passo de cada Pokémon.
 - Cada Pokémon aparece com o **sprite** dele sobre uma sombra na **cor do time** (azul ou laranja). Em cima fica a barra de HP e embaixo o nível. Quando um Pokémon é derrotado, ele fica apagado e marcado com um X.
 - Os sprites vêm do repositório público [PokeAPI/sprites](https://github.com/PokeAPI/sprites) e são baixados na hora; não vêm do jogo nem ficam dentro da extensão. Sem internet, ou desligando a opção **Sprites** embaixo do player, cada Pokémon vira um círculo na cor do tipo com as iniciais. A opção **Coordenadas das casas** esconde ou mostra as coordenadas.
 - Cada golpe aparece como um disparo na cor do tipo, com o dano subindo do alvo. Os números em **amarelo com "!"** são golpes super efetivos.
