@@ -215,8 +215,8 @@
 
   function cartao(m, sel) {
     const d = new Date(m.criadoEm ?? m.salvoEm);
-    const classe = m.resultado === 'vitoria' ? 'vitoria' : m.resultado === 'derrota' ? 'derrota' : 'neutro';
-    const titulo = classe === 'vitoria' ? 'Vitória' : classe === 'derrota' ? 'Derrota' : 'Partida';
+    const classe = m.resultado === 'vitoria' ? 'r-vit' : m.resultado === 'derrota' ? 'r-der' : 'r-neu';
+    const titulo = classe === 'r-vit' ? 'Vitória' : classe === 'r-der' ? 'Derrota' : 'Partida';
     const delta = typeof m.delta === 'number'
       ? `<span class="${m.delta >= 0 ? 'mais' : 'menos'}">${m.delta > 0 ? '+' : ''}${m.delta}</span>` : '';
     const eu = m.meuG ?? 0;
