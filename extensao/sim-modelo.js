@@ -144,6 +144,11 @@ const PkhSim = (() => {
   for (const [cy, de, ate] of FILEIRAS) for (let cx = de; cx <= ate; cx++) CASAS.push({ x: cx, y: cy });
   // casas do tabuleiro inteiro (as 30 de cada lado); ninguém sai delas
   const NO_TABULEIRO = new Set(CASAS.flatMap((c) => [`${c.x},${c.y}`, `${29 - c.x},${25 - c.y}`]));
+  // atrás da formação ainda tem chão (fora a casa do treinador): quem fica
+  // sem caminho recua para lá (83 de 84 casos nos replays)
+  const FUNDO = [];
+  for (let cx = 12; cx <= 17; cx++) if (cx !== 15) FUNDO.push(`${cx},18`, `${29 - cx},7`);
+  const NO_TABULEIRO_F = new Set([...NO_TABULEIRO, ...FUNDO]);
   const posDaCasa = (cs, lado) => {
     const c = CASAS[cs] ?? CASAS[0];
     return lado === 0 ? { x: c.x, y: c.y } : { x: 29 - c.x, y: 25 - c.y };
@@ -755,7 +760,7 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { retaCategoria: true, novoA: 0.1, novoD: 0, zProvavel: true, expEf: 1.5, ritmoFixo: true, andarSempre: true, caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 20, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'janela', porPid: true, retaSoAdversarios: false };
+  const AJUSTE = { retaCategoria: true, novoA: 0.1, novoD: 0, zProvavel: true, expEf: 1.5, ritmoFixo: true, andarSempre: true, caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 20, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'janela', porPid: true, retaSoAdversarios: false, pasSorteio: true, fundo: true };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
   function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
@@ -845,6 +850,18 @@ const PkhSim = (() => {
       }
       return alvo;
     };
+    // passiva de ciclo: no empate o jogo sorteia (73 empates nos replays, nenhuma
+    // regra fixa passou de 59%)
+    const maisPertoSorteio = (u, lista) => {
+      let d0 = Infinity;
+      let emp = [];
+      for (const e of lista) {
+        if (e === u || e.hp <= 0) continue;
+        const d = dist(u, e);
+        if (d < d0) { d0 = d; emp = [e]; } else if (d === d0) emp.push(e);
+      }
+      return emp.length ? emp[Math.floor(rnd() * emp.length)] : null;
+    };
     // para andar, no empate da distância o jogo vai em quem está mais perto em
     // linha reta (casas sem diagonal): 90% dos passos dos replays, contra 88%
     const maisPertoAndar = (u, lista) => {
@@ -872,7 +889,8 @@ const PkhSim = (() => {
       const ocup = new Set(todos.filter((o) => o.hp > 0 && o !== u).map((o) => `${o.pos.x},${o.pos.y}`));
       const dist = new Map();
       const fila = [];
-      for (const k of NO_TABULEIRO) {
+      const chao = NO_TABULEIRO;
+      for (const k of chao) {
         if (ocup.has(k)) continue;
         const [x, y] = k.split(',').map(Number);
         if (Math.max(Math.abs(alvo.pos.x - x), Math.abs(alvo.pos.y - y)) <= u.alc) { dist.set(k, 0); fila.push([x, y]); }
@@ -882,7 +900,7 @@ const PkhSim = (() => {
         const d = dist.get(`${x},${y}`);
         for (const [mx, my] of ORDEM_VIZ) {
           const k = `${x + mx},${y + my}`;
-          if (dist.has(k) || !NO_TABULEIRO.has(k) || ocup.has(k)) continue;
+          if (dist.has(k) || !chao.has(k) || ocup.has(k)) continue;
           dist.set(k, d + 1);
           fila.push([x + mx, y + my]);
         }
@@ -893,6 +911,13 @@ const PkhSim = (() => {
         const k = `${u.pos.x + mx},${u.pos.y + my}`;
         const d = dist.get(k);
         if (d != null && d < dm) { dm = d; melhor = { x: u.pos.x + mx, y: u.pos.y + my }; }
+      }
+      if (!melhor && AJUSTE.fundo) {
+        // sem caminho: vai para o primeiro vizinho livre, mesmo que para trás
+        for (const [mx, my] of ORDEM_VIZ) {
+          const k = `${u.pos.x + mx},${u.pos.y + my}`;
+          if (NO_TABULEIRO_F.has(k) && !ocup.has(k)) { melhor = { x: u.pos.x + mx, y: u.pos.y + my }; break; }
+        }
       }
       if (melhor) u.pos = melhor;
       else passoDireto(u, alvo);
@@ -967,7 +992,7 @@ const PkhSim = (() => {
       if (p.gatilho !== 'ciclo') return;
       const inimigos = todos.filter((e) => e.lado !== u.lado && e.hp > 0);
       if (!inimigos.length) return;
-      const alvo = maisPerto(u, inimigos);
+      const alvo = AJUSTE.pasSorteio ? maisPertoSorteio(u, inimigos) : maisPerto(u, inimigos);
       if (gv) Q('pv').push(sl(u), pIdx(u.pas), sl(u.pas === 'dig' ? u : alvo));
       switch (u.pas) {
         case 'burn': case 'poison':
@@ -1305,7 +1330,7 @@ const PkhSim = (() => {
     return melhor;
   }
   // versão do modelo: muda quando a calibração guardada deixa de servir
-  const VERSAO = 13;
+  const VERSAO = 14;
 
   return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
