@@ -732,7 +732,7 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
+  const AJUSTE = { ritmoFixo: true, andarSempre: true, caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'janela', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
   function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
@@ -740,7 +740,11 @@ const PkhSim = (() => {
       ...u, hp: u.hpMax,
       ...(() => { const r = ruido ? gauss(rnd) * ruido : 0; return { A: u.A + r, Ab: (u.Ab ?? u.A) + r, Ao: (u.Ao ?? u.A) + r }; })(),
       ...(() => { const r = ruido ? gauss(rnd) * ruido : 0; return { D: u.D + r, Df: (u.Df ?? u.D) + r, Ds: (u.Ds ?? u.D) + r }; })(),
-      lento: ruido ? Math.exp(gauss(rnd) * ruido * 0.5) : 1, pos: posDaCasa(u.cs, u.lado), prox: inicio === 'cadencia' ? u.cadencia + (AJUSTE.atrasoInicio === 'sorteio' ? 250 * Math.floor(rnd() * (u.cadencia / 250 + 1)) : AJUSTE.atrasoInicio) : inicio, dano: 0, danoPas: 0, cura: 0, recebido: 0, morreu: null, andar: AJUSTE.andar0 ?? 0,
+      lento: ruido ? Math.exp(gauss(rnd) * ruido * 0.5) : 1, pos: posDaCasa(u.cs, u.lado), prox: inicio === 'cadencia'
+        // 1º ataque: pronto entre 750 e 1500 ms (sorteado de 250 em 250), nunca antes da cadência
+        ? (AJUSTE.atrasoInicio === 'janela' ? Math.max(u.cadencia, 750 + 250 * Math.floor(rnd() * 4))
+          : u.cadencia + (AJUSTE.atrasoInicio === 'sorteio' ? 250 * Math.floor(rnd() * (u.cadencia / 250 + 1)) : AJUSTE.atrasoInicio))
+        : inicio, dano: 0, danoPas: 0, cura: 0, recebido: 0, morreu: null, andar: AJUSTE.andar0 ?? 0,
       pronto: u.golpes.map((g) => u.prontoNome?.[g.nome] ?? 0),
       usados: new Set(), elegiveis: u.golpes.filter((g) => !g.z && !g.basico).length,
       // estados
@@ -1018,8 +1022,11 @@ const PkhSim = (() => {
         const alvo = maisPerto(u, inimigos);
         if (!alvo) continue;
         u.alvoAtual = alvo;
+        // o relógio do passo corre sempre (também enquanto ataca): quem volta a
+        // andar depois de parar já sai no próximo passo (99,5% nos replays)
+        if (AJUSTE.andarSempre) u.andar += dt;
         if (dist(u, alvo) > u.alc) {
-          u.andar += dt;
+          if (!AJUSTE.andarSempre) u.andar += dt;
           if (u.andar >= passo) {
             u.andar = 0;
             passoPara(u, AJUSTE.alvoAndar === 'manh' ? maisPertoAndar(u, inimigos) ?? alvo : alvo);
@@ -1045,7 +1052,7 @@ const PkhSim = (() => {
         if (!g) { u.prox = t + 250; continue; }
         const paralisado = t < u.paraAte;
         u.pronto[gi] = t + g.cd * u.multRecarga * (paralisado ? 1 + PAS.def.paralyze.recarga : 1);
-        u.prox = t + u.cadencia * u.lento;
+        u.prox = t + u.cadencia * (AJUSTE.ritmoFixo ? 1 : u.lento);
         if (!g.z && !g.basico) {
           u.usados.add(gi);
           if (u.usados.size >= u.elegiveis) { u.usados.clear(); soltarCiclo(u); }
@@ -1263,7 +1270,7 @@ const PkhSim = (() => {
     return melhor;
   }
   // versão do modelo: muda quando a calibração guardada deixa de servir
-  const VERSAO = 9;
+  const VERSAO = 10;
 
   return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
