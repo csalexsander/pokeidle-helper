@@ -145,14 +145,30 @@
     }).join('')}</div>`;
   }
 
-  // Mínimo de partidas para entrar nos rankings: 3% do total (pelo menos 2),
-  // para quem você enfrentou uma vez só não aparecer com 0% ou 100%.
-  const minimoDeJogos = (total) => Math.max(2, Math.ceil(total * 0.03));
-  const taxa = (x) => x.v / (x.v + x.d);
-  // freguês: maior % de vitórias (acima de 50%); counter: menor % (abaixo de 50%).
-  // Empate na taxa: quem tem mais partidas vem antes. Ninguém aparece nas duas.
-  function fregueses(lista, min) { return lista.filter((x) => x.v + x.d >= min && x.v > x.d).sort((a, b) => taxa(b) - taxa(a) || (b.v + b.d) - (a.v + a.d) || b.ultimo - a.ultimo).slice(0, 6); }
-  function counters(lista, min) { return lista.filter((x) => x.v + x.d >= min && x.d > x.v).sort((a, b) => taxa(a) - taxa(b) || (b.v + b.d) - (a.v + a.d) || b.ultimo - a.ultimo).slice(0, 6); }
+  // Rankings de fregueses e counters.
+  // - Mínimo de partidas adaptável: com muita rotatividade (pouca repetição)
+  //   o mínimo cai até 2 para a lista não ficar vazia; conforme você enfrenta
+  //   os mesmos várias vezes, ele sobe (até 3% do total) e quem tem poucas
+  //   partidas sai da lista.
+  // - Ordem pela taxa "com margem de erro" (limite inferior de Wilson): 5 de 5
+  //   fica acima de 2 de 2, e 100% com poucas partidas não domina.
+  const TOP = 6;
+  function wilson(sucessos, n) {
+    if (!n) return 0;
+    const z = 1.28;
+    const p = sucessos / n;
+    return (p + (z * z) / (2 * n) - z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / (1 + (z * z) / n);
+  }
+  function ranking(lista, total, lado) {
+    const teto = Math.max(2, Math.ceil(total * 0.03));
+    const candidatos = lista.filter((x) => (lado === 'v' ? x.v > x.d : x.d > x.v) && x.v + x.d >= 2);
+    const jogos = candidatos.map((x) => x.v + x.d).sort((a, b) => b - a);
+    const min = jogos.length >= TOP ? Math.max(2, Math.min(teto, jogos[TOP - 1])) : 2;
+    const itens = candidatos.filter((x) => x.v + x.d >= min)
+      .sort((a, b) => wilson(b[lado], b.v + b.d) - wilson(a[lado], a.v + a.d) || (b.v + b.d) - (a.v + a.d) || b.ultimo - a.ultimo)
+      .slice(0, TOP);
+    return { itens, min };
+  }
 
   // Gráfico dos pontos no ranqueado: linha + um ponto por partida (verde/vermelho),
   // grade com 3 valores.
@@ -353,7 +369,8 @@
       return;
     }
 
-    const minJ = minimoDeJogos(tudo.n);
+    const freg = ranking(adv[abaFreg], tudo.n, 'v');
+    const cont = ranking(adv[abaCount], tudo.n, 'd');
     const saldo = lista.reduce((s2, m) => s2 + (typeof m.delta === 'number' ? m.delta : 0), 0);
     const temPts = lista.some((m) => typeof m.delta === 'number');
     // resumo enxuto ao lado do nome
@@ -416,15 +433,15 @@
         </div>
 
         <div class="cartao">
-          <h2>🍖 Maiores fregueses <em>maior % de vitórias · mín. ${minJ} partidas</em>
+          <h2>🍖 Maiores fregueses <em>maior % de vitórias · mín. ${freg.min} partidas</em>
             <span class="seg" data-aba="freg"><button data-v="jog" class="${abaFreg === 'jog' ? 'on' : ''}">Jogadores</button><button data-v="pks" class="${abaFreg === 'pks' ? 'on' : ''}">Pokémon</button></span></h2>
-          ${htmlRank(fregueses(adv[abaFreg], minJ), { tipo: 'freguês', jogador: abaFreg === 'jog', vazio: `Ninguém acima de 50% com ${minJ}+ partidas nesse filtro.` })}
+          ${htmlRank(freg.itens, { tipo: 'freguês', jogador: abaFreg === 'jog', vazio: 'Ninguém acima de 50% com 2+ partidas nesse filtro.' })}
         </div>
 
         <div class="cartao">
-          <h2>🛡️ Maiores counters <em>menor % de vitórias · mín. ${minJ} partidas</em>
+          <h2>🛡️ Maiores counters <em>menor % de vitórias · mín. ${cont.min} partidas</em>
             <span class="seg" data-aba="count"><button data-v="jog" class="${abaCount === 'jog' ? 'on' : ''}">Jogadores</button><button data-v="pks" class="${abaCount === 'pks' ? 'on' : ''}">Pokémon</button></span></h2>
-          ${htmlRank(counters(adv[abaCount], minJ), { tipo: 'counter', jogador: abaCount === 'jog', vazio: `Ninguém abaixo de 50% com ${minJ}+ partidas nesse filtro. 👏` })}
+          ${htmlRank(cont.itens, { tipo: 'counter', jogador: abaCount === 'jog', vazio: 'Ninguém abaixo de 50% com 2+ partidas nesse filtro. 👏' })}
         </div>
       </div>`;
   }

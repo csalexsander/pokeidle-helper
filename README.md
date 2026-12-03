@@ -144,7 +144,7 @@ Uma página com o seu desempenho no PvP, montada a partir dos replays salvos. Ab
 - **Time atual:** a formação da sua última partida no tabuleiro, e as 5 **formações mais usadas** (mesmo time nas mesmas casas) com partidas, % de vitórias e pontos ganhos com cada uma. **Ver todas as formações** abre uma página com todas, que dá para ordenar por uso, % de vitórias, pontos ou mais recente. Clique numa formação para ver as partidas dela;
 - **Seus Pokémon mais usados;**
 - **🍖 Maiores fregueses:** os jogadores (ou Pokémon) contra quem você tem a maior % de vitórias;
-- **🛡️ Maiores counters:** os jogadores (ou Pokémon) contra quem você tem a menor % de vitórias. Nas duas listas só entra quem você enfrentou um mínimo de vezes (3% das suas partidas, pelo menos 2), para uma derrota isolada não virar "0%". Ninguém aparece nas duas listas. Clique num jogador para ver as partidas contra ele;
+- **🛡️ Maiores counters:** os jogadores (ou Pokémon) contra quem você tem a menor % de vitórias. Nas duas listas só entra quem você enfrentou pelo menos 2 vezes, e esse mínimo sobe sozinho (até 3% das suas partidas) quando você enfrenta muito os mesmos jogadores ou Pokémon: com muita rotatividade aparecem os de 2–3 partidas, e conforme as partidas repetidas aumentam, os de poucas partidas saem. A ordem leva em conta a % e a quantidade de partidas (5 de 5 fica acima de 2 de 2). Ninguém aparece nas duas listas. Clique num jogador para ver as partidas contra ele;
 - **🏆 Últimos torneios:** campeonatos, showdowns e torneios da comunidade em que você se inscreveu, com o seu resultado (campeão, vice, 3º, colocação ou em andamento), quantos jogadores tinha e quem foi o campeão.
 
 Dá para filtrar tudo por período (7 dias, 30 dias ou desde sempre) e por modo.
