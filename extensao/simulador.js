@@ -73,7 +73,7 @@
     $('sobre').innerHTML = `Previsão feita com os seus <b>${fmt(n)}</b> replays (${fmt(cal.nObs)} golpes): dano, HP, ritmo e golpes de cada Pokémon saem deles. ${a}`;
   }
   textoSobre();
-  if (!acerto || acerto.modelo !== 4 || Math.abs(acerto.base - partidas.length) >= 5) {
+  if (!acerto || acerto.modelo !== 5 || Math.abs(acerto.base - partidas.length) >= 5) {
     medindo = true;
     textoSobre();
     const trab = new Worker('sim-worker.js');
@@ -92,7 +92,7 @@
           if (b < melhor.b) melhor = { k, a, b };
         }
       }
-      acerto = { modelo: 4, partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, a: melhor.a, base: partidas.length, em: Date.now() };
+      acerto = { modelo: 5, partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, a: melhor.a, base: partidas.length, em: Date.now() };
       chrome.storage.local.set({ pkhSimAcerto: acerto }).catch(() => {});
       textoSobre();
       rodar();
@@ -131,7 +131,7 @@
   }
   const formsLista = [...minhasFormacoes.values()];
   let formSel = params.get('f') && minhasFormacoes.has(params.get('f')) ? params.get('f') : formsLista[0]?.chave;
-  const fonteDe = (u) => ({ n: u.n, nv: u.nv, cs: u.cs, mhp: u.mhp, alc: u.alc, pid: u.pid, pas: u.pas ?? null, sp: urlSprite(u) });
+  const fonteDe = (u) => ({ n: u.n, nv: u.nv, cs: u.cs, mhp: u.mhp, alc: u.alc, pid: u.pid, sh: u.sh ? 1 : 0, pas: u.pas ?? null, sp: urlSprite(u) });
   let base = [];
   let meuTime = [];
   function usarFormacao(k) {
