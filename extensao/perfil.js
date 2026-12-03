@@ -152,7 +152,7 @@
   function counters(lista) { return lista.filter((x) => x.d > x.v).sort((a, b) => (b.d - b.v) - (a.d - a.v) || b.d - a.d || b.ultimo - a.ultimo).slice(0, 6); }
 
   // Gráfico dos pontos no ranqueado: linha + um ponto por partida (verde/vermelho),
-  // grade com 3 valores, e a forma recente logo abaixo, alinhada com o gráfico.
+  // grade com 3 valores.
   function graficoElo(lista) {
     const pts = lista.filter((m) => m.categoria === 'ranqueado' && typeof m.pontos === 'number').slice(-60);
     if (pts.length < 2) return '<div class="vazio">O gráfico aparece com duas ou mais partidas ranqueadas salvas.</div>';
@@ -321,7 +321,6 @@
       <div class="dado"><b class="${seq.tipo === 'vitoria' ? 'verde' : seq.tipo === 'derrota' ? 'verm' : ''}">${seq.atual ? `${seq.atual}${seq.tipo === 'vitoria' ? 'V' : 'D'} seguidas` : '–'}</b><small>melhor ${seq.melhor || 0}V · pior ${seq.pior || 0}D</small></div>
       ${temPts ? `<div class="dado"><b class="${saldo >= 0 ? 'verde' : 'verm'}">${saldo > 0 ? '+' : ''}${fmt(saldo)} pts</b><small>saldo no ranqueado</small></div>` : ''}`;
 
-    const forma = lista.slice(-30);
     const porModo = Object.keys(PKH_CATEGORIAS).map((c) => [c, placar(lista.filter((m) => m.categoria === c))]).filter(([, p]) => p.n);
     const forms = formacoes(lista);
     const atual = formacoes(recentes.slice(0, 1))[0] ?? null;
@@ -345,13 +344,6 @@
         <div class="cartao">
           <h2>Pontos no ranqueado <em>últimas ${Math.min(60, lista.filter((m) => m.categoria === 'ranqueado').length)} ranqueadas</em></h2>
           ${graficoElo(lista)}
-          <h2 class="sub2">Forma recente <em>últimas ${forma.length} · a mais nova à direita</em></h2>
-          <div class="forma">${forma.map((m) => {
-            const c = m.resultado === 'vitoria' ? 'v' : m.resultado === 'derrota' ? 'd' : 'n';
-            const dt = new Date(quando(m)).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-            const pts = typeof m.delta === 'number' ? ` · ${m.delta > 0 ? '+' : ''}${m.delta} pts` : '';
-            return `<i class="${c}" data-id="${esc(m.id)}" title="${c === 'v' ? 'Vitória' : c === 'd' ? 'Derrota' : 'Partida'} contra ${esc(m.oponente ?? '?')} · ${esc(nomeCat(m.categoria))}${pts} · ${dt}"></i>`;
-          }).join('')}</div>
           <h2 class="sub2">Por modo</h2>
           ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
           <h2 class="sub2">Últimas partidas</h2>
@@ -473,8 +465,7 @@
     if (up) return ir('player.html', { id: up.dataset.id });
     const form = e.target.closest('[data-form]');
     if (form) return ir('replays.html', { pk: form.dataset.form, fechado: '1', lado: 'meu' });
-    const partida = e.target.closest('.forma i[data-id]');
-    if (partida) ir('player.html', { id: partida.dataset.id });
+
   });
   $('fPeriodo').addEventListener('change', pintar);
   $('fModo').addEventListener('change', pintar);
