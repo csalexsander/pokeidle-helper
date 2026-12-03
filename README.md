@@ -143,8 +143,8 @@ Uma página com o seu desempenho no PvP, montada a partir dos replays salvos. Ab
 - **Números:** % de vitórias, partidas, sequência atual, melhor sequência de vitórias, pior de derrotas e saldo de pontos no ranqueado;
 - **Forma recente:** as últimas 30 partidas (clique numa para assistir) e o gráfico dos seus pontos no ranqueado;
 - **Por modo:** vitórias e derrotas em cada tipo de partida, e os seus Pokémon mais usados;
-- **🍖 Maiores fregueses:** os jogadores (ou Pokémon) que você mais vence;
-- **🛡️ Maiores counters:** os jogadores (ou Pokémon) que mais te vencem. Clique num jogador para ver as partidas contra ele;
+- **🍖 Maiores fregueses:** os jogadores (ou Pokémon) contra quem você tem o melhor saldo (mais vitórias do que derrotas);
+- **🛡️ Maiores counters:** os jogadores (ou Pokémon) contra quem você tem o pior saldo (mais derrotas do que vitórias). Ninguém aparece nas duas listas. Clique num jogador para ver as partidas contra ele;
 - **🏆 Últimos torneios:** campeonatos, showdowns e torneios da comunidade em que você se inscreveu, com o seu resultado (campeão, vice, 3º, colocação ou em andamento), quantos jogadores tinha e quem foi o campeão.
 
 Dá para filtrar tudo por período (7 dias, 30 dias ou desde sempre) e por modo.
@@ -155,7 +155,7 @@ Clique num torneio para abrir a página dele:
 - **Chave:** vencedores, perdedores e finais em colunas. Comece por **Meu caminho**: só as suas partidas, vencedores e perdedores juntos na ordem em que aconteceram, sem precisar arrastar nada, e embaixo de cada uma a partida de onde o adversário veio. Ou escolha Top 8, 16, 32… ou a chave toda, em colunas. Em torneios grandes cada coluna mostra 48 partidas por vez (**Mostrar mais** traz o resto), então a página não trava nem com milhares de jogadores;
 - **Replays:** partida com replay salvo tem **▶ Assistir**. As que o jogo tem replay mas você ainda não salvou têm **⬇ Buscar replay**: com o jogo aberto, a extensão faz o mesmo pedido que o botão "Assistir" da chave do jogo, e o replay é salvo.
 
-O jogo só manda os dados de um torneio quando você abre a tela dele. Por isso, para um torneio aparecer (ou o resultado atualizar), abra no jogo a tela daquele campeonato, showdown ou torneio depois que ele terminar.
+O jogo só manda os dados de um torneio quando você abre a tela dele. Depois disso eles ficam salvos na extensão (com cópia de segurança), então o torneio continua no seu histórico mesmo quando sai da lista do jogo. Cada vez que você abre a tela de novo, os resultados novos se somam aos que já estavam salvos. Por isso, para um torneio aparecer (ou o resultado atualizar), abra no jogo a tela daquele campeonato, showdown ou torneio depois que ele terminar.
 
 ## Painel de configuração
 

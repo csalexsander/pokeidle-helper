@@ -135,7 +135,8 @@
     return `<div class="rank">${itens.map((x, i) => {
       const wr = Math.round((x.v / (x.v + x.d)) * 100);
       const rosto = jogador ? rostoDoJogador(x) : x.nome;
-      const destaque = tipo === 'freguês' ? `<b class="verde">${x.v}V</b> · ${x.d}D` : `<b class="verm">${x.d}D</b> · ${x.v}V`;
+      const saldo = x.v - x.d;
+      const destaque = tipo === 'uso' ? `${x.v}V · ${x.d}D` : tipo === 'freguês' ? `<b class="verde">+${saldo}</b> · ${x.v}V ${x.d}D` : `<b class="verm">${saldo}</b> · ${x.v}V ${x.d}D`;
       return `<div class="linha${jogador ? ' clica' : ''}" ${jogador ? `data-oponente="${esc(x.nome)}" title="Ver as partidas contra ${esc(x.nome)}"` : ''}>
         <span class="pos">${i + 1}</span>
         <span class="rosto">${rosto ? img(rosto) : `<span class="ini">${esc(iniciais(x.nome))}</span>`}</span>
@@ -145,8 +146,10 @@
     }).join('')}</div>`;
   }
 
-  function fregueses(lista) { return lista.filter((x) => x.v > 0).sort((a, b) => b.v - a.v || (b.v - b.d) - (a.v - a.d) || b.ultimo - a.ultimo).slice(0, 6); }
-  function counters(lista) { return lista.filter((x) => x.d > 0).sort((a, b) => b.d - a.d || (b.d - b.v) - (a.d - a.v) || b.ultimo - a.ultimo).slice(0, 6); }
+  // freguês: você ganha mais do que perde; counter: você perde mais do que ganha.
+  // Assim o mesmo jogador/Pokémon nunca aparece nas duas listas.
+  function fregueses(lista) { return lista.filter((x) => x.v > x.d).sort((a, b) => (b.v - b.d) - (a.v - a.d) || b.v - a.v || b.ultimo - a.ultimo).slice(0, 6); }
+  function counters(lista) { return lista.filter((x) => x.d > x.v).sort((a, b) => (b.d - b.v) - (a.d - a.v) || b.d - a.d || b.ultimo - a.ultimo).slice(0, 6); }
 
   function graficoElo(lista) {
     const pts = lista.filter((m) => m.categoria === 'ranqueado' && typeof m.pontos === 'number');
@@ -273,19 +276,19 @@
           <h2>Por modo</h2>
           ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
           <h2 style="margin-top:18px">Seus Pokémon mais usados</h2>
-          ${htmlRank(adv.meus.slice().sort((a, b) => (b.v + b.d) - (a.v + a.d) || b.v - a.v).slice(0, 5), { tipo: 'freguês', vazio: '—' })}
+          ${htmlRank(adv.meus.slice().sort((a, b) => (b.v + b.d) - (a.v + a.d) || b.v - a.v).slice(0, 5), { tipo: 'uso', vazio: '—' })}
         </div>
 
         <div class="cartao">
-          <h2>🍖 Maiores fregueses <em>quem você mais vence</em>
+          <h2>🍖 Maiores fregueses <em>você ganha mais do que perde</em>
             <span class="seg" data-aba="freg"><button data-v="jog" class="${abaFreg === 'jog' ? 'on' : ''}">Jogadores</button><button data-v="pks" class="${abaFreg === 'pks' ? 'on' : ''}">Pokémon</button></span></h2>
-          ${htmlRank(fregueses(adv[abaFreg]), { tipo: 'freguês', jogador: abaFreg === 'jog', vazio: 'Nenhuma vitória nesse filtro.' })}
+          ${htmlRank(fregueses(adv[abaFreg]), { tipo: 'freguês', jogador: abaFreg === 'jog', vazio: 'Ninguém com mais vitórias do que derrotas nesse filtro.' })}
         </div>
 
         <div class="cartao">
-          <h2>🛡️ Maiores counters <em>quem mais te vence</em>
+          <h2>🛡️ Maiores counters <em>você perde mais do que ganha</em>
             <span class="seg" data-aba="count"><button data-v="jog" class="${abaCount === 'jog' ? 'on' : ''}">Jogadores</button><button data-v="pks" class="${abaCount === 'pks' ? 'on' : ''}">Pokémon</button></span></h2>
-          ${htmlRank(counters(adv[abaCount]), { tipo: 'counter', jogador: abaCount === 'jog', vazio: 'Nenhuma derrota nesse filtro. 👏' })}
+          ${htmlRank(counters(adv[abaCount]), { tipo: 'counter', jogador: abaCount === 'jog', vazio: 'Ninguém com mais derrotas do que vitórias nesse filtro. 👏' })}
         </div>
 
         <div class="cartao largo">

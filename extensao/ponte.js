@@ -142,7 +142,7 @@
   }
 
   // torneios em que você se inscreveu (para a página de perfil)
-  const MAX_TORNEIOS = 200;
+  const MAX_TORNEIOS = 1000;
   async function salvarTorneio(t, detalhes) {
     if (!t || typeof t.chave !== 'string') return;
     if (detalhes) {
@@ -151,6 +151,18 @@
       const antes = (await chrome.storage.local.get(k))[k] ?? {};
       const novo = { ...antes };
       for (const [campo, valor] of Object.entries(detalhes)) if (valor != null) novo[campo] = valor;
+      // resultados e inscritos se somam ao que já estava salvo: o histórico do
+      // torneio fica guardado mesmo depois que ele sai da lista do jogo
+      if (antes.partidas && detalhes.partidas) {
+        const porId = new Map(antes.partidas.map((x) => [x.id, x]));
+        for (const x of detalhes.partidas) porId.set(x.id, { ...porId.get(x.id), ...x });
+        novo.partidas = [...porId.values()];
+      }
+      if (antes.inscritos && detalhes.inscritos) {
+        const porSeed = new Map(antes.inscritos);
+        for (const [seed, n] of detalhes.inscritos) if (n != null || !porSeed.has(seed)) porSeed.set(seed, n);
+        novo.inscritos = [...porSeed];
+      }
       novo.atualizadoEm = new Date().toISOString();
       await chrome.storage.local.set({ [k]: novo });
       noBanco('kv', 'readwrite', (st) => st.put(novo, k)).catch(() => {});
@@ -162,7 +174,9 @@
     novo.primeiroVisto = antes.primeiroVisto ?? t.vistoEm;
     pkhTorneios[t.chave] = novo;
     const ordem = Object.values(pkhTorneios).sort((a, b) => Date.parse(b.primeiroVisto) - Date.parse(a.primeiroVisto));
-    for (const x of ordem.slice(MAX_TORNEIOS)) delete pkhTorneios[x.chave];
+    const saem = ordem.slice(MAX_TORNEIOS).map((x) => x.chave);
+    for (const k of saem) delete pkhTorneios[k];
+    if (saem.length) await chrome.storage.local.remove(saem.map((k) => `pkhTorneio:${k}`));
     await chrome.storage.local.set({ pkhTorneios });
     noBanco('kv', 'readwrite', (st) => st.put(pkhTorneios, 'torneios')).catch(() => {});
   }
