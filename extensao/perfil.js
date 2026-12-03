@@ -420,10 +420,13 @@
       while (box.children.length > 8) box.lastElementChild.remove();
       return;
     }
+    // mede as duas colunas sem o "esticar" da grade
     esq.style.alignSelf = 'start';
+    dir.style.alignSelf = 'start';
     const alvo = dir.offsetHeight;
     while (box.children.length > 1 && esq.offsetHeight > alvo) box.lastElementChild.remove();
     esq.style.alignSelf = '';
+    dir.style.alignSelf = '';
   }
 
 
