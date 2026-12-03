@@ -460,9 +460,9 @@
   // ---------- melhor formação
   // Busca local: começa da formação atual e de algumas sorteadas, testa mover
   // cada Pokémon para as casas vizinhas e trocar dois de lugar, fica com o que
-  // melhora e repete. Todas as formações usam as mesmas sementes, então a
-  // comparação entre elas não depende da sorte. As melhores são conferidas no
-  // fim com o número de simulações escolhido.
+  // melhora e repete. Cada formação joga o número de simulações escolhido
+  // contra cada treinador escolhido, sempre com as mesmas sementes, então a
+  // comparação entre elas não depende da sorte.
   let busca = null;
   const vizinhasDe = (k) => PKH_CASAS.map((c, i) => i).filter((i) => i !== k && Math.abs(PKH_CASAS[i].fileira - PKH_CASAS[k].fileira) <= 1 && Math.abs(PKH_CASAS[i].col - PKH_CASAS[k].col) <= 1);
   const chaveCs = (cs) => cs.join(',');
@@ -511,12 +511,11 @@
     if (busca?.rodando) { pararLote(); busca.rodando = false; busca.parou = true; pintar(); return; }
     const ops = adversariosDaBusca();
     if (!ops.length || !meuTime.length) return;
-    // na busca, até 40 adversários (os mais enfrentados) e um pedaço pequeno
-    // por formação; a conferência no fim usa todos
-    const opsB = ops.slice(0, 40);
-    const par = (x) => Math.max(2, Math.round(x / 2) * 2);
-    const vz = modo === 'um' ? 60 : Math.min(60, Math.max(10, par(800 / opsB.length)));
-    const confirma = modo === 'um' ? Math.max(vz, vezes) : Math.max(vz, Math.min(vezes, par(20000 / ops.length)));
+    // usa os treinadores e o número de simulações escolhidos: cada formação
+    // testada joga essas partidas contra cada um deles
+    const opsB = ops;
+    const vz = Math.max(2, Math.round(vezes / 2) * 2);
+    const confirma = vz;
     const atualCs = meuTime.map((f) => f.cs);
     const visto = new Map(); // chave → chance na busca
     const b = { rodando: true, fase: 'Testando formações sorteadas', testadas: 0, vz, atual: null, melhores: [], chave: chaveMeu(), alvo: modo === 'um' ? opSel : `${ops.length} treinador${ops.length === 1 ? '' : 'es'}` };
@@ -524,7 +523,7 @@
     const PASSOS = modo === 'um' ? 6 : 4;
     const INICIOS = modo === 'um' ? 2 : 1;
     const porForm = vz * opsB.length;
-    const fimConf = 4 * confirma * ops.length;
+    const fimConf = 0;
     // conta com uns 3 passos por início; a barra corrige no caminho
     const l = novoLote(13 * porForm + INICIOS * 3 * 40 * porForm + fimConf);
     pintar();
@@ -558,16 +557,11 @@
         cur = melhor;
       }
     }
-    // 3) confere as 3 melhores e a atual com mais simulações
-    b.fase = 'Conferindo as melhores';
-    const top = [...visto.entries()].sort((x, y) => y[1] - x[1]).map(([k]) => k).filter((k) => k !== chaveCs(atualCs)).slice(0, 3);
-    const finais = [chaveCs(atualCs), ...top].map((k) => k.split(',').map(Number));
-    l.total = l.feitos + finais.length * confirma * ops.length;
-    atualizarProg();
-    const ch = await avaliar(finais, ops, confirma, l);
-    if (!ch || busca !== b) return fimBusca(b, l, false);
-    b.atual = { cs: finais[0], chance: ch[0] };
-    b.melhores = finais.slice(1).map((cs, i) => ({ cs, chance: ch[i + 1] })).sort((x, y) => y.chance - x.chance);
+    // 3) a atual e as 3 melhores (todas já com as simulações escolhidas)
+    const chAtual = visto.get(chaveCs(atualCs));
+    b.atual = { cs: atualCs, chance: chAtual };
+    b.melhores = [...visto.entries()].filter(([k]) => k !== chaveCs(atualCs)).sort((x, y) => y[1] - x[1]).slice(0, 3)
+      .map(([k, chance]) => ({ cs: k.split(',').map(Number), chance }));
     b.confirma = confirma;
     return fimBusca(b, l, true);
   }
@@ -609,7 +603,7 @@
       </div>`;
     };
     return `<div class="cartao busca-f">
-      <h2>Melhor formação <em>contra ${esc(b.alvo)} · ${b.testadas} testadas · ${fmt(b.confirma)} simulações cada no fim</em><span class="dir"><button class="mini x" data-fecharbusca title="Fechar">✕</button></span></h2>
+      <h2>Melhor formação <em>contra ${esc(b.alvo)} · ${b.testadas} formações · ${fmt(b.confirma)} simulações cada</em><span class="dir"><button class="mini x" data-fecharbusca title="Fechar">✕</button></span></h2>
       ${velho ? '<div class="aviso-v"><span>O time mudou depois dessa busca.</span><button class="bt-sim" data-buscar>Buscar de novo</button></div>' : ''}
       <div class="frase">${ganho >= 0.03 ? `Dá para ganhar <b>+${Math.round(ganho * 100)} pts</b> só mudando as casas` : 'A sua formação já está entre as melhores para esse time'}</div>
       ${ganho > 0.005 && ganho < 0.03 ? '<div class="mudo pq">As outras ganham por 1 ou 2 pts, o que pode ser só sorte.</div>' : ''}
@@ -905,7 +899,7 @@
         <div class="seg"><button data-modo="um" class="${modo === 'um' ? 'on' : ''}">Um adversário</button><button data-modo="todos" class="${modo === 'todos' ? 'on' : ''}">Todos</button></div>
         <label>Simulações <input class="campo" type="number" id="vezes" min="50" max="5000" step="50" value="${vezes}"></label>
         <span class="acoes">
-          <button class="sec" data-buscar${(modo === 'todos' || opSel) && meuTime.length ? '' : ' disabled'}>${busca?.rodando ? 'Parar a busca' : '🔍 Melhor formação'}</button>
+          <button class="sec" title="Testa várias posições do time com os treinadores e o número de simulações escolhidos" data-buscar${(modo === 'todos' || opSel) && meuTime.length ? '' : ' disabled'}>${busca?.rodando ? 'Parar a busca' : '🔍 Melhor formação'}</button>
           ${modo === 'um' ? `<button class="bt-sim" data-sim${opSel && meuTime.length ? '' : ' disabled'}>${lote && !busca?.rodando ? 'Parar' : '▶ Simular'}</button>` : ''}
         </span>
       </div>
