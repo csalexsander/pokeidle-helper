@@ -53,18 +53,20 @@
     await chrome.storage.local.set({ pkhIndice: indice });
   }
   const pksDoLado = (l) => l?.pks ?? (l?.pokemons ?? []).map((t) => ({ n: String(t).replace(/\s+Nv\s+[\d.,]+$/i, '').trim() }));
-  for (const m of indice) for (const l of m.lados ?? []) for (const p of pksDoLado(l)) if (p.sp && !spritePorNome.has(chave(p.n))) spritePorNome.set(chave(p.n), p.sp);
 
   // só partidas em que você jogou
-  const minhas = indice.filter((m) => m.meuG != null && (m.lados ?? [])[m.meuG]);
-  const modosUsados = [...new Set(minhas.map((m) => m.categoria))];
-  for (const c of Object.keys(PKH_CATEGORIAS)) {
-    if (!modosUsados.includes(c)) continue;
-    const o = document.createElement('option');
-    o.value = c;
-    o.textContent = nomeCat(c);
-    $('fModo').appendChild(o);
+  let minhas = [];
+  function usarIndice(novo) {
+    indice = novo;
+    for (const m of indice) for (const l of m.lados ?? []) for (const p of pksDoLado(l)) if (p.sp && !spritePorNome.has(chave(p.n))) spritePorNome.set(chave(p.n), p.sp);
+    minhas = indice.filter((m) => m.meuG != null && (m.lados ?? [])[m.meuG]);
+    const modosUsados = new Set(minhas.map((m) => m.categoria));
+    const atual = $('fModo').value;
+    $('fModo').innerHTML = '<option value="">Todos os modos</option>' + Object.keys(PKH_CATEGORIAS)
+      .filter((c) => modosUsados.has(c)).map((c) => `<option value="${c}">${esc(nomeCat(c))}</option>`).join('');
+    $('fModo').value = modosUsados.has(atual) ? atual : '';
   }
+  usarIndice(indice);
 
   function filtradas() {
     const dias = Number($('fPeriodo').value) || 0;
@@ -552,10 +554,33 @@
   });
   $('fPeriodo').addEventListener('change', pintar);
   $('fModo').addEventListener('change', pintar);
+  // partida nova ou torneio atualizado: refaz a tela no lugar, sem recarregar
+  // a página (mantém abas, filtros e a rolagem)
   chrome.storage.onChanged?.addListener((mud, area) => {
     if (area !== 'local' || !(mud.pkhIndice || mud.pkhTorneios)) return;
-    location.reload();
+    if (mud.pkhIndice) usarIndice(mud.pkhIndice.newValue ?? []);
+    if (mud.pkhTorneios) torneiosSalvos = mud.pkhTorneios.newValue ?? {};
+    const rolagem = window.scrollY;
+    const box = $('graficoBox');
+    if (box) delete box.dataset.w;
+    pintar();
+    window.scrollTo(0, rolagem);
   });
+
+  // lembra abas e filtros entre aberturas da página
+  const LEMBRAR = 'pkhPerfilTela';
+  try {
+    const t = JSON.parse(localStorage.getItem(LEMBRAR) ?? '{}');
+    if (t.abaFreg) abaFreg = t.abaFreg;
+    if (t.abaCount) abaCount = t.abaCount;
+    if (t.periodo != null) $('fPeriodo').value = t.periodo;
+    if (t.modo && [...$('fModo').options].some((o) => o.value === t.modo)) $('fModo').value = t.modo;
+  } catch { /* ok */ }
+  const guardarTela = () => {
+    try { localStorage.setItem(LEMBRAR, JSON.stringify({ abaFreg, abaCount, periodo: $('fPeriodo').value, modo: $('fModo').value })); } catch { /* ok */ }
+  };
+  for (const id of ['fPeriodo', 'fModo']) $(id).addEventListener('change', guardarTela);
+  $('conteudo').addEventListener('click', (e) => { if (e.target.closest('.seg[data-aba] button')) guardarTela(); });
 
   pintar();
 })();
