@@ -190,6 +190,14 @@
   let editPk = null; // índice do Pokémon em edição
   let selPk = null; // Pokémon escolhido para mudar de casa
   let abaTroca = colecao.length ? 'colecao' : 'ficha';
+  // modo: um adversário ou todos; quantas partidas simular
+  const lerNum = (k, pad) => { try { return Number(localStorage.getItem(k)) || pad; } catch { return pad; } };
+  const gravarNum = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* sem storage */ } };
+  let modo = params.get('modo') === 'todos' ? 'todos' : 'um';
+  let vezes = Math.min(5000, Math.max(50, lerNum('pkhSimVezes', 300)));
+  let maxTreinadores = Math.max(1, lerNum('pkhSimMaxTr', 20));
+  let todos = null; // { linhas, feitos, total, rodando, vezes }
+  let pararTodos = false;
 
   // ---------- ficha do "Copiar para ChatGPT" do jogo
   function lerFicha(texto) {
@@ -339,15 +347,100 @@
   let timer = null;
   function rodar() {
     clearTimeout(timer);
+    if (modo === 'todos') { if (todos?.rodando) pararTodos = true; todos = null; pintar(); return; }
+    if (vezes > 600 && ultimo) { ultimo = null; pintar(); }
     timer = setTimeout(() => {
       if (!opSel || !timeOpSel || !meuTime.length) { pintar(); return; }
       const deles = oponentes.get(opSel).times.get(timeOpSel).units.map(fonteDe);
-      const atual = PkhSim.simular(meuTime, deles, cal, cat, { vezes: 300, semente: 5 });
+      const atual = PkhSim.simular(meuTime, deles, cal, cat, { vezes, semente: 5 });
       const mudou = assinatura(meuTime) !== assinatura(base);
-      const antes = mudou && base.length ? PkhSim.simular(base, deles, cal, cat, { vezes: 300, semente: 5 }) : null;
-      ultimo = { atual, antes };
+      const antes = mudou && base.length ? PkhSim.simular(base, deles, cal, cat, { vezes, semente: 5 }) : null;
+      ultimo = { atual, antes, vezes };
       pintar();
     }, 60);
+  }
+
+  // ---------- todos os treinadores
+  // o time mais recente de cada um, com cada Pokémon no nível mais alto já visto
+  function timeMaisForte(o) {
+    const t = [...o.times.values()].sort((a, b) => b.ultimo - a.ultimo)[0];
+    if (!t) return null;
+    const melhor = new Map();
+    for (const p of o.partidas) {
+      for (const u of p.units) {
+        if (u.g === p.meuG) continue;
+        const k = u.pid != null ? `#${u.pid}` : u.n;
+        if (!melhor.has(k) || u.nv > melhor.get(k).nv) melhor.set(k, u);
+      }
+    }
+    const units = t.units.map((u) => ({ ...(melhor.get(u.pid != null ? `#${u.pid}` : u.n) ?? u), cs: u.cs }));
+    return { t, units, subiu: units.some((u, i) => u.nv > t.units[i].nv) };
+  }
+  const chanceFinal = (bruta, t) => {
+    const p = encolher(bruta);
+    const n = (t?.v ?? 0) + (t?.d ?? 0);
+    return n ? (p + t.v) / (1 + n) : p;
+  };
+  async function simularTodos() {
+    if (todos?.rodando) { pararTodos = true; return; }
+    const alvo = listaOp.filter((o) => o.nick !== '?').slice(0, maxTreinadores);
+    pararTodos = false;
+    const run = { linhas: [], feitos: 0, total: alvo.length, rodando: true, vezes };
+    todos = run;
+    pintar();
+    for (const o of alvo) {
+      if (pararTodos || todos !== run) break;
+      const forte = timeMaisForte(o);
+      if (forte) {
+        const r = PkhSim.simular(meuTime, forte.units.map(fonteDe), cal, cat, { vezes, semente: 5 });
+        run.linhas.push({ o, forte, bruta: r.chance, chance: chanceFinal(r.chance, forte.t), vit: Math.round(r.chance * run.vezes) });
+      }
+      run.feitos++;
+      if (todos === run) pintarTodos();
+      await new Promise((ok) => setTimeout(ok, 0));
+    }
+    run.rodando = false;
+    if (todos === run) pintar();
+  }
+  function htmlTodos() {
+    if (!todos) return `<div class="cartao resultado"><div class="vazio">Escolha quantos treinadores e clique em <b>Simular todos</b>.</div></div>`;
+    const ls = [...todos.linhas].sort((a, b) => a.chance - b.chance);
+    const ganha = ls.filter((l) => l.chance >= 0.5).length;
+    const media = ls.length ? ls.reduce((s, l) => s + l.chance, 0) / ls.length : 0;
+    const pct = Math.round(media * 100);
+    const linha = (l) => {
+      const c = Math.round(l.chance * 100);
+      const h = l.forte.t;
+      return `<div class="tr-l" data-irop="${esc(l.o.nick)}" title="Abrir só esse treinador">
+        <b class="tr-n">${esc(l.o.nick)}</b>
+        <span class="tr-t">${l.forte.units.map((u) => img(u.n, urlSprite(u))).join('')}</span>
+        <small class="tr-h">${h.v}V ${h.d}D${l.forte.subiu ? ' · nível novo' : ''}</small>
+        <span class="tr-b"><i style="width:${c}%" class="${c >= 50 ? 'verde' : 'verm'}"></i></span>
+        <b class="tr-p ${c >= 50 ? 'verde' : 'verm'}">${c}%</b>
+      </div>`;
+    };
+    return `<div class="cartao resultado todos-r">
+      <div class="placar">
+        <div class="chance" style="--p:${pct}"><div><span><b>${pct}%</b><br><small>chance média</small></span></div></div>
+        <div>
+          <div class="frase">${todos.rodando ? `Simulando ${todos.feitos} de ${todos.total}…` : `Você ganha de ${ganha} de ${ls.length} treinador${ls.length === 1 ? '' : 'es'}`}</div>
+          <div class="fatos">
+            <div><b>${fmt(todos.vezes)}</b><small>simulações por treinador</small></div>
+            <div><b>${fmt(ls.reduce((s, l) => s + l.vit, 0))} de ${fmt(ls.length * todos.vezes)}</b><small>vitórias simuladas</small></div>
+            <div><b>${ls.reduce((s, l) => s + l.forte.t.v, 0)}V ${ls.reduce((s, l) => s + l.forte.t.d, 0)}D</b><small>seu histórico contra esses times</small></div>
+          </div>
+          ${todos.rodando ? `<div class="prog"><i style="width:${Math.round((todos.feitos / Math.max(1, todos.total)) * 100)}%"></i></div>` : ''}
+        </div>
+      </div>
+      <h2 style="margin-top:16px">Mais difíceis primeiro <em>clique para abrir só ele</em></h2>
+      <div class="tr-lista">${ls.map(linha).join('')}</div>
+    </div>`;
+  }
+  function pintarTodos() {
+    const el = document.querySelector('.todos-r');
+    if (el) el.outerHTML = htmlTodos(); else pintar();
+    const bt = $('simTodos');
+    if (bt) bt.textContent = todos?.rodando ? 'Parar' : '▶ Simular todos';
   }
 
   // ---------- desenho
@@ -409,7 +502,7 @@
 
   // campo: o time dele em cima (girado) e o seu embaixo; mova os seus pelas casas
   function htmlCampo() {
-    const timeOp = opSel && timeOpSel ? oponentes.get(opSel).times.get(timeOpSel).units : [];
+    const timeOp = modo === 'um' && opSel && timeOpSel ? oponentes.get(opSel).times.get(timeOpSel).units : [];
     const lado = (time, meu) => {
       const porCasa = new Map(time.map((u, i) => [u.cs, { u, i }]));
       const fileiras = meu ? [0, 1, 2, 3, 4] : [4, 3, 2, 1, 0];
@@ -431,10 +524,10 @@
           <div class="meio"></div>
           <div class="lado-t eu">${lado(meuTime, true)}</div>
         </div>
-        <div class="assistir">
+        ${modo === 'um' ? `<div class="assistir">
           <button id="assistir"${opSel ? '' : ' disabled'}>▶ Assistir uma simulação</button>
           <p>Uma das partidas simuladas, no player: veja quem anda, quem bate em quem e quem cai primeiro.</p>
-        </div>
+        </div>` : '<div class="assistir"><p>Mude as casas aqui e simule todos de novo.</p></div>'}
       </div>
     </div>`;
   }
@@ -486,6 +579,7 @@
               <div><b>${Math.round(atual.tempoMedio / 1000)}s</b><small>duração prevista</small></div>
               <div><b>${esc(mvp?.n ?? '–')}</b><small>seu destaque</small></div>
               <div><b>${esc(maisDano?.n ?? '–')}</b><small>maior ameaça dele</small></div>
+              <div><b>${fmt(Math.round(atual.chance * ultimo.vezes))} de ${fmt(ultimo.vezes)}</b><small>vitórias simuladas</small></div>
               <div><b>${real[0]}V ${real[1]}D</b><small>seu histórico contra ele</small></div>
             </div>
           </div>
@@ -516,7 +610,21 @@
     const o = opSel ? oponentes.get(opSel) : null;
     const timesOp = o ? [...o.times.values()].sort((a, b) => b.ultimo - a.ultimo) : [];
     const timeOp = o && timeOpSel ? o.times.get(timeOpSel) : null;
+    const nOps = listaOp.filter((x) => x.nick !== '?').length;
+    const ladoDir = modo === 'todos' ? `
+        <div class="cartao lado-op">
+          <h2>Todos os treinadores <em>o último time de cada um, no nível mais alto já visto</em></h2>
+          <div class="todos-ctl">
+            <label>Até <input class="campo" type="number" id="maxTr" min="1" max="${nOps}" value="${Math.min(maxTreinadores, nOps)}"> de ${nOps} treinadores</label>
+            <button id="simTodos"${meuTime.length ? '' : ' disabled'}>${todos?.rodando ? 'Parar' : '▶ Simular todos'}</button>
+          </div>
+          <p class="dica">Quem você mais enfrentou entra primeiro.</p>
+        </div>` : '';
     $('conteudo').innerHTML = `
+      <div class="barra-modo">
+        <div class="seg"><button data-modo="um" class="${modo === 'um' ? 'on' : ''}">Um adversário</button><button data-modo="todos" class="${modo === 'todos' ? 'on' : ''}">Todos</button></div>
+        <label>Simulações <input class="campo" type="number" id="vezes" min="50" max="5000" step="50" value="${vezes}"></label>
+      </div>
       <div class="lados">
         <div class="cartao">
           <h2>Seu time <em>${meuTime.some((f) => f.novo) ? 'com mudanças' : 'formação salva'}</em>
@@ -527,19 +635,32 @@
           ${htmlEdicao()}
         </div>
         <div class="vs">VS</div>
-        <div class="cartao lado-op">
+        ${modo === 'todos' ? ladoDir : `<div class="cartao lado-op">
           <h2>Adversário <em>quem você já enfrentou</em></h2>
           <div class="busca"><input class="campo" id="buscaOp" placeholder="Nome do jogador…" value="${esc(opSel ?? '')}" autocomplete="off" spellcheck="false"><div class="sug" id="sugOp" hidden></div></div>
           ${timesOp.length > 1 ? `<div class="times">${timesOp.map((t, i) => `<button data-time="${esc(t.chave)}" class="${t.chave === timeOpSel ? 'on' : ''}">${i === 0 ? 'Último time' : `Time ${i + 1}`} · ${t.n} partida${t.n > 1 ? 's' : ''}</button>`).join('')}</div>` : ''}
           ${timeOp ? `<div class="slots">${timeOp.units.map((u) => htmlSlot(fonteDe(u), 0, true)).join('')}</div>` : '<div class="vazio">Escreva parte do nome e escolha na lista.</div>'}
-        </div>
+        </div>`}
       </div>
       ${htmlCampo()}
-      ${htmlResultado()}`;
+      ${modo === 'todos' ? htmlTodos() : htmlResultado()}`;
   }
 
   // ---------- eventos
   $('conteudo').addEventListener('change', (e) => {
+    if (e.target.id === 'vezes') {
+      vezes = Math.min(5000, Math.max(50, Math.round(Number(e.target.value) || 300)));
+      gravarNum('pkhSimVezes', vezes);
+      ultimo = null;
+      pintar();
+      rodar();
+      return;
+    }
+    if (e.target.id === 'maxTr') {
+      maxTreinadores = Math.max(1, Math.round(Number(e.target.value) || 20));
+      gravarNum('pkhSimMaxTr', maxTreinadores);
+      return;
+    }
     if (e.target.id === 'formSel') { usarFormacao(e.target.value); editando = null; editPk = null; selPk = null; rodar(); pintar(); return; }
     if (editPk != null && e.target.closest('.edicao')) {
       const f = meuTime[editPk];
@@ -600,6 +721,13 @@
   $('conteudo').addEventListener('click', (e) => {
     const b = (sel) => e.target.closest(sel);
     if (b('[data-time]')) { timeOpSel = b('[data-time]').dataset.time; ultimo = null; pintar(); rodar(); return; }
+    if (b('[data-modo]')) {
+      const m = b('[data-modo]').dataset.modo;
+      if (m !== modo) { if (todos?.rodando) pararTodos = true; modo = m; todos = null; pintar(); if (modo === 'um') rodar(); }
+      return;
+    }
+    if (b('#simTodos')) { simularTodos(); return; }
+    if (b('[data-irop]')) { const n = b('[data-irop]').dataset.irop; modo = 'um'; todos = null; escolherOponente(n); pintar(); rodar(); scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (b('[data-trocar]')) { editando = Number(b('[data-trocar]').dataset.trocar); editPk = null; pintar(); return; }
     if (b('[data-editar]')) { const i = Number(b('[data-editar]').dataset.editar); editPk = editPk === i ? null : i; editando = null; pintar(); return; }
     if (b('#edFechar')) { editPk = null; pintar(); return; }
