@@ -115,8 +115,11 @@ Testa o seu time contra alguém que você já enfrentou. Abra pela engrenagem �
 
 <p align="center"><img src="docs/13-simulador.png" width="820" alt="Simulador de PvP"></p>
 
-- **Adversário:** qualquer jogador dos seus replays, com cada time que ele usou.
+- **Adversário:** qualquer jogador dos seus replays (quem você mais enfrentou aparece primeiro), com cada time que ele usou.
 - **Seu time:** a formação atual ou outra salva. **Trocar** abre a sua coleção ou **Colar ficha** (no jogo, *Copiar para ChatGPT* de qualquer Pokémon).
+- **Editar:** mude o nível, o Z-move (tipo e físico/especial), a forma mega e o refino de cada stat.
+- **Campo:** toque num Pokémon e depois na casa nova (ou arraste) para mudar a formação.
+- **Assistir uma simulação:** abre uma das partidas simuladas no player, com os Pokémon andando e batendo. **↻ Outra** sorteia outra.
 - **Resultado:** chance de vitória, antes e depois da troca, duração, destaque e maior ameaça, dano e sobrevivência de cada um, e a tabela de confrontos.
 - Simula a partida 300 vezes com as regras do jogo (dano, tipos do PvP, escolha de golpe, cooldowns, movimento, alvo, ordem de ação e as 18 passivas) e com a força de cada Pokémon aprendida dos seus replays.
 - Mostra quanto acerta nas suas próprias partidas (cerca de 3 em 4 nos testes).

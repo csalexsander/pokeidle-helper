@@ -132,7 +132,7 @@
     o.times.set(k, t);
     oponentes.set(nick, o);
   }
-  const listaOp = [...oponentes.values()].sort((a, b) => a.nick.localeCompare(b.nick, 'pt-BR', { sensitivity: 'base' }));
+  const listaOp = [...oponentes.values()].sort((a, b) => (b.partidas.length - a.partidas.length) || a.nick.localeCompare(b.nick, 'pt-BR', { sensitivity: 'base' }));
 
   // ---------- seus times (formações) e o time em edição
   const minhasFormacoes = new Map();
@@ -165,6 +165,8 @@
   if (opSel) escolherOponente(opSel);
 
   let editando = null; // índice do slot em troca (ou 'novo')
+  let editPk = null; // índice do Pokémon em edição
+  let selPk = null; // Pokémon escolhido para mudar de casa
   let abaTroca = colecao.length ? 'colecao' : 'ficha';
 
   // ---------- ficha do "Copiar para ChatGPT" do jogo
@@ -238,6 +240,78 @@
     return folga <= 0 ? 1 : folga < 25 ? 2 : folga < 50 ? 3 : 4;
   }
 
+  // ---------- edição de um Pokémon: nível, Z-move, mega e refino
+  // stat do jogo = (base + refino + 2 × IV) × nível/100 × qualidade…: refino e
+  // mega mudam a base; o resto do Pokémon (o que os replays mostram) fica
+  const assinatura = (time) => JSON.stringify(time.map((f) => [f.n, f.nv, f.cs, f.tmElemental ?? null, f.tmFisico ?? null, f.aj ?? null]).sort());
+  const CHAVES_B = ['hp', 'atk', 'def', 'spAtk', 'spDef'];
+  const REFINO_ROTULO = { hp: 'HP', atk: 'ATK', def: 'DEF', spAtk: 'SP.ATK', spDef: 'SP.DEF' };
+  const TIPOS = Object.keys(NOMES_TIPO_SIM());
+  function NOMES_TIPO_SIM() { return { NORMAL: 1, FIRE: 1, WATER: 1, GRASS: 1, ELECTRIC: 1, ICE: 1, FIGHTING: 1, POISON: 1, GROUND: 1, FLYING: 1, PSYCHIC: 1, BUG: 1, ROCK: 1, GHOST: 1, DRAGON: 1, DARK: 1, STEEL: 1, FAIRY: 1 }; }
+  const especieDe = (f) => {
+    const id = f.speciesId ?? cat.porNome[String(f.n).toLowerCase()];
+    return id != null && cat.porId[id] ? { id, ...cat.porId[id] } : null;
+  };
+  const megasDe = (nome) => {
+    const n = String(nome).toLowerCase();
+    return Object.entries(cat.porNome)
+      .filter(([k]) => k.startsWith('mega ') && k.slice(5).replace(/ [xyz]$/, '') === n)
+      .map(([, id]) => ({ id, n: cat.porId[id].n }));
+  };
+  const lerRefino = (r) => {
+    let o = r;
+    if (typeof o === 'string') { try { o = JSON.parse(o); } catch { o = null; } }
+    return Object.fromEntries(CHAVES_B.map((k) => [k, Math.max(0, Math.floor(Number(o?.[k]) || 0))]));
+  };
+  const ivDe = (ivs, k) => {
+    if (Array.isArray(ivs)) return Number(ivs[['hp', 'atk', 'def', 'spAtk', 'spDef', 'speed'].indexOf(k)]) || 16;
+    return Number(ivs?.[k]) || 16;
+  };
+  const infoDe = (f) => (f.pid != null ? porPid.get(f.pid) ?? porPid.get(String(f.pid)) : null) ?? null;
+  const zDe = (f) => ('tmElemental' in f ? f.tmElemental : cal.unidades.get(PkhSim.chaveUnidade(f.n, f.nv))?.z) ?? null;
+  function edicaoInicial(o) {
+    const info = infoDe(o);
+    const ce = especieDe(o);
+    return {
+      nv: o.nv,
+      z: zDe(o),
+      zFis: o.tmFisico ?? info?.tmFisico ?? (ce?.b ? ce.b[1] >= ce.b[3] : true),
+      mega: null,
+      refino: lerRefino(o.refino ?? info?.refino),
+    };
+  }
+  function aplicarEdicao(o, ed) {
+    const info = infoDe(o);
+    const ce = especieDe(o);
+    const ref0 = lerRefino(o.refino ?? info?.refino);
+    const ivs = o.ivs ?? info?.ivs;
+    const megaCe = ed.mega ? { id: ed.mega, ...cat.porId[ed.mega] } : null;
+    const ceN = megaCe ?? ce;
+    const f = { ...o, orig: o, ed, editado: true };
+    const nv = Math.max(1, Math.min(9999, Math.round(Number(ed.nv) || o.nv)));
+    const r = nv / o.nv;
+    f.nv = nv;
+    if (o.stats) f.stats = Object.fromEntries(Object.entries(o.stats).map(([k, v]) => [k, v * r]));
+    if (o.mhp) f.mhp = o.mhp * r;
+    if (ce?.b && ceN?.b) {
+      f.aj = Object.fromEntries(CHAVES_B.map((k, i) => {
+        const iv2 = 2 * ivDe(ivs, k);
+        return [k, (ceN.b[i] + (ed.refino[k] ?? 0) + iv2) / (ce.b[i] + ref0[k] + iv2)];
+      }));
+      if (CHAVES_B.every((k) => Math.abs(f.aj[k] - 1) < 1e-9)) delete f.aj;
+    }
+    if (megaCe) {
+      f.n = megaCe.n;
+      f.speciesId = megaCe.id;
+      f.tipos = megaCe.t ?? f.tipos;
+      f.sp = spritePorNome.get(megaCe.n.toLowerCase()) ?? (typeof pkhUrlSprite === 'function' ? pkhUrlSprite({ n: megaCe.n }) : null);
+      f.alc = alcanceCat({ n: megaCe.n, speciesId: megaCe.id }) ?? f.alc;
+    }
+    f.tmElemental = ed.z || null;
+    f.tmFisico = !!ed.zFis;
+    return f;
+  }
+
   // ---------- simulação
   let ultimo = null;
   let timer = null;
@@ -247,7 +321,7 @@
       if (!opSel || !timeOpSel || !meuTime.length) { pintar(); return; }
       const deles = oponentes.get(opSel).times.get(timeOpSel).units.map(fonteDe);
       const atual = PkhSim.simular(meuTime, deles, cal, cat, { vezes: 300, semente: 5 });
-      const mudou = JSON.stringify(meuTime.map((f) => [f.n, f.nv, f.cs])) !== JSON.stringify(base.map((f) => [f.n, f.nv, f.cs]));
+      const mudou = assinatura(meuTime) !== assinatura(base);
       const antes = mudou && base.length ? PkhSim.simular(base, deles, cal, cat, { vezes: 300, semente: 5 }) : null;
       ultimo = { atual, antes };
       pintar();
@@ -258,15 +332,16 @@
   const NOMES_TIPO = { NORMAL: 'Normal', FIRE: 'Fogo', WATER: 'Água', GRASS: 'Planta', ELECTRIC: 'Elétrico', ICE: 'Gelo', FIGHTING: 'Lutador', POISON: 'Veneno', GROUND: 'Terra', FLYING: 'Voador', PSYCHIC: 'Psíquico', BUG: 'Inseto', ROCK: 'Pedra', GHOST: 'Fantasma', DRAGON: 'Dragão', DARK: 'Sombrio', STEEL: 'Aço', FAIRY: 'Fada' };
   const nomeTipo = (t) => NOMES_TIPO[t] ?? t;
   function htmlSlot(f, i, op) {
-    const origem = f.novo ? '<span class="tag novo">testando</span>' : '';
+    const origem = f.novo ? '<span class="tag novo">testando</span>' : f.editado ? '<span class="tag novo">editado</span>' : '';
     const pas = PkhSim.passivaDe(f, cal, cat);
     const alc = f.alc ?? alcanceCat(f);
-    const sub = [`Nv ${fmt(f.nv)}`, f.shiny ? '✨' : '', f.tmElemental ? `Z ${nomeTipo(f.tmElemental)}` : '', alc != null ? (alc <= 1 ? 'corpo a corpo' : `alcance ${alc}`) : ''].filter(Boolean).join(' · ');
+    const zz = op ? f.tmElemental : zDe(f);
+    const sub = [`Nv ${fmt(f.nv)}`, f.shiny ? '✨' : '', zz ? `Z ${nomeTipo(zz)}` : '', alc != null ? (alc <= 1 ? 'corpo a corpo' : `alcance ${alc}`) : ''].filter(Boolean).join(' · ');
     const selo = pas ? `<span class="tag pas" title="${esc(textoPassiva(pas))}">${esc(pas.icone ?? '')} ${esc(pas.nome)}</span>` : '';
-    return `<div class="slot${f.novo ? ' novo' : ''}">
+    return `<div class="slot${f.novo || f.editado ? ' novo' : ''}${!op && editPk === i ? ' ativo' : ''}">
       <div class="foto">${img(f.n, f.sp)}</div>
       <div><b>${esc(f.n)}${origem}</b><small>${esc(sub)}${selo}</small></div>
-      ${op ? '' : `<div class="acoes"><button class="mini" data-trocar="${i}">Trocar</button>${meuTime.length > 1 ? `<button class="mini x" data-tirar="${i}" title="Tirar do time">✕</button>` : ''}</div>`}
+      ${op ? '' : `<div class="acoes"><button class="mini" data-editar="${i}">Editar</button><button class="mini" data-trocar="${i}">Trocar</button>${meuTime.length > 1 ? `<button class="mini x" data-tirar="${i}" title="Tirar do time">✕</button>` : ''}</div>`}
     </div>`;
   }
 
@@ -287,6 +362,58 @@
         <textarea id="ficha" placeholder="# Charizard — ficha do PokeIdle …"></textarea>
         <div style="display:flex;gap:8px;margin-top:8px"><button class="mini" id="usarFicha">Usar esse Pokémon</button><span class="dica" id="fichaErro"></span></div>`}
       <div style="margin-top:8px"><button class="mini x" id="cancelarTroca">Cancelar</button></div>
+    </div>`;
+  }
+
+  function htmlEdicao() {
+    if (editPk == null || !meuTime[editPk]) return '';
+    const f = meuTime[editPk];
+    const o = f.orig ?? f;
+    const ed = f.ed ?? edicaoInicial(o);
+    const megas = megasDe(o.n);
+    const ce = especieDe(o);
+    return `<div class="troca edicao">
+      <div class="ed-cab"><b>Editar ${esc(o.n)}</b>${f.editado ? '<button class="mini x" id="edDesfazer">Voltar ao original</button>' : ''}<button class="mini" id="edFechar">Pronto</button></div>
+      <div class="ed-grade">
+        <label>Nível<input class="campo" type="number" id="edNv" min="1" max="9999" value="${ed.nv}"></label>
+        <label>Z-move<select id="edZ"><option value="">Nenhum</option>${TIPOS.map((t) => `<option value="${t}"${ed.z === t ? ' selected' : ''}>${esc(nomeTipo(t))}</option>`).join('')}</select></label>
+        <label>Categoria do Z<select id="edZFis"${ed.z ? '' : ' disabled'}><option value="1"${ed.zFis ? ' selected' : ''}>Físico</option><option value="0"${ed.zFis ? '' : ' selected'}>Especial</option></select></label>
+        ${megas.length ? `<label>Forma<select id="edMega"><option value="">${esc(o.n)}</option>${megas.map((m) => `<option value="${esc(m.id)}"${String(ed.mega) === String(m.id) ? ' selected' : ''}>${esc(m.n)}</option>`).join('')}</select></label>` : ''}
+      </div>
+      ${ce?.b ? `<div class="ed-sub">Refino <span>pontos somados na base de cada stat</span></div>
+      <div class="ed-refino">${CHAVES_B.map((k) => `<label>${REFINO_ROTULO[k]}<input class="campo" type="number" min="0" max="9999" data-refino="${k}" value="${ed.refino[k] ?? 0}"></label>`).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  // campo: o time dele em cima (girado) e o seu embaixo; mova os seus pelas casas
+  function htmlCampo() {
+    const timeOp = opSel && timeOpSel ? oponentes.get(opSel).times.get(timeOpSel).units : [];
+    const lado = (time, meu) => {
+      const porCasa = new Map(time.map((u, i) => [u.cs, { u, i }]));
+      const fileiras = meu ? [0, 1, 2, 3, 4] : [4, 3, 2, 1, 0];
+      return fileiras.map((fil) => `<div class="fil">${Array.from({ length: 8 }, (_, c) => {
+        const col = meu ? c : 7 - c;
+        const k = PKH_CASAS.findIndex((x) => x.fileira === fil && x.col === col);
+        if (k < 0) return '<span class="cs fora"></span>';
+        const pk = porCasa.get(k);
+        const sel = meu && pk && selPk === pk.i;
+        const attrs = meu ? ` data-casa="${k}"${pk ? ` data-pk="${pk.i}" draggable="true"` : ''}` : '';
+        return `<span class="cs${pk ? ' tem' : ''}${sel ? ' sel' : ''}${meu ? ' minha' : ''}"${attrs} title="${pk ? `${esc(pk.u.n)} · Nv ${fmt(pk.u.nv)}` : ''}">${pk ? img(pk.u.n, pk.u.sp ?? urlSprite(pk.u)) : ''}</span>`;
+      }).join('')}</div>`).join('');
+    };
+    return `<div class="cartao campo-c">
+      <h2>Campo <em>${selPk != null ? `escolha a casa do ${esc(meuTime[selPk]?.n ?? '')}` : 'toque num Pokémon seu e depois na casa nova'}</em></h2>
+      <div class="campo-g">
+        <div class="arena">
+          <div class="lado-t op">${lado(timeOp, false)}</div>
+          <div class="meio"></div>
+          <div class="lado-t eu">${lado(meuTime, true)}</div>
+        </div>
+        <div class="assistir">
+          <button id="assistir"${opSel ? '' : ' disabled'}>▶ Assistir uma simulação</button>
+          <p>Uma das partidas simuladas, no player: veja quem anda, quem bate em quem e quem cai primeiro.</p>
+        </div>
+      </div>
     </div>`;
   }
 
@@ -365,6 +492,7 @@
           <div class="slots">${meuTime.map((f, i) => htmlSlot(f, i, false)).join('')}</div>
           ${meuTime.length < 5 ? '<button class="add" id="addPk">+ Adicionar Pokémon</button>' : ''}
           ${htmlTroca()}
+          ${htmlEdicao()}
         </div>
         <div class="vs">VS</div>
         <div class="cartao lado-op">
@@ -374,12 +502,27 @@
           ${timeOp ? `<div class="slots">${timeOp.units.map((u) => htmlSlot(fonteDe(u), 0, true)).join('')}</div>` : '<div class="vazio">Escreva parte do nome e escolha na lista.</div>'}
         </div>
       </div>
+      ${htmlCampo()}
       ${htmlResultado()}`;
   }
 
   // ---------- eventos
   $('conteudo').addEventListener('change', (e) => {
-    if (e.target.id === 'formSel') { usarFormacao(e.target.value); editando = null; rodar(); pintar(); }
+    if (e.target.id === 'formSel') { usarFormacao(e.target.value); editando = null; editPk = null; selPk = null; rodar(); pintar(); return; }
+    if (editPk != null && e.target.closest('.edicao')) {
+      const f = meuTime[editPk];
+      const o = f.orig ?? f;
+      const ed = { ...(f.ed ?? edicaoInicial(o)), refino: { ...(f.ed ?? edicaoInicial(o)).refino } };
+      if (e.target.id === 'edNv') ed.nv = Number(e.target.value) || o.nv;
+      if (e.target.id === 'edZ') ed.z = e.target.value || null;
+      if (e.target.id === 'edZFis') ed.zFis = e.target.value === '1';
+      if (e.target.id === 'edMega') ed.mega = e.target.value || null;
+      if (e.target.dataset.refino) ed.refino[e.target.dataset.refino] = Math.max(0, Math.floor(Number(e.target.value) || 0));
+      meuTime[editPk] = { ...aplicarEdicao(o, ed), cs: f.cs };
+      ultimo = null;
+      pintar();
+      rodar();
+    }
   });
   $('conteudo').addEventListener('input', (e) => {
     if (e.target.id === 'buscaOp') mostrarSug();
@@ -425,8 +568,20 @@
   $('conteudo').addEventListener('click', (e) => {
     const b = (sel) => e.target.closest(sel);
     if (b('[data-time]')) { timeOpSel = b('[data-time]').dataset.time; ultimo = null; pintar(); rodar(); return; }
-    if (b('[data-trocar]')) { editando = Number(b('[data-trocar]').dataset.trocar); pintar(); return; }
-    if (b('[data-tirar]')) { meuTime.splice(Number(b('[data-tirar]').dataset.tirar), 1); meuTime.forEach((f) => { f.novo = f.novo || false; }); editando = null; pintar(); rodar(); return; }
+    if (b('[data-trocar]')) { editando = Number(b('[data-trocar]').dataset.trocar); editPk = null; pintar(); return; }
+    if (b('[data-editar]')) { const i = Number(b('[data-editar]').dataset.editar); editPk = editPk === i ? null : i; editando = null; pintar(); return; }
+    if (b('#edFechar')) { editPk = null; pintar(); return; }
+    if (b('#edDesfazer')) { const f = meuTime[editPk]; meuTime[editPk] = { ...(f.orig ?? f), cs: f.cs }; ultimo = null; pintar(); rodar(); return; }
+    if (b('#assistir')) { assistir(); return; }
+    if (b('.cs.minha')) {
+      const el = b('.cs.minha');
+      const casa = Number(el.dataset.casa);
+      if (selPk == null) { if (el.dataset.pk != null) { selPk = Number(el.dataset.pk); pintar(); } return; }
+      if (Number(el.dataset.pk) === selPk) { selPk = null; pintar(); return; }
+      mover(selPk, casa);
+      return;
+    }
+    if (b('[data-tirar]')) { editPk = null; selPk = null; meuTime.splice(Number(b('[data-tirar]').dataset.tirar), 1); meuTime.forEach((f) => { f.novo = f.novo || false; }); editando = null; pintar(); rodar(); return; }
     if (b('#addPk')) { editando = 'novo'; pintar(); return; }
     if (b('#cancelarTroca')) { editando = null; pintar(); return; }
     if (b('.troca .abas [data-aba]')) { abaTroca = b('[data-aba]').dataset.aba; pintar(); return; }
@@ -441,6 +596,56 @@
       colocar({ ...f, sp: spritePorNome.get(f.n.toLowerCase()) ?? null });
     }
   });
+  // mudar de casa (troca com quem estiver lá)
+  function mover(i, casa) {
+    const f = meuTime[i];
+    if (!f) return;
+    const outro = meuTime.findIndex((x) => x.cs === casa);
+    if (outro >= 0 && outro !== i) meuTime[outro] = { ...meuTime[outro], cs: f.cs };
+    meuTime[i] = { ...f, cs: casa };
+    selPk = null;
+    ultimo = null;
+    pintar();
+    rodar();
+  }
+  // arrastar e soltar no campo
+  $('conteudo').addEventListener('dragstart', (e) => {
+    const el = e.target.closest?.('.cs.minha[data-pk]');
+    if (!el) return;
+    e.dataTransfer.setData('text/plain', el.dataset.pk);
+    e.dataTransfer.effectAllowed = 'move';
+  });
+  $('conteudo').addEventListener('dragover', (e) => { if (e.target.closest?.('.cs.minha')) e.preventDefault(); });
+  $('conteudo').addEventListener('drop', (e) => {
+    const el = e.target.closest?.('.cs.minha');
+    if (!el) return;
+    e.preventDefault();
+    const i = Number(e.dataTransfer.getData('text/plain'));
+    if (Number.isInteger(i)) mover(i, Number(el.dataset.casa));
+  });
+
+  // ---------- assistir uma partida simulada no player
+  const dlg = document.createElement('dialog');
+  dlg.className = 'ao-vivo';
+  dlg.innerHTML = '<div class="av-cab"><b>Partida simulada</b><button class="mini" id="avOutra">↻ Outra</button><button class="mini x" id="avFechar">✕</button></div><iframe id="avQuadro" title="Partida simulada"></iframe>';
+  document.body.appendChild(dlg);
+  dlg.addEventListener('click', (e) => {
+    if (e.target.id === 'avFechar' || e.target === dlg) dlg.close();
+    if (e.target.id === 'avOutra') assistir();
+  });
+  dlg.addEventListener('close', () => { $('avQuadro').src = 'about:blank'; });
+  async function assistir() {
+    if (!opSel || !timeOpSel || !meuTime.length) return;
+    const deles = oponentes.get(opSel).times.get(timeOpSel).units.map(fonteDe);
+    const eu = contaPrincipal ?? 'Você';
+    const nomes = [eu, opSel === eu ? `${opSel} ` : opSel];
+    const r = PkhSim.gravarPartida(meuTime, deles, cal, cat, { semente: Math.floor(Math.random() * 1e9), nomes });
+    const reg = { id: 'sim', categoria: 'simulacao', meuNick: nomes[0], meta: { venci: r.venci === 1 }, replay: r.replay, salvoEm: new Date().toISOString() };
+    try { await chrome.storage.session.set({ pkhSimRp: reg }); } catch { await chrome.storage.local.set({ pkhSimRp: reg }); }
+    $('avQuadro').src = `player.html?sim=1&embutido=1&n=${Date.now()}`;
+    if (!dlg.open) dlg.showModal();
+  }
+
   // casas livres, da frente para o fundo
   function casaLivre() {
     const usadas = new Set(meuTime.map((f) => f.cs));

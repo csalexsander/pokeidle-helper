@@ -24,8 +24,15 @@
   const MS_NUMERO = 1000; // duração do número de dano
 
   // ---------------------------------------------------------------- carregar
-  const id = new URLSearchParams(location.search).get('id');
-  const reg = id ? (await chrome.storage.local.get(`pkhRp:${id}`))[`pkhRp:${id}`] : null;
+  const qs = new URLSearchParams(location.search);
+  const id = qs.get('id');
+  // simulação feita no simulador (não é um replay salvo)
+  const ehSim = qs.has('sim');
+  const lerSim = async () => {
+    try { const r = (await chrome.storage.session.get('pkhSimRp')).pkhSimRp; if (r) return r; } catch { /* sem session */ }
+    return (await chrome.storage.local.get('pkhSimRp')).pkhSimRp ?? null;
+  };
+  const reg = ehSim ? await lerSim() : id ? (await chrome.storage.local.get(`pkhRp:${id}`))[`pkhRp:${id}`] : null;
   if (!reg?.replay?.atores) {
     $('grade').innerHTML = '<div class="erro">Replay não encontrado. Ele pode ter sido apagado.</div>';
     return;
@@ -39,7 +46,8 @@
   const meuG = analise.meuG;
 
   // cabeçalho
-  const nomeCat = PKH_CATEGORIAS[reg.categoria]?.nome ?? reg.categoria;
+  if (ehSim) $('linkReplays')?.remove();
+  const nomeCat = ehSim ? 'Simulação' : PKH_CATEGORIAS[reg.categoria]?.nome ?? reg.categoria;
   const nomeLado = (g) => {
     const nicks = analise.lados[g]?.nicks ?? [];
     return (nicks.join(', ') || (g === 0 ? 'Lado A' : 'Lado B')) + (meuG === g ? ' (você)' : '');

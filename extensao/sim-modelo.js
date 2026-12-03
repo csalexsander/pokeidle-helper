@@ -605,12 +605,26 @@ const PkhSim = (() => {
         : (AJUSTE.catGolpe && cal.catGolpe?.get(`${fonte.n}|${g.nome}`)) || categoriaDe(ce);
     }
     // passiva: a do replay, senão a lista do jogo pela espécie
+    // edição feita no simulador (refino, mega): multiplica os stats
+    const aj = fonte.aj;
+    if (aj) {
+      const lg = (x) => Math.log(x > 0 ? x : 1);
+      const atqPad = cpad === 's' ? aj.spAtk : aj.atk;
+      const atqOutra = cpad === 's' ? aj.atk : aj.spAtk;
+      A += lg(atqPad);
+      Ao += lg(atqOutra);
+      Df = (Df ?? D) + lg(aj.def);
+      Ds = (Ds ?? D) + lg(aj.spDef);
+      D += (lg(aj.def) + lg(aj.spDef)) / 2;
+      hp *= aj.hp > 0 ? aj.hp : 1;
+    }
+    const AbFinal = aj ? Ab + Math.log(aj.atk > 0 ? aj.atk : 1) : Ab;
     const PAS = passivasDe(cat);
     const pas = passivaId(fonte, cal, cat);
     const bst = bstDe(ce);
     const bstOk = bst != null ? bst <= PAS.bstMax : !!pas && !/\bmega\b/i.test(fonte.n);
     return {
-      lado, n: fonte.n, nv: fonte.nv, cs: fonte.cs ?? 0, tipos, A, Ab, Ao, cpad, D: AJUSTE.catGolpe ? D : (Df ?? D), Df: Df ?? D, Ds: AJUSTE.catGolpe ? (Ds ?? D) : (Df ?? D), cat: categoriaDe(ce), hpMax: hp, alc: fonte.alc ?? u?.alc ?? esp?.alc ?? alcanceDaEspecie(ce) ?? 1,
+      lado, n: fonte.n, nv: fonte.nv, cs: fonte.cs ?? 0, tipos, A, Ab: AbFinal, Ao, sh: fonte.sh || fonte.shiny ? 1 : 0, speciesId: fonte.speciesId ?? cat?.porNome?.[String(fonte.n).toLowerCase()] ?? null, cpad, D: AJUSTE.catGolpe ? D : (Df ?? D), Df: Df ?? D, Ds: AJUSTE.catGolpe ? (Ds ?? D) : (Df ?? D), cat: categoriaDe(ce), hpMax: hp, alc: fonte.alc ?? u?.alc ?? esp?.alc ?? alcanceDaEspecie(ce) ?? 1,
       pas: pas || null, bstOk,
       ms: u?.ms ?? esp?.ms ?? 260, ritmo: Math.max(0.05, ritmo), golpes, origem,
       // intervalo entre ataques: o da unidade nos replays, senão o da espécie;
@@ -703,7 +717,7 @@ const PkhSim = (() => {
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
   const AJUSTE = { dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.3, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
-  function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
+  function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
       idx, pos0: idx < meu.length ? idx : idx - meu.length, alvoAtual: null,
       ...u, hp: u.hpMax,
@@ -723,6 +737,25 @@ const PkhSim = (() => {
       if (u.proxIni != null) u.prox = u.proxIni;
     }
     const ref = (u) => u.hpRef ?? u.hpMax;
+    // gravação: monta um replay no formato do jogo para o player da extensão
+    const gv = gravar ? { quadros: new Map(), golpes: [], idxGolpe: new Map(), pas: [], idxPas: new Map() } : null;
+    const Q = (k) => {
+      let q = gv.quadros.get(t);
+      if (!q) { q = { t }; gv.quadros.set(t, q); }
+      return (q[k] ??= []);
+    };
+    const sl = (u) => u.idx + 1;
+    const gIdx = (g, tipo) => {
+      const nome = g.basico ? 'Investida' : g.z ? `Z-Move ${tipo}` : /^\d+ [A-Z]+$/.test(g.nome) ? `Golpe ${g.pw}` : g.nome;
+      const k = `${nome}|${tipo}|${g.pw}`;
+      if (!gv.idxGolpe.has(k)) { gv.idxGolpe.set(k, gv.golpes.length); gv.golpes.push({ n: nome, t: tipo, pw: g.pw }); }
+      return gv.idxGolpe.get(k);
+    };
+    const pIdx = (id) => {
+      if (!gv.idxPas.has(id)) { gv.idxPas.set(id, gv.pas.length); gv.pas.push({ id, n: PAS.def[id]?.nome ?? id, t: PAS.def[id]?.tipo }); }
+      return gv.idxPas.get(id);
+    };
+    const estado = (u, id, dur) => { if (gv) Q('st').push(sl(u), pIdx(id), dur); };
     const ataqueDe = (u, g) => (g.basico ? u.Ab : g.cat && u.cpad && g.cat !== u.cpad ? u.Ao : u.A);
     const defesaDe = (u, g) => (g.basico || g.cat !== 's' ? (u.Df ?? u.D) : (u.Ds ?? u.D)); // HP para as porcentagens (o boneco do confronto tem HP infinito)
     // reforços do começo da luta
@@ -809,18 +842,20 @@ const PkhSim = (() => {
       }
     }
     // dano direto de passiva: não passa por tipo, defesa nem reforço
-    const danoPassiva = (dono, alvo, v) => {
+    const danoPassiva = (dono, alvo, v, id = dono.pas) => {
       if (alvo.hp <= 0 || !(v > 0)) return;
       const util = Math.min(alvo.hp, v);
+      if (gv) Q('pd').push(sl(dono), sl(alvo), pIdx(id), Math.round(util));
       alvo.hp -= util;
       alvo.recebido += util;
       dono.dano += util;
       dono.danoPas += util;
       if (alvo.hp <= 0) alvo.morreu = t;
     };
-    const curar = (quem, u, v) => {
+    const curar = (quem, u, v, id = quem.pas) => {
       if (u.hp <= 0) return 0;
       const c = Math.min(u.hpMax - u.hp, v);
+      if (gv && c >= 1) Q('cu').push(sl(quem), sl(u), pIdx(id), Math.round(c));
       u.hp += c;
       quem.cura += c;
       return c;
@@ -834,24 +869,28 @@ const PkhSim = (() => {
       const inimigos = todos.filter((e) => e.lado !== u.lado && e.hp > 0);
       if (!inimigos.length) return;
       const alvo = maisPerto(u, inimigos);
+      if (gv) Q('pv').push(sl(u), pIdx(u.pas), sl(u.pas === 'dig' ? u : alvo));
       switch (u.pas) {
         case 'burn': case 'poison':
           alvo.dots = alvo.dots.filter((d) => !(d.dono === u && d.tipo === u.pas));
           alvo.dots.push({ tipo: u.pas, dono: u, porSeg: p.porSeg, ate: t + p.durMs });
+          estado(alvo, u.pas, p.durMs);
           break;
         case 'leech_seed':
           alvo.dots = alvo.dots.filter((d) => !(d.dono === u && d.tipo === u.pas));
           alvo.dots.push({ tipo: u.pas, dono: u, porSeg: p.porSeg, ate: t + p.durMs, cura: 0, curaMax: p.curaMax * u.hpMax });
+          estado(alvo, u.pas, p.durMs);
           break;
-        case 'freeze': alvo.congeladoAte = Math.max(alvo.congeladoAte, t + p.durMs); break;
+        case 'freeze': alvo.congeladoAte = Math.max(alvo.congeladoAte, t + p.durMs); estado(alvo, 'freeze', p.durMs); break;
         case 'paralyze':
           alvo.pronto = alvo.pronto.map((x) => Math.max(x, t) + p.atrasoMs);
           alvo.paraAte = t + p.durMs;
+          estado(alvo, 'paralyze', p.durMs);
           break;
-        case 'dig': u.dig = true; break;
-        case 'confusion': alvo.confuso = u; break;
-        case 'fear': alvo.medoAte = Math.max(alvo.medoAte, t + p.durMs); break;
-        case 'rock_smash': alvo.rsAte = t + p.durMs; break;
+        case 'dig': u.dig = true; estado(u, 'dig', -1); break;
+        case 'confusion': alvo.confuso = u; estado(alvo, 'confusion', -1); break;
+        case 'fear': alvo.medoAte = Math.max(alvo.medoAte, t + p.durMs); estado(alvo, 'fear', p.durMs); break;
+        case 'rock_smash': alvo.rsAte = t + p.durMs; estado(alvo, 'rock_smash', p.durMs); break;
         case 'whirlwind': {
           // para o fundo do lado dele, na mesma coluna
           alvo.pos = { x: Math.min(16, Math.max(13, alvo.pos.x)), y: alvo.lado === 0 ? 17 : 8 };
@@ -869,6 +908,7 @@ const PkhSim = (() => {
         default: break;
       }
     }
+    if (gv) for (const u of todos) { u.gp = { ...u.pos }; u.gh = Math.round(u.hp); }
     // começo da luta: as de ciclo saem no segundo 0
     if (!t0) for (const u of todos) soltarCiclo(u);
 
@@ -883,8 +923,8 @@ const PkhSim = (() => {
         for (const d of u.dots) {
           const v = d.porSeg * ref(u) * (dt / 1000);
           const antes = u.hp;
-          danoPassiva(d.dono, u, v);
-          if (d.tipo === 'leech_seed' && d.dono.hp > 0 && d.cura < d.curaMax) d.cura += curar(d.dono, d.dono, Math.min(antes - u.hp, d.curaMax - d.cura));
+          danoPassiva(d.dono, u, v, d.tipo);
+          if (d.tipo === 'leech_seed' && d.dono.hp > 0 && d.cura < d.curaMax) d.cura += curar(d.dono, d.dono, Math.min(antes - u.hp, d.curaMax - d.cura), 'leech_seed');
         }
       }
       // ordem no passo (regra vista nos replays): os dois times intercalados pela
@@ -946,7 +986,7 @@ const PkhSim = (() => {
           if (u.usados.size >= u.elegiveis) { u.usados.clear(); soltarCiclo(u); }
         }
         if (u.primeiro == null) u.primeiro = t;
-        if (paralisado && rnd() < PAS.def.paralyze.falha) continue; // falhou
+        if (paralisado && rnd() < PAS.def.paralyze.falha) { if (gv) Q('fl').push(sl(u), 0, 0); continue; } // falhou
         // confuso: o golpe (até 600, sem Z e sem Investida) vai no aliado mais perto
         let quem = alvo;
         let credito = u;
@@ -955,20 +995,26 @@ const PkhSim = (() => {
           quem = aliado;
           credito = u.confuso;
           u.confuso = null;
+          estado(u, 'confusion', 0);
         }
         // Dig desvia o próximo golpe de 600 (o Z-Move não)
-        if (quem.dig && g.pw === PODER_600 && !g.z) { quem.dig = false; continue; }
+        if (quem.dig && g.pw === PODER_600 && !g.z) { quem.dig = false; if (gv) { Q('ds').push(sl(u), sl(quem), 0); estado(quem, 'dig', 0); } continue; }
         const stab = u.tipos.includes(g.t) ? STAB : 1;
         let mult = u.multDano * quem.intim / (quem.defesa * (t < quem.rsAte ? 1 + PAS.def.rock_smash.defesa : 1));
         if (t < quem.congeladoAte && !g.z) mult *= 1 + PAS.def.freeze.danoRecebido;
         mult = Math.max(PAS.piso, mult);
         const dano = Math.exp(ataqueDe(u, g) - defesaDe(quem, g)) * g.pw * efetividade(g.t, quem.tipos) * stab * (0.85 + 0.15 * rnd()) * mult;
         const util = Math.min(quem.hp, dano);
+        if (gv) {
+          const ef = efetividade(g.t, quem.tipos);
+          Q(quem === alvo ? 'a' : 'cf').push(sl(u), sl(quem), gIdx(g, g.t), Math.round(dano), Math.round(ef * 100), stab > 1 ? 1 : 0, ...(quem === alvo ? [] : [0]));
+        }
         if (registrar) { linha.push([t, util, u.lado]); evs.push([t, g.pw, efetividade(g.t, quem.tipos)]); if (t <= 10000) danoAte10 += dano; }
         quem.hp -= util;
         quem.recebido += util;
         credito.dano += util;
         if (quem.hp <= 0) quem.morreu = t;
+        if (gv && quem.hp <= 0) Q('e').push({ k: 'abate', as: sl(credito), ap: credito.n, a: credito.dono ?? '', g: credito.lado, p: quem.n, v: quem.dono ?? '' });
         // Rocky Helmet devolve parte do dano a quem bateu
         if (quem.pas === 'rocky_helmet' && quem !== u) danoPassiva(quem, u, PAS.def.rocky_helmet.devolve * dano);
       }
@@ -979,17 +1025,32 @@ const PkhSim = (() => {
         const p = PAS.def.recover;
         if (!time.some((x) => x.hp / x.hpMax <= p.gatilhoHp)) continue;
         const ferido = time.reduce((a, b) => (b.hp / b.hpMax < a.hp / a.hpMax ? b : a));
-        curar(u, ferido, p.cura * ferido.hpMax);
+        curar(u, ferido, p.cura * ferido.hpMax, 'recover');
         u.recoverPronto = false;
       }
       if (registrar) for (const u of todos) if (u.hpRef != null && u.caiuRef == null && u.recebido >= u.hpRef) u.caiuRef = t;
+      if (gv) {
+        // posição, HP e quem caiu nesse passo
+        for (const u of todos) {
+          if (!u.gp || u.gp.x !== u.pos.x || u.gp.y !== u.pos.y) { if (u.gp) Q('p').push(sl(u), u.pos.x, u.pos.y); u.gp = { ...u.pos }; }
+          const h = Math.max(0, Math.round(u.hp));
+          if (h !== u.gh) { if (u.gh != null) Q('h').push(sl(u), h); u.gh = h; }
+          if (u.hp <= 0 && !u.gm) { u.gm = true; Q('m').push(sl(u)); }
+        }
+      }
       t += dt;
     }
     const hpPct = (l) => todos.filter((u) => u.lado === l).reduce((s, u) => s + Math.max(0, u.hp) / u.hpMax, 0);
     const v0 = vivos(0).length;
     const v1 = vivos(1).length;
     const venci = v1 === 0 && v0 > 0 ? 1 : v0 === 0 && v1 > 0 ? 0 : hpPct(0) >= hpPct(1) ? 1 : 0;
-    return { venci, t, todos, linha, danoAte10, ev: evs };
+    let gravacao = null;
+    if (gv) {
+      const quadros = [...gv.quadros.values()].sort((a, b) => a.t - b.t);
+      // a morte por passiva também gera o abate
+      gravacao = { quadros, golpes: gv.golpes, pas: gv.pas, dur: t };
+    }
+    return { venci, t, todos, linha, danoAte10, ev: evs, gravacao };
   }
 
   function rngSemente(seed) {
@@ -1025,6 +1086,24 @@ const PkhSim = (() => {
       passiva: u.pas ? { id: u.pas, ...PAS.def[u.pas] } : null,
     }));
     return { chance: vit / vezes, tempoMedio: media(tempo), unidades, meu: unidades.filter((u) => u.lado === 0), deles: unidades.filter((u) => u.lado === 1) };
+  }
+
+  // uma partida simulada, gravada no formato do replay do jogo
+  function gravarPartida(meusFontes, delesFontes, cal, cat, { semente = Date.now() % 1e9, nomes = ['Você', 'Adversário'] } = {}) {
+    const meu = meusFontes.map((f) => ({ ...montar(f, 0, cal, cat), dono: nomes[0] }));
+    const deles = delesFontes.map((f) => ({ ...montar(f, 1, cal, cat), dono: nomes[1] }));
+    const r = rodada(meu, deles, rngSemente(semente), { gravar: true, PAS: passivasDe(cat) });
+    const g = r.gravacao;
+    const atores = r.todos.map((u) => ({ s: u.idx + 1, g: u.lado, n: u.n, nv: u.nv, mhp: Math.round(u.hpMax), hp: Math.round(u.hpMax), dono: u.dono, e: u.speciesId ?? undefined, sh: u.sh ? 1 : 0, ms: AJUSTE.passo, alc: u.alc, cs: u.cs, pas: u.pas ?? undefined }));
+    const inicio = [];
+    for (const u of r.todos) { const p = posDaCasa(u.cs, u.lado); inicio.push(u.idx + 1, p.x, p.y); }
+    // treinadores atrás de cada lado
+    atores.push({ s: 101, g: 0, n: nomes[0], tr: 1, ms: 290 }, { s: 102, g: 1, n: nomes[1], tr: 1, ms: 290 });
+    inicio.push(101, 15, 18, 102, 14, 7);
+    return {
+      venci: r.venci,
+      replay: { v: 1, tabuleiro: 1, passoMs: AJUSTE.dt, dur: g.dur + 1000, atores, inicio, golpes: g.golpes, pas: g.pas, quadros: g.quadros },
+    };
   }
 
   // dano de um golpe "típico" de a em b e quantos acertos para derrubar
@@ -1109,6 +1188,6 @@ const PkhSim = (() => {
   // versão do modelo: muda quando a calibração guardada deixa de servir
   const VERSAO = 6;
 
-  return { VERSAO, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
+  return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
 if (typeof module !== 'undefined') module.exports = PkhSim;
