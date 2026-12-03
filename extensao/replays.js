@@ -107,7 +107,7 @@
         }
       }
     }
-    const ordem = (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]);
+    const ordem = (a, b) => a[0].localeCompare(b[0], 'pt-BR', { sensitivity: 'base' }); // ordem alfabética, sem ligar para maiúsculas
     listaJogadores = [...jogadores].sort(ordem);
     listaPokemons = [...pokemons].sort(ordem);
     if (jogadorSel && !jogadores.has(jogadorSel)) escolherJogador('');
