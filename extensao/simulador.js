@@ -60,9 +60,12 @@
   let medindo = false;
   let acerto = (await chrome.storage.local.get('pkhSimAcerto')).pkhSimAcerto ?? null;
   const encolher = (p) => {
+    // a chance bruta passa por uma correção aprendida nas suas partidas:
+    // k encolhe o excesso de certeza e "a" tira o otimismo/pessimismo médio
     const k = acerto?.k ?? 0.8;
+    const a = acerto?.a ?? 0;
     const q = Math.min(0.98, Math.max(0.02, p));
-    return 1 / (1 + Math.exp(-k * Math.log(q / (1 - q))));
+    return 1 / (1 + Math.exp(-(a + k * Math.log(q / (1 - q)))));
   };
   function textoSobre() {
     const n = partidas.length;
@@ -70,7 +73,7 @@
     $('sobre').innerHTML = `Previsão feita com os seus <b>${fmt(n)}</b> replays (${fmt(cal.nObs)} golpes): dano, HP, ritmo e golpes de cada Pokémon saem deles. ${a}`;
   }
   textoSobre();
-  if (!acerto || acerto.modelo !== 3 || Math.abs(acerto.base - partidas.length) >= 5) {
+  if (!acerto || acerto.modelo !== 4 || Math.abs(acerto.base - partidas.length) >= 5) {
     medindo = true;
     textoSobre();
     const trab = new Worker('sim-worker.js');
@@ -81,12 +84,15 @@
       medindo = false;
       // encolhe a chance para ela bater com o acerto real (Brier menor)
       const lg = (p) => { const q = Math.min(0.98, Math.max(0.02, p)); return Math.log(q / (1 - q)); };
-      let melhor = { k: 0.8, b: Infinity };
+      let melhor = { k: 0.8, a: 0, b: Infinity };
+      const comVies = r.pares.length >= 40; // com poucas partidas, só o encolhimento
       for (let k = 0.1; k <= 1.51; k += 0.05) {
-        const b = r.pares.reduce((s, [p, y]) => s + (1 / (1 + Math.exp(-k * lg(p))) - y) ** 2, 0) / Math.max(1, r.pares.length);
-        if (b < melhor.b) melhor = { k, b };
+        for (let a = comVies ? -0.6 : 0; a <= (comVies ? 0.61 : 0); a += 0.05) {
+          const b = r.pares.reduce((s, [p, y]) => s + (1 / (1 + Math.exp(-(a + k * lg(p)))) - y) ** 2, 0) / Math.max(1, r.pares.length);
+          if (b < melhor.b) melhor = { k, a, b };
+        }
       }
-      acerto = { modelo: 3, partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, base: partidas.length, em: Date.now() };
+      acerto = { modelo: 4, partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, a: melhor.a, base: partidas.length, em: Date.now() };
       chrome.storage.local.set({ pkhSimAcerto: acerto }).catch(() => {});
       textoSobre();
       rodar();

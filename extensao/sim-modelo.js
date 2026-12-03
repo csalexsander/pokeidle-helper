@@ -96,6 +96,18 @@ const PkhSim = (() => {
   }
   // força pela fórmula do dano: ((2 × nível/5 + 2) × atk) para os golpes (lado
   // mais forte), ATK para a Investida (física), e a defesa média
+  // força bruta pelo HP visto (o HP dá o multiplicador do Pokémon)
+  function brutoDoHp(ap, cat) {
+    const ce = catalogoDe(cat, ap);
+    if (!ce?.b || !(ap.mhp > 0)) return null;
+    const b = ce.b;
+    const esc = ap.mhp / 12 / ((b[0] + 32) * (ap.nv / 100));
+    const st = (x) => (x + 32) * (ap.nv / 100) * esc;
+    return forcaDosStats(ap.nv, { atk: st(b[1]), spAtk: st(b[3]), def: st(b[2]), spDef: st(b[4]) });
+  }
+  function semNivel(br, nv) {
+    return { a: br.a - offA(nv), ab: br.ab - offA(nv), d: br.d - offD(nv), df: br.df - offD(nv), ds: br.ds - offD(nv) };
+  }
   function forcaDosStats(nv, st) {
     const k = (2 * nv) / 5 + 2;
     return { a: Math.log(k * Math.max(st.atk, st.spAtk)), ab: Math.log(k * st.atk), d: Math.log((st.def + st.spDef) / 2), df: Math.log(st.def), ds: Math.log(st.spDef) };
@@ -122,6 +134,12 @@ const PkhSim = (() => {
   };
 
   const chaveUnidade = (n, nv) => `${n}|${nv}`;
+  // força guardada "sem o nível": o mesmo Pokémon (mesmo id) em níveis
+  // diferentes soma informação. Pela fórmula do dano, o nível entra como
+  // (2 × nível/5 + 2) × stat no ataque, e o stat cresce com o nível.
+  const offA = (nv) => Math.log((((2 * nv) / 5 + 2) * nv) / 100);
+  const offD = (nv) => Math.log(nv / 100);
+  const chaveForca = (u) => (AJUSTE.porPid && u.pid != null ? `#${u.pid}` : chaveUnidade(u.n, u.nv));
   const media = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
   // ======================================================================
@@ -133,6 +151,8 @@ const PkhSim = (() => {
     const PAS = passivasDe(cat);
     const pasPorEspecie = new Map();
     const unidades = new Map(); // chave -> { n, nv, mhp, alc, ms, atq, vivo, golpes Map(tipo|pw -> n), lados }
+    const aparicoes = new Map(); // chave de força -> [{ n, nv, mhp }]
+    const meusFk = new Set(); // os seus Pokémon (a reta do HP é para estimar os adversários)
     for (const p of partidas) {
       if (!p?.units || p.id === excluir) continue;
       const porSlot = new Map(p.units.map((u) => [u.s, u]));
@@ -147,14 +167,15 @@ const PkhSim = (() => {
         const d = porSlot.get(para);
         const g = p.golpes?.[gi];
         if (!a || !d || !g || !(g[2] > 0)) continue;
-        const ka = chaveUnidade(a.n, a.nv);
+        const ku = chaveUnidade(a.n, a.nv);
+        const ka = chaveForca(a);
         // golpe físico bate na DEF, especial na SP.DEF: defesa separada por categoria
-        const kd = `${chaveUnidade(d.n, d.nv)}|${!AJUSTE.categoria || g[2] === 30 ? 'f' : categoriaDe(catalogoDe(cat, a))}`;
+        const kd = `${chaveForca(d)}|${!AJUSTE.categoria || g[2] === 30 ? 'f' : categoriaDe(catalogoDe(cat, a))}`;
         const mult = Math.max(PAS.piso, (reforco.ataque.get(de) ?? 1) * (reforco.recebe.get(para) ?? 1));
         // a Investida (poder 30) é sempre física: tem um ataque próprio
-        obs.push([g[2] === 30 ? `${ka}|b` : ka, kd, Math.log(dano / (g[2] * (ef100 / 100) * (stab ? STAB : 1) * mult))]);
+        obs.push([g[2] === 30 ? `${ka}|b` : ka, kd, Math.log(dano / (g[2] * (ef100 / 100) * (stab ? STAB : 1) * mult)) - offA(a.nv) + offD(d.nv)]);
         if (!primeiro.has(de)) primeiro.set(de, t);
-        const u = unidades.get(ka) ?? novaUnidade(a);
+        const u = unidades.get(ku) ?? novaUnidade(a);
         // intervalo entre ataques (cadência): 750 ms, 1000 ms…
         const ult = ultimoT.get(de);
         if (ult != null && t > ult) { const dif = t - ult; if (dif <= 1500) u.intervalos.set(dif, (u.intervalos.get(dif) ?? 0) + 1); }
@@ -168,12 +189,17 @@ const PkhSim = (() => {
           ultimaInvestida.set(de, t);
         } else if (/^Z-Move/.test(g[0]) || g[2] >= 1800) u.z = g[1];
         else u.nomes.set(`${g[0]}|${g[1]}|${g[2]}`, (u.nomes.get(`${g[0]}|${g[1]}|${g[2]}`) ?? 0) + 1);
-        unidades.set(ka, u);
+        unidades.set(ku, u);
       }
       for (const u0 of p.units) {
         const k = chaveUnidade(u0.n, u0.nv);
         const u = unidades.get(k) ?? novaUnidade(u0);
         u.mhp.push(u0.mhp);
+        u.fk = chaveForca(u0);
+        if (u0.g === p.meuG) meusFk.add(u.fk);
+        const fi = aparicoes.get(u.fk) ?? [];
+        fi.push({ n: u0.n, nv: u0.nv, mhp: u0.mhp });
+        aparicoes.set(u.fk, fi);
         // ritmo: ataques por segundo depois do primeiro ataque (tira o tempo de chegar)
         const ini = primeiro.get(u0.s);
         if (ini != null && u0.ataques > 1 && u0.vivoMs - ini > 2000) {
@@ -202,15 +228,13 @@ const PkhSim = (() => {
     // dá o multiplicador do Pokémon (qualidade, potência, shiny…), que vale
     // para os outros stats da espécie (IV médio)
     const brutoDe = new Map();
-    for (const [k, u] of unidades) {
-      const ce = catalogoDe(cat, u);
-      const hps = u.mhp.filter((x) => x > 0);
-      if (!ce?.b || !hps.length) continue;
-      const b = ce.b;
-      const hp = media(hps) / 12;
-      const esc = hp / ((b[0] + 32) * (u.nv / 100));
-      const st = (x) => (x + 32) * (u.nv / 100) * esc;
-      brutoDe.set(k, forcaDosStats(u.nv, { atk: st(b[1]), spAtk: st(b[3]), def: st(b[2]), spDef: st(b[4]) }));
+    for (const [k, lista] of aparicoes) {
+      const bs = [];
+      for (const ap of lista) {
+        const br = brutoDoHp(ap, cat);
+        if (br) bs.push(semNivel(br, ap.nv));
+      }
+      if (bs.length) brutoDe.set(k, Object.fromEntries(Object.keys(bs[0]).map((c) => [c, media(bs.map((b) => b[c]))])));
     }
     let PESO = 3;
     let reta = null;
@@ -243,6 +267,7 @@ const PkhSim = (() => {
       const pb = [];
       const pd = [];
       for (const [k, br] of brutoDe) {
+        if (AJUSTE.retaSoAdversarios && meusFk.has(k)) continue;
         if ((nObsDe.get(k) ?? 0) >= 30 && A.has(k)) pa.push([br.a, A.get(k)]);
         if ((nObsDe.get(`${k}|b`) ?? 0) >= 15 && A.has(`${k}|b`)) pb.push([br.ab, A.get(`${k}|b`)]);
         if ((nObsDe.get(`d:${k}|f`) ?? 0) >= 30 && D.has(`${k}|f`)) pd.push([br.df, D.get(`${k}|f`)]);
@@ -285,8 +310,12 @@ const PkhSim = (() => {
     const porEspecie = new Map();
     for (const [k, u] of unidades) {
       const e = porEspecie.get(u.n) ?? { n: u.n, itens: [], golpes: new Map(), atq: 0, vivo: 0, alc: u.alc, ms: u.ms, mhpPorNv: [], intervalos: new Map() };
-      const dfs = [D.get(`${k}|f`), D.get(`${k}|s`)].filter((x) => x != null);
-      e.itens.push({ nv: u.nv, A: A.get(k), D: media(dfs), Df: D.get(`${k}|f`), Ds: D.get(`${k}|s`) });
+      const fk = u.fk;
+      const comNivel = (x, off) => (x != null ? x + off : null);
+      const Df0 = comNivel(D.get(`${fk}|f`), offD(u.nv));
+      const Ds0 = comNivel(D.get(`${fk}|s`), offD(u.nv));
+      const dfs = [Df0, Ds0].filter((x) => x != null);
+      e.itens.push({ nv: u.nv, A: comNivel(A.get(fk), offA(u.nv)), D: media(dfs), Df: Df0, Ds: Ds0 });
       for (const [i, c] of u.intervalos) e.intervalos.set(i, (e.intervalos.get(i) ?? 0) + c);
       for (const [g, c] of u.golpes) e.golpes.set(g, (e.golpes.get(g) ?? 0) + c);
       e.nomes ??= new Map();
@@ -312,7 +341,8 @@ const PkhSim = (() => {
     for (const [n, pas] of pasPorEspecie) if (porEspecie.has(n)) porEspecie.get(n).pas = pas;
     // diferença entre o ataque da Investida e o dos golpes: por unidade, por espécie e geral
     const difs = [];
-    for (const [k, u] of unidades) {
+    for (const u of unidades.values()) {
+      const k = u.fk;
       if (!A.has(k) || !A.has(`${k}|b`)) continue;
       const d = A.get(`${k}|b`) - A.get(k);
       difs.push(d);
@@ -321,7 +351,7 @@ const PkhSim = (() => {
     }
     const difBasico = media(difs) ?? -0.3;
     for (const e of porEspecie.values()) e.difBasico = e.difBasico ? media(e.difBasico) : difBasico;
-    return { A, D, unidades, porEspecie, media0, ritmoGeral, chegadaGeral, nObs: obs.length, pasPorEspecie, difBasico, reta };
+    return { A, D, unidades, porEspecie, media0, ritmoGeral, chegadaGeral, nObs: obs.length, pasPorEspecie, difBasico, reta, _bruto: brutoDe, _meus: meusFk };
   }
 
   // reforços fixos de uma partida (valem a luta toda): por slot, o
@@ -373,9 +403,14 @@ const PkhSim = (() => {
     const esp = cal.porEspecie.get(fonte.n);
     const ce = catalogoDe(cat, fonte);
     const tipos = fonte.tipos?.length ? fonte.tipos : ce?.t ?? [];
-    let A = cal.A.get(k);
-    let Df = cal.D.get(`${k}|f`);
-    let Ds = cal.D.get(`${k}|s`);
+    // força calibrada (guardada sem o nível): pelo id do Pokémon, senão nome + nível
+    const fk = fonte.pid != null && cal.A.has(`#${fonte.pid}`) ? `#${fonte.pid}` : k;
+    const oA = offA(fonte.nv);
+    const oD = offD(fonte.nv);
+    const mais = (x, o) => (x != null ? x + o : null);
+    let A = mais(cal.A.get(fk), oA);
+    let Df = mais(cal.D.get(`${fk}|f`), oD);
+    let Ds = mais(cal.D.get(`${fk}|s`), oD);
     let D = Df != null || Ds != null ? media([Df, Ds].filter((x) => x != null)) : null;
     let origem = 'replays';
     // Pokémon com stats reais (coleção/ficha) que não lutou nesse nível:
@@ -392,11 +427,12 @@ const PkhSim = (() => {
         br = forcaDosStats(fonte.nv, { atk: st(b[1]), spAtk: st(b[3]), def: st(b[2]), spDef: st(b[4]) });
       }
       if (br) {
-        A = cal.reta.a.i + cal.reta.a.s * br.a;
-        Ab0 = cal.reta.ab.i + cal.reta.ab.s * br.ab;
-        D = cal.reta.d.i + cal.reta.d.s * br.d;
-        Df = cal.reta.d.i + cal.reta.d.s * br.df;
-        Ds = cal.reta.d.i + cal.reta.d.s * br.ds;
+        const s0 = semNivel(br, fonte.nv);
+        A = cal.reta.a.i + cal.reta.a.s * s0.a + oA;
+        Ab0 = cal.reta.ab.i + cal.reta.ab.s * s0.ab + oA;
+        D = cal.reta.d.i + cal.reta.d.s * s0.d + oD;
+        Df = cal.reta.d.i + cal.reta.d.s * s0.df + oD;
+        Ds = cal.reta.d.i + cal.reta.d.s * s0.ds + oD;
         origem = 'stats';
       }
     } else if (cal.reta && (Df == null || Ds == null) && ce?.b && fonte.mhp) {
@@ -404,9 +440,9 @@ const PkhSim = (() => {
       const b = ce.b;
       const esc = fonte.mhp / 12 / ((b[0] + 32) * (fonte.nv / 100));
       const st = (x) => (x + 32) * (fonte.nv / 100) * esc;
-      const br = forcaDosStats(fonte.nv, { atk: st(b[1]), spAtk: st(b[3]), def: st(b[2]), spDef: st(b[4]) });
-      if (Df == null) Df = cal.reta.d.i + cal.reta.d.s * br.df;
-      if (Ds == null) Ds = cal.reta.d.i + cal.reta.d.s * br.ds;
+      const s0 = semNivel(forcaDosStats(fonte.nv, { atk: st(b[1]), spAtk: st(b[3]), def: st(b[2]), spDef: st(b[4]) }), fonte.nv);
+      if (Df == null) Df = cal.reta.d.i + cal.reta.d.s * s0.df + oD;
+      if (Ds == null) Ds = cal.reta.d.i + cal.reta.d.s * s0.ds + oD;
     }
     if ((A == null || D == null || fonte.forcarStats) && origem !== 'stats' && fonte.stats && cal._escalaReal) {
       const est = porStats(fonte, fonte.stats, cal._escalaReal);
@@ -430,7 +466,7 @@ const PkhSim = (() => {
     }
     if (A == null) A = cal.media0;
     if (D == null) D = 0;
-    const Ab = (origem === 'stats' ? Ab0 : null) ?? cal.A.get(`${k}|b`) ?? A + (esp?.difBasico ?? cal.difBasico ?? -0.3);
+    const Ab = (origem === 'stats' ? Ab0 : null) ?? mais(cal.A.get(`${fk}|b`), oA) ?? A + (esp?.difBasico ?? cal.difBasico ?? -0.3);
     // HP
     // HP de combate = HP do stat × 12 (regra do jogo)
     let hp = fonte.mhp ?? (fonte.stats?.hp ? fonte.stats.hp * 12 : null) ?? (u ? media(u.mhp) : null);
@@ -574,21 +610,27 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 20, ruido: 0.3, categoria: false };
+  const AJUSTE = { dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.3, categoria: false, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
-  function rodada(meu, deles, rnd, { limite = 180000, registrar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
+  function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
-      idx, alvoAtual: null,
+      idx, pos0: idx < meu.length ? idx : idx - meu.length, alvoAtual: null,
       ...u, hp: u.hpMax,
       ...(() => { const r = ruido ? gauss(rnd) * ruido : 0; return { A: u.A + r, Ab: (u.Ab ?? u.A) + r }; })(),
       ...(() => { const r = ruido ? gauss(rnd) * ruido : 0; return { D: u.D + r, Df: (u.Df ?? u.D) + r, Ds: (u.Ds ?? u.D) + r }; })(),
-      lento: ruido ? Math.exp(gauss(rnd) * ruido * 0.5) : 1, pos: posDaCasa(u.cs, u.lado), prox: inicio === 'cadencia' ? u.cadencia : inicio, dano: 0, danoPas: 0, cura: 0, recebido: 0, morreu: null, andar: 0,
-      pronto: u.golpes.map(() => 0),
+      lento: ruido ? Math.exp(gauss(rnd) * ruido * 0.5) : 1, pos: posDaCasa(u.cs, u.lado), prox: inicio === 'cadencia' ? u.cadencia + (AJUSTE.atrasoInicio === 'sorteio' ? 250 * Math.floor(rnd() * (u.cadencia / 250 + 1)) : AJUSTE.atrasoInicio) : inicio, dano: 0, danoPas: 0, cura: 0, recebido: 0, morreu: null, andar: 0,
+      pronto: u.golpes.map((g) => u.prontoNome?.[g.nome] ?? 0),
       usados: new Set(), elegiveis: u.golpes.filter((g) => !g.z && !g.basico).length,
       // estados
       multDano: 1, multRecarga: 1, defesa: 1, intim: 1,
       congeladoAte: -1, medoAte: -1, paraAte: -1, rsAte: -1, dig: false, confuso: null, dots: [], recoverPronto: true,
     }));
+    // começar de um estado já em andamento (validação: a partir do replay real)
+    for (const u of todos) {
+      if (u.hpIni != null) u.hp = u.hpIni;
+      if (u.posIni) u.pos = { ...u.posIni };
+      if (u.proxIni != null) u.prox = u.proxIni;
+    }
     const ref = (u) => u.hpRef ?? u.hpMax; // HP para as porcentagens (o boneco do confronto tem HP infinito)
     // reforços do começo da luta
     for (const lado of [0, 1]) {
@@ -604,8 +646,12 @@ const PkhSim = (() => {
         u.intim = intim;
       }
     }
-    let t = 0;
+    let t = t0;
     const vivos = (l) => todos.filter((u) => u.lado === l && u.hp > 0);
+    // qual lado age primeiro nos passos ímpares (no jogo, o "lado 1" da partida);
+    // sem saber, sorteia a cada partida simulada
+    if (ladoImpar == null) ladoImpar = rnd() < 0.5 ? 0 : 1;
+    const ordem = [...todos];
     const linha = [];
     const evs = [];
     let danoAte10 = 0;
@@ -731,7 +777,7 @@ const PkhSim = (() => {
       }
     }
     // começo da luta: as de ciclo saem no segundo 0
-    for (const u of todos) soltarCiclo(u);
+    if (!t0) for (const u of todos) soltarCiclo(u);
 
     while (t < limite) {
       const v0 = vivos(0);
@@ -748,8 +794,14 @@ const PkhSim = (() => {
           if (d.tipo === 'leech_seed' && d.dono.hp > 0 && d.cura < d.curaMax) d.cura += curar(d.dono, d.dono, Math.min(antes - u.hp, d.curaMax - d.cura));
         }
       }
-      for (let i = 0; i < todos.length; i++) {
-        const u = todos[i];
+      // ordem no passo (regra vista nos replays): os dois times intercalados pela
+      // posição na equipe (1º de cada, 2º de cada…); na mesma posição, um lado
+      // vai primeiro nos passos ímpares e o outro nos pares
+      const impar = Math.round(t / dt) % 2 === 1;
+      const primeiro = impar ? ladoImpar : 1 - ladoImpar;
+      ordem.sort((a, b) => (a.pos0 - b.pos0) || ((a.lado === primeiro ? 0 : 1) - (b.lado === primeiro ? 0 : 1)));
+      for (let i = 0; i < ordem.length; i++) {
+        const u = ordem[i];
         if (u.hp <= 0) continue;
         // congelado ou com medo: as recargas param
         const parado = t < u.congeladoAte || t < u.medoAte;
@@ -852,7 +904,9 @@ const PkhSim = (() => {
     return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   }
 
-  function simular(meusFontes, delesFontes, cal, cat, { vezes = 200, semente = 7 } = {}) {
+  // ladoImpar: qual lado (0 = meu, 1 = dele) age primeiro nos passos ímpares;
+  // numa partida já jogada é o "lado 1" do replay; para uma futura, sorteado
+  function simular(meusFontes, delesFontes, cal, cat, { vezes = 200, semente = 7, ladoImpar = null } = {}) {
     const meu = meusFontes.map((f) => montar(f, 0, cal, cat));
     const deles = delesFontes.map((f) => montar(f, 1, cal, cat));
     const rnd = rngSemente(semente);
@@ -861,7 +915,7 @@ const PkhSim = (() => {
     const tempo = [];
     const porUnidade = [...meu, ...deles].map(() => ({ dano: 0, vivo: 0, recebido: 0, danoPas: 0, cura: 0 }));
     for (let i = 0; i < vezes; i++) {
-      const r = rodada(meu, deles, rnd, { PAS });
+      const r = rodada(meu, deles, rnd, { PAS, ladoImpar });
       vit += r.venci;
       tempo.push(r.t);
       r.todos.forEach((u, j) => {
@@ -908,7 +962,7 @@ const PkhSim = (() => {
       const ids = new Set(teste.map((p) => p.id));
       const cal = calibrar(partidas.filter((p) => !ids.has(p.id)), { cat });
       for (const p of teste) {
-        const r = simular(timeDaPartida(p, p.meuG), timeDaPartida(p, 1 - p.meuG), cal, cat, { vezes, semente: 11 });
+        const r = simular(timeDaPartida(p, p.meuG), timeDaPartida(p, 1 - p.meuG), cal, cat, { vezes, semente: 11, ladoImpar: p.meuG === 1 ? 0 : 1 });
         const real = p.resultado === 'vitoria' ? 1 : 0;
         if ((r.chance >= 0.5 ? 1 : 0) === real) certo++;
         brier += (r.chance - real) ** 2;
