@@ -321,7 +321,7 @@
     const forms = formacoes(lista);
     const atual = formacoes(recentes.slice(0, 1))[0] ?? null;
     const statAtual = atual ? forms.find((f) => f.chave === atual.chave) : null;
-    const listaForms = forms.sort((a, b) => b.n - a.n || b.ultimo - a.ultimo).slice(0, 8);
+    const listaForms = forms.sort((a, b) => b.n - a.n || b.ultimo - a.ultimo).slice(0, 5);
     const linhaForm = (f) => {
       const wr = f.v + f.d ? Math.round((f.v / (f.v + f.d)) * 100) : 0;
       return `<div class="form${atual && f.chave === atual.chave ? ' atual' : ''}" data-form="${esc(f.time.map((p) => p.n).join(','))}" title="Ver essas partidas">
@@ -347,6 +347,8 @@
             const pts = typeof m.delta === 'number' ? ` · ${m.delta > 0 ? '+' : ''}${m.delta} pts` : '';
             return `<i class="${c}" data-id="${esc(m.id)}" title="${c === 'v' ? 'Vitória' : c === 'd' ? 'Derrota' : 'Partida'} contra ${esc(m.oponente ?? '?')} · ${esc(nomeCat(m.categoria))}${pts} · ${dt}"></i>`;
           }).join('')}</div>
+          <h2 class="sub2">Por modo</h2>
+          ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
         </div>
 
         <div class="cartao">
@@ -361,10 +363,8 @@
         </div>
 
         <div class="cartao">
-          <h2>Por modo</h2>
-          ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
-          <h2 class="sub2">Seus Pokémon mais usados</h2>
-          ${htmlRank(adv.meus.slice().sort((a, b) => (b.v + b.d) - (a.v + a.d) || b.v - a.v).slice(0, 5), { tipo: 'uso', vazio: '—' })}
+          <h2>Seus Pokémon mais usados</h2>
+          ${htmlRank(adv.meus.slice().sort((a, b) => (b.v + b.d) - (a.v + a.d) || b.v - a.v).slice(0, 6), { tipo: 'uso', vazio: '—' })}
         </div>
 
         <div class="cartao">
