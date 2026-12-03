@@ -4,6 +4,6 @@
 importScripts('sim-modelo.js');
 self.onmessage = ({ data }) => {
   const { partidas, cat } = data;
-  const r = PkhSim.medirAcerto(partidas, cat, { maximo: 130, vezes: 50 });
+  const r = PkhSim.medirAcerto(partidas, cat, { vezes: 100 });
   self.postMessage({ partidas: r.partidas, certo: r.certo, acerto: r.acerto, pares: r.pares });
 };

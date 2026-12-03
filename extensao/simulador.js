@@ -60,7 +60,7 @@
   let medindo = false;
   let acerto = (await chrome.storage.local.get('pkhSimAcerto')).pkhSimAcerto ?? null;
   const encolher = (p) => {
-    const k = acerto?.k ?? 0.35;
+    const k = acerto?.k ?? 0.8;
     const q = Math.min(0.98, Math.max(0.02, p));
     return 1 / (1 + Math.exp(-k * Math.log(q / (1 - q))));
   };
@@ -70,7 +70,7 @@
     $('sobre').innerHTML = `Previsão feita com os seus <b>${fmt(n)}</b> replays (${fmt(cal.nObs)} golpes): dano, HP, ritmo e golpes de cada Pokémon saem deles. ${a}`;
   }
   textoSobre();
-  if (!acerto || acerto.modelo !== 2 || Math.abs(acerto.base - partidas.length) >= 5) {
+  if (!acerto || acerto.modelo !== 3 || Math.abs(acerto.base - partidas.length) >= 5) {
     medindo = true;
     textoSobre();
     const trab = new Worker('sim-worker.js');
@@ -81,12 +81,12 @@
       medindo = false;
       // encolhe a chance para ela bater com o acerto real (Brier menor)
       const lg = (p) => { const q = Math.min(0.98, Math.max(0.02, p)); return Math.log(q / (1 - q)); };
-      let melhor = { k: 0.35, b: Infinity };
-      for (let k = 0.1; k <= 1.01; k += 0.05) {
+      let melhor = { k: 0.8, b: Infinity };
+      for (let k = 0.1; k <= 1.51; k += 0.05) {
         const b = r.pares.reduce((s, [p, y]) => s + (1 / (1 + Math.exp(-k * lg(p))) - y) ** 2, 0) / Math.max(1, r.pares.length);
         if (b < melhor.b) melhor = { k, b };
       }
-      acerto = { modelo: 2, partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, base: partidas.length, em: Date.now() };
+      acerto = { modelo: 3, partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, base: partidas.length, em: Date.now() };
       chrome.storage.local.set({ pkhSimAcerto: acerto }).catch(() => {});
       textoSobre();
       rodar();
@@ -163,16 +163,23 @@
     const stats = {};
     const temAtual = /(Stat atual|Current stat|Stat actual)/i.test(t);
     const nomes = { HP: 'hp', ATK: 'atk', DEF: 'def', 'SP.ATK': 'spAtk', 'SP.DEF': 'spDef', SPD: 'speed' };
+    // coluna de IV (para o ritmo de ataque e a Investida, que dependem do IV de SPD)
+    const cab = t.split('\n').find((l) => /\|\s*IV\s*\|/.test(l));
+    const colIv = cab ? cab.split('|').map((x) => x.trim()).filter((x, i, a) => i > 0 && i < a.length - 1).indexOf('IV') : -1;
+    const ivs = {};
     for (const l of t.split('\n')) {
       const c = l.split('|').map((x) => x.trim()).filter((x, i, a) => i > 0 && i < a.length - 1);
-      if (c.length >= 2 && nomes[c[0]]) stats[nomes[c[0]]] = temAtual ? num(c.at(-1)) : null;
+      if (c.length >= 2 && nomes[c[0]]) {
+        stats[nomes[c[0]]] = temAtual ? num(c.at(-1)) : null;
+        if (colIv > 0 && num(c[colIv]) != null) ivs[nomes[c[0]]] = num(c[colIv]);
+      }
     }
     const zl = linha(/^\s*-\s*Z-Move\s*:/i);
     const z = /(nenhum|none|ninguno)/i.test(zl) ? null : (zl.match(/Z-Move\s+([A-Z]+)/g)?.pop()?.split(/\s+/)[1] ?? null);
     const fisico = /(Físico|Physical|Físico)\s*[—-]/i.test(linha(/^\s*-\s*(Categoria|Category|Categoría)\s*:/i));
     const aoe = /^\s*-\s*(TM AoE|AoE TM)\s*:\s*(sim|yes|sí|si)\b/im.test(t);
     const ok = Object.values(stats).every((v) => v > 0) && Object.keys(stats).length === 6;
-    return { n: nome, nv: nv ?? 1, tipos, shiny, stats: ok ? stats : null, tmElemental: z, tmFisico: fisico, aoe, speciesId: m?.[2] ? Number(m[2]) : null };
+    return { n: nome, nv: nv ?? 1, tipos, shiny, stats: ok ? stats : null, ivs: Object.keys(ivs).length ? ivs : null, tmElemental: z, tmFisico: fisico, aoe, speciesId: m?.[2] ? Number(m[2]) : null };
   }
 
   // ---------- passivas e alcance
