@@ -1,0 +1,24 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir versão
+        run: |
+          v=$(jq -r .version extensao/manifest.json)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "manifest.json está em $v e a tag é $GITHUB_REF_NAME"; exit 1; }
+      - name: Montar o .zip
+        run: cd extensao && zip -rq ../pokeidle-helper.zip . -x '.*'
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" pokeidle-helper.zip --title "$GITHUB_REF_NAME" --generate-notes

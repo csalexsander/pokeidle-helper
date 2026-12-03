@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokeIdle Helper</title>
+<meta name="description" content="Extensão para o pokeidle.io: painel de batalha, replays de PvP, perfil e simulador.">
+<link rel="icon" href="icone.png">
+<style>
+:root { --fundo:#181224; --cartao:#221a33; --borda:#3a2d55; --texto:#ece6f7; --mudo:#8f80b3; --roxo:#6b4fa3; --verde:#5ad16b; --link:#b8a9ff; color-scheme:dark; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--fundo); color:var(--texto); font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+a { color:var(--link); }
+.pag { max-width:1040px; margin:0 auto; padding:0 20px; }
+header.topo { padding:56px 0 40px; display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+header.topo img { width:64px; height:64px; image-rendering:pixelated; }
+header.topo h1 { font-size:28px; margin:0; letter-spacing:-.01em; }
+header.topo p { margin:2px 0 0; color:var(--mudo); }
+.botoes { display:flex; gap:8px; flex-wrap:wrap; margin-top:20px; width:100%; }
+.bt { display:inline-flex; align-items:center; gap:6px; padding:9px 14px; border-radius:8px; text-decoration:none; color:var(--texto); background:var(--roxo); font-weight:600; font-size:14px; }
+.bt:hover { filter:brightness(1.12); }
+.bt.sec { background:transparent; border:1px solid var(--borda); }
+.bt.off { background:transparent; border:1px dashed var(--borda); color:var(--mudo); cursor:default; font-weight:500; }
+.bt.off:hover { filter:none; }
+.versao { color:var(--mudo); font-size:12px; margin-top:8px; width:100%; }
+
+nav.indice { display:flex; gap:6px; flex-wrap:wrap; padding-bottom:28px; border-bottom:1px solid var(--borda); }
+nav.indice a { text-decoration:none; color:var(--mudo); font-size:13px; padding:4px 10px; border:1px solid var(--borda); border-radius:99px; }
+nav.indice a:hover { color:var(--texto); border-color:var(--mudo); }
+
+section.rec { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:32px; align-items:start; padding:48px 0; border-bottom:1px solid var(--borda); }
+section.rec.inv { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
+section.rec.inv .txt { order:2; }
+section.rec h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--mudo); margin:0 0 6px; font-weight:600; }
+section.rec h3 { font-size:21px; margin:0 0 12px; line-height:1.25; }
+section.rec ul { margin:0; padding-left:18px; color:#d6cdea; }
+section.rec li { margin:5px 0; }
+section.rec li::marker { color:var(--roxo); }
+.fotos { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+.fotos img { max-width:100%; height:auto; border-radius:10px; border:1px solid var(--borda); background:var(--cartao); display:block; }
+.fotos.par img { width:calc(50% - 6px); }
+.fotos .estreita { max-width:280px; }
+
+.instalar { padding:48px 0; border-bottom:1px solid var(--borda); }
+.instalar h3 { font-size:21px; margin:0 0 16px; }
+.passos { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; counter-reset:p; padding:0; margin:0; list-style:none; }
+.passos li { background:var(--cartao); border:1px solid var(--borda); border-radius:10px; padding:14px; font-size:14px; color:#d6cdea; }
+.passos li::before { counter-increment:p; content:counter(p); display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--roxo); color:#fff; font-weight:700; font-size:12px; margin-bottom:8px; }
+code { background:#0004; padding:1px 5px; border-radius:4px; font-size:13px; }
+.obs { color:var(--mudo); font-size:13px; margin-top:14px; }
+
+footer { padding:32px 0 48px; color:var(--mudo); font-size:12px; }
+footer p { margin:4px 0; }
+
+@media (max-width:760px) {
+  header.topo { padding:36px 0 28px; }
+  section.rec, section.rec.inv { grid-template-columns:1fr; gap:18px; padding:36px 0; }
+  section.rec.inv .txt { order:0; }
+  .passos { grid-template-columns:1fr 1fr; }
+}
+@media (max-width:420px) {
+  .passos { grid-template-columns:1fr; }
+  .fotos.par img { width:100%; }
+}
+</style>
+</head>
+<body>
+<div class="pag">
+
+<header class="topo">
+  <img src="icone.png" alt="">
+  <div>
+    <h1>PokeIdle Helper</h1>
+    <p>Extensão para o <a href="https://pokeidle.io">pokeidle.io</a>. Ajuda na hunt e guarda o seu PvP.</p>
+  </div>
+  <div class="botoes">
+    <a class="bt" href="https://github.com/csalexsander/pokeidle-helper/releases/latest/download/pokeidle-helper.zip">⬇ Baixar .zip</a>
+    <span class="bt off" title="Ainda não publicada">Chrome Web Store · em breve</span>
+    <a class="bt sec" href="https://github.com/csalexsander/pokeidle-helper">Código no GitHub</a>
+  </div>
+  <div class="versao">Chrome, Edge, Brave, Opera e apps como o IdleDeck · grátis · código aberto</div>
+</header>
+
+<nav class="indice">
+  <a href="#painel">Painel de batalha</a>
+  <a href="#torre">Torre</a>
+  <a href="#replays">Replays</a>
+  <a href="#player">Player</a>
+  <a href="#ia">Resumo para IA</a>
+  <a href="#perfil">Perfil</a>
+  <a href="#torneios">Torneios</a>
+  <a href="#simulador">Simulador</a>
+  <a href="#instalar">Instalar</a>
+</nav>
+
+<section class="rec" id="painel">
+  <div class="txt">
+    <h2>Hunt</h2>
+    <h3>Qual Pokémon usar na zona</h3>
+    <ul>
+      <li>Simula o duelo com a fórmula de dano do jogo, não só o tipo.</li>
+      <li>Diz quantos golpes ele leva para derrubar e quantos aguenta.</li>
+      <li>Fraquezas, forças e resistências de cada espécie da zona.</li>
+      <li>Avisa quando ninguém da party aguenta.</li>
+      <li>Os números se ajustam com o dano real de cada golpe.</li>
+    </ul>
+  </div>
+  <div class="fotos par">
+    <img src="1-recomendado.png" width="544" height="800" alt="Painel recomendando um Pokémon da party" loading="lazy">
+    <img src="2-troca.png" width="544" height="740" alt="Painel sugerindo uma troca" loading="lazy">
+  </div>
+</section>
+
+<section class="rec inv" id="torre">
+  <div class="txt">
+    <h2>Torre</h2>
+    <h3>Sem poção, conta o HP de agora</h3>
+    <ul>
+      <li>Mostra de quantos adversários seguidos cada um dá conta.</li>
+      <li>Prefere quem aguenta mais em sequência.</li>
+      <li>As espécies entram no painel conforme aparecem no mapa.</li>
+    </ul>
+  </div>
+  <div class="fotos par">
+    <img src="3-torre.png" width="544" height="1022" alt="Painel na Torre" loading="lazy">
+    <img src="4-alerta.png" width="544" height="730" alt="Aviso de que ninguém aguenta" loading="lazy">
+  </div>
+</section>
+
+<section class="rec" id="replays">
+  <div class="txt">
+    <h2>PvP</h2>
+    <h3>Toda partida salva sozinha</h3>
+    <ul>
+      <li>Ranqueado, amistoso, guerra de guild, ginásio, campeonato, showdown e torneio.</li>
+      <li>Filtro por resultado, modo, oponente e até 5 Pokémon (ou time fechado).</li>
+      <li>Exportar, importar e cópia de segurança no próprio navegador.</li>
+      <li>Você escolhe quantos replays completos guardar.</li>
+    </ul>
+  </div>
+  <div class="fotos">
+    <img src="5-replays.png" width="800" height="729" alt="Lista de replays" loading="lazy">
+  </div>
+</section>
+
+<section class="rec inv" id="player">
+  <div class="txt">
+    <h2>Player</h2>
+    <h3>Assista sem abrir o jogo</h3>
+    <ul>
+      <li>O mesmo tabuleiro do PvP, quadro a quadro.</li>
+      <li>Golpes, dano, passivas e estados em cima de cada Pokémon.</li>
+      <li>Resumo de dano causado, recebido e participação.</li>
+      <li>0,5× a 8×, e clique no registro para pular até o abate.</li>
+    </ul>
+  </div>
+  <div class="fotos">
+    <img src="8-player.png" width="800" height="728" alt="Player de replays" loading="lazy">
+  </div>
+</section>
+
+<section class="rec" id="ia">
+  <div class="txt">
+    <h2>Análise</h2>
+    <h3>Resumo pronto para colar na IA</h3>
+    <ul>
+      <li>Times, dano, abates, golpes e matchups da partida.</li>
+      <li>Um clique copia o pedido de análise junto.</li>
+      <li>Também baixa em <code>.md</code> ou o replay inteiro em <code>.json</code>.</li>
+    </ul>
+  </div>
+  <div class="fotos">
+    <img src="7-resumo-ia.png" width="1100" height="800" alt="Resumo da partida" loading="lazy">
+  </div>
+</section>
+
+<section class="rec inv" id="perfil">
+  <div class="txt">
+    <h2>Perfil</h2>
+    <h3>O seu PvP numa página</h3>
+    <ul>
+      <li>Elo, pontos, % de vitórias e sequência.</li>
+      <li>Gráfico do ranqueado marcando cada mudança no time.</li>
+      <li>Formações mais usadas, com vitórias e pontos de cada uma.</li>
+      <li>Maiores fregueses e maiores counters.</li>
+    </ul>
+  </div>
+  <div class="fotos">
+    <img src="11-perfil.png" width="1100" height="1401" alt="Perfil de PvP" loading="lazy">
+  </div>
+</section>
+
+<section class="rec" id="torneios">
+  <div class="txt">
+    <h2>Torneios</h2>
+    <h3>A sua campanha e a chave</h3>
+    <ul>
+      <li>Cada partida na ordem, com placar e onde você caiu.</li>
+      <li>Chave de vencedores e perdedores, ou só o seu caminho.</li>
+      <li>Busca o replay de qualquer partida da chave.</li>
+    </ul>
+  </div>
+  <div class="fotos">
+    <img src="12-torneio.png" width="1100" height="880" alt="Página de torneio" loading="lazy">
+  </div>
+</section>
+
+<section class="rec inv" id="simulador">
+  <div class="txt">
+    <h2>Simulador</h2>
+    <h3>Teste o time antes de mexer</h3>
+    <ul>
+      <li>Escolha um adversário que você já enfrentou.</li>
+      <li>Troque Pokémon ou cole a ficha do jogo e veja a chance mudar.</li>
+      <li>Aprende com todas as suas partidas, sem limite.</li>
+      <li>Aceita partidas de outras contas suas.</li>
+      <li>Mostra quanto acerta nas suas próprias partidas.</li>
+    </ul>
+  </div>
+  <div class="fotos">
+    <img src="13-simulador.png" width="1100" height="1340" alt="Simulador de PvP" loading="lazy">
+  </div>
+</section>
+
+<section class="instalar" id="instalar">
+  <h3>Instalar</h3>
+  <ol class="passos">
+    <li>Baixe o <a href="https://github.com/csalexsander/pokeidle-helper/releases/latest/download/pokeidle-helper.zip">.zip</a> e descompacte numa pasta que você não vá apagar.</li>
+    <li>Abra <code>chrome://extensions</code> (ou <code>edge://extensions</code>).</li>
+    <li>Ligue o <b>Modo do desenvolvedor</b>.</li>
+    <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta.</li>
+  </ol>
+  <p class="obs">Depois é só abrir o <a href="https://pokeidle.io/app">pokeidle.io/app</a>. Para atualizar, troque os arquivos da pasta e clique em ↻ na página de extensões.</p>
+</section>
+
+<footer>
+  <p>Só lê o que o jogo já manda para o seu navegador. Não joga por você e não envia nada para fora. <a href="privacidade.html">Privacidade</a></p>
+  <p>Projeto de fã, sem ligação com o pokeidle.io, a Nintendo, a Game Freak, a Creatures ou a The Pokémon Company. Licença MIT.</p>
+</footer>
+
+</div>
+</body>
+</html>

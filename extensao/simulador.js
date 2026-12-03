@@ -95,9 +95,9 @@
   };
   function textoSobre() {
     const n = partidas.length;
-    const a = acerto && acerto.partidas >= 10 ? `Nas suas partidas, ele acertou o vencedor em <b>${Math.round(acerto.acerto * 100)}%</b> (${acerto.certo} de ${acerto.partidas}, cada uma prevista sem ela na calibração).` : medindo ? 'Medindo o acerto nas suas partidas…' : '';
+    const a = acerto && acerto.partidas >= 10 ? `Acerta o vencedor em <b>${Math.round(acerto.acerto * 100)}%</b> das suas partidas (${acerto.certo} de ${acerto.partidas}).` : medindo ? 'Medindo o acerto…' : '';
     const imp = importadas ? `, ${fmt(importadas)} importadas de outras contas` : '';
-    $('sobre').innerHTML = `Previsão feita com <b>${fmt(n)}</b> partidas${imp} (${fmt(cal.nObs)} golpes): dano, HP, ritmo e golpes de cada Pokémon saem delas. ${a}`;
+    $('sobre').innerHTML = `Previsão feita com <b>${fmt(n)}</b> partidas${imp} (${fmt(cal.nObs)} golpes). ${a}`;
   }
   function medirAcerto() {
     if (medindo) return;
@@ -348,9 +348,9 @@
             return `<td class="${cls}" title="Você derruba em ${seg(ida)}; ele derruba você em ${seg(volta)}">${seg(ida)}<small>ele: ${seg(volta)}</small></td>`;
           }).join('')}</tr>`).join('')}
         </table></div>
-        <div class="nota">Verde: o seu derruba bem antes de cair. Vermelho: o dele derruba o seu primeiro. Conta os golpes que cada um usa (a rajada do começo, os 600 e o Z-move com o cooldown deles), o tipo e as passivas dos dois.</div>
+        <div class="nota">Verde: o seu derruba antes de cair. Vermelho: o dele derruba primeiro.</div>
       </div>
-      <div class="nota">É uma previsão, não o jogo: o jogo roda a partida no servidor. O modelo usa o que os seus replays mostram (dano de cada golpe, HP, ritmo, golpes e casas) e simula a partida ${300} vezes. As 18 passivas do PvP entram com os números do próprio jogo (Burn, Freeze, Recover…). Fica de fora o detalhe de quem mira quem. Pokémon que nunca lutou nos seus replays é estimado pelos stats.</div>`;
+      <div class="nota">É uma previsão: ${300} partidas simuladas com o que os seus replays mostram e as regras do jogo.</div>`;
   }
 
   function pintar() {
