@@ -1,0 +1,397 @@
+/* global PkhSim */
+// Página do simulador: seu time (formação, coleção ou ficha colada) contra o
+// time de um jogador que você já enfrentou. A previsão é do modelo em
+// sim-modelo.js, calibrado com os seus replays.
+(async () => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => Number(Math.round(n)).toLocaleString('pt-BR');
+  const params = new URLSearchParams(location.search);
+  const embutido = params.has('embutido') || window.top !== window;
+  if (embutido) {
+    $('voltar').href = 'perfil.html?embutido=1';
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) window.parent.postMessage({ pkh: 'replays', tipo: 'fechar' }, '*');
+    }, true);
+  }
+
+  // ---------- sprites
+  const URL_SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
+  const iniciais = (n) => String(n ?? '?').split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase();
+  const spritePorNome = new Map();
+  const img = (nome, sp) => {
+    const url = sp ?? spritePorNome.get(String(nome).toLowerCase());
+    return url ? `<img src="${esc(url)}" alt="" loading="lazy" data-ini="${esc(iniciais(nome))}">` : `<span class="ini">${esc(iniciais(nome))}</span>`;
+  };
+  document.addEventListener('error', (e) => {
+    const el = e.target;
+    if (el.tagName !== 'IMG' || !el.dataset.ini) return;
+    const s = document.createElement('span');
+    s.className = 'ini';
+    s.textContent = el.dataset.ini;
+    el.replaceWith(s);
+  }, true);
+
+  // ---------- dados
+  const { pkhIndice: indice = [], pkhCatalogo, pkhMeusPokemons } = await chrome.storage.local.get(['pkhIndice', 'pkhCatalogo', 'pkhMeusPokemons']);
+  const hitsObj = indice.length ? await chrome.storage.local.get(indice.map((m) => `pkhHits:${m.id}`)) : {};
+  const partidas = indice.map((m) => hitsObj[`pkhHits:${m.id}`]).filter((p) => p?.v >= 3 && p.units?.length);
+  const metaPorId = new Map(indice.map((m) => [m.id, m]));
+  for (const m of indice) for (const l of m.lados ?? []) for (const p of l.pks ?? []) if (p.sp) spritePorNome.set(String(p.n).toLowerCase(), p.sp);
+  const cat = { porId: pkhCatalogo?.porId ?? {}, porNome: {} };
+  for (const [id, c] of Object.entries(cat.porId)) cat.porNome[String(c.n).toLowerCase()] ??= id;
+  const colecao = Object.values(pkhMeusPokemons?.porId ?? {});
+  const urlSprite = (u) => spritePorNome.get(String(u.n).toLowerCase()) ?? null;
+
+  if (!partidas.length) {
+    $('sobre').innerHTML = 'Ainda não há replays com os dados de combate. Abra o jogo com a extensão ligada (ela prepara os replays que você já tem) e volte aqui.';
+    return;
+  }
+
+  // calibração (e a escala dos stats com os seus Pokémon que estão na coleção)
+  const cal = PkhSim.calibrar(partidas);
+  const minhasUnidades = partidas.flatMap((p) => p.units.filter((u) => u.g === p.meuG));
+  const porPid = new Map(colecao.map((c) => [c.id, c]));
+  PkhSim.definirEscalaReal(cal, minhasUnidades.filter((u) => u.pid != null && porPid.get(u.pid)?.stats && porPid.get(u.pid).level === u.nv)
+    .map((u) => ({ n: u.n, nv: u.nv, stats: porPid.get(u.pid).stats })));
+
+  // acerto medido nas suas partidas (cada uma prevista sem ela na calibração)
+  let medindo = false;
+  let acerto = (await chrome.storage.local.get('pkhSimAcerto')).pkhSimAcerto ?? null;
+  const encolher = (p) => {
+    const k = acerto?.k ?? 0.35;
+    const q = Math.min(0.98, Math.max(0.02, p));
+    return 1 / (1 + Math.exp(-k * Math.log(q / (1 - q))));
+  };
+  function textoSobre() {
+    const n = partidas.length;
+    const a = acerto && acerto.partidas >= 10 ? `Nas suas partidas, ele acertou o vencedor em <b>${Math.round(acerto.acerto * 100)}%</b> (${acerto.certo} de ${acerto.partidas}, cada uma prevista sem ela na calibração).` : medindo ? 'Medindo o acerto nas suas partidas…' : '';
+    $('sobre').innerHTML = `Previsão feita com os seus <b>${fmt(n)}</b> replays (${fmt(cal.nObs)} golpes): dano, HP, ritmo e golpes de cada Pokémon saem deles. ${a}`;
+  }
+  textoSobre();
+  if (!acerto || Math.abs(acerto.base - partidas.length) >= 5) {
+    medindo = true;
+    textoSobre();
+    const trab = new Worker('sim-worker.js');
+    trab.postMessage({ partidas, cat });
+    trab.onerror = () => { medindo = false; textoSobre(); };
+    trab.onmessage = ({ data: r }) => {
+      trab.terminate();
+      medindo = false;
+      // encolhe a chance para ela bater com o acerto real (Brier menor)
+      const lg = (p) => { const q = Math.min(0.98, Math.max(0.02, p)); return Math.log(q / (1 - q)); };
+      let melhor = { k: 0.35, b: Infinity };
+      for (let k = 0.1; k <= 1.01; k += 0.05) {
+        const b = r.pares.reduce((s, [p, y]) => s + (1 / (1 + Math.exp(-k * lg(p))) - y) ** 2, 0) / Math.max(1, r.pares.length);
+        if (b < melhor.b) melhor = { k, b };
+      }
+      acerto = { partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, base: partidas.length, em: Date.now() };
+      chrome.storage.local.set({ pkhSimAcerto: acerto }).catch(() => {});
+      textoSobre();
+      rodar();
+    };
+  }
+
+  // ---------- oponentes e os times deles
+  const chaveTime = (us) => us.map((u) => `${u.cs}:${u.n}`).sort().join('|');
+  const oponentes = new Map(); // nick -> { partidas: [], times: Map(chave -> { units, n, ultimo, v, d }) }
+  for (const p of partidas) {
+    if (p.meuG == null) continue;
+    const nick = metaPorId.get(p.id)?.oponente ?? '?';
+    const o = oponentes.get(nick) ?? { nick, partidas: [], times: new Map() };
+    o.partidas.push(p);
+    const us = p.units.filter((u) => u.g !== p.meuG);
+    const k = chaveTime(us);
+    const t = o.times.get(k) ?? { chave: k, units: us, n: 0, v: 0, d: 0, ultimo: 0 };
+    t.n++;
+    if (p.resultado === 'vitoria') t.v++;
+    if (p.resultado === 'derrota') t.d++;
+    const q = Date.parse(p.quando) || 0;
+    if (q >= t.ultimo) { t.ultimo = q; t.units = us; }
+    o.times.set(k, t);
+    oponentes.set(nick, o);
+  }
+  const listaOp = [...oponentes.values()].sort((a, b) => a.nick.localeCompare(b.nick, 'pt-BR', { sensitivity: 'base' }));
+
+  // ---------- seus times (formações) e o time em edição
+  const minhasFormacoes = new Map();
+  for (const p of [...partidas].sort((a, b) => (Date.parse(b.quando) || 0) - (Date.parse(a.quando) || 0))) {
+    if (p.meuG == null) continue;
+    const us = p.units.filter((u) => u.g === p.meuG);
+    const k = chaveTime(us);
+    if (!minhasFormacoes.has(k)) minhasFormacoes.set(k, { chave: k, units: us, n: 0 });
+    minhasFormacoes.get(k).n++;
+  }
+  const formsLista = [...minhasFormacoes.values()];
+  let formSel = params.get('f') && minhasFormacoes.has(params.get('f')) ? params.get('f') : formsLista[0]?.chave;
+  const fonteDe = (u) => ({ n: u.n, nv: u.nv, cs: u.cs, mhp: u.mhp, alc: u.alc, pid: u.pid, sp: urlSprite(u) });
+  let base = [];
+  let meuTime = [];
+  function usarFormacao(k) {
+    formSel = k;
+    base = (minhasFormacoes.get(k)?.units ?? []).map(fonteDe);
+    meuTime = base.map((f) => ({ ...f }));
+  }
+  usarFormacao(formSel);
+
+  let opSel = params.get('oponente') && oponentes.has(params.get('oponente')) ? params.get('oponente') : null;
+  let timeOpSel = null;
+  function escolherOponente(nick) {
+    opSel = nick;
+    const o = oponentes.get(nick);
+    timeOpSel = o ? [...o.times.values()].sort((a, b) => b.ultimo - a.ultimo)[0].chave : null;
+  }
+  if (opSel) escolherOponente(opSel);
+
+  let editando = null; // índice do slot em troca (ou 'novo')
+  let abaTroca = colecao.length ? 'colecao' : 'ficha';
+
+  // ---------- ficha do "Copiar para ChatGPT" do jogo
+  function lerFicha(texto) {
+    const t = String(texto ?? '');
+    const num = (s) => Number(String(s ?? '').replace(/[^\d.]/g, '').replace(/\.(?=.*\.)/g, '')) || null;
+    const linha = (re) => t.split('\n').find((l) => re.test(l)) ?? '';
+    const esp = linha(/^\s*-\s*(Espécie|Species|Especie)\s*:/i).replace(/^\s*-\s*[^:]+:\s*/, '');
+    if (!esp) return null;
+    const m = esp.match(/^(.*?)(?:\s*\(#(\d+)\))?(?:\s*—\s*(.*))?$/);
+    const nome = (m?.[1] ?? esp).trim();
+    const tipos = (m?.[3] ?? '').split('/').map((x) => x.trim().toUpperCase()).filter(Boolean);
+    const nv = num(linha(/^\s*-\s*(Nível|Level|Nivel)\s*:/i).replace(/^\s*-\s*[^:]+:\s*/, ''));
+    const shiny = /^\s*-\s*Shiny\s*:\s*(sim|yes|sí|si)\b/im.test(t);
+    // tabela de stats: a última coluna é o stat atual (quando a ficha traz)
+    const stats = {};
+    const temAtual = /(Stat atual|Current stat|Stat actual)/i.test(t);
+    const nomes = { HP: 'hp', ATK: 'atk', DEF: 'def', 'SP.ATK': 'spAtk', 'SP.DEF': 'spDef', SPD: 'speed' };
+    for (const l of t.split('\n')) {
+      const c = l.split('|').map((x) => x.trim()).filter((x, i, a) => i > 0 && i < a.length - 1);
+      if (c.length >= 2 && nomes[c[0]]) stats[nomes[c[0]]] = temAtual ? num(c.at(-1)) : null;
+    }
+    const zl = linha(/^\s*-\s*Z-Move\s*:/i);
+    const z = /(nenhum|none|ninguno)/i.test(zl) ? null : (zl.match(/Z-Move\s+([A-Z]+)/g)?.pop()?.split(/\s+/)[1] ?? null);
+    const fisico = /(Físico|Physical|Físico)\s*[—-]/i.test(linha(/^\s*-\s*(Categoria|Category|Categoría)\s*:/i));
+    const aoe = /^\s*-\s*(TM AoE|AoE TM)\s*:\s*(sim|yes|sí|si)\b/im.test(t);
+    const ok = Object.values(stats).every((v) => v > 0) && Object.keys(stats).length === 6;
+    return { n: nome, nv: nv ?? 1, tipos, shiny, stats: ok ? stats : null, tmElemental: z, tmFisico: fisico, aoe, speciesId: m?.[2] ? Number(m[2]) : null };
+  }
+
+  // ---------- simulação
+  let ultimo = null;
+  let timer = null;
+  function rodar() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!opSel || !timeOpSel || !meuTime.length) { pintar(); return; }
+      const deles = oponentes.get(opSel).times.get(timeOpSel).units.map(fonteDe);
+      const atual = PkhSim.simular(meuTime, deles, cal, cat, { vezes: 300, semente: 5 });
+      const mudou = JSON.stringify(meuTime.map((f) => [f.n, f.nv, f.cs])) !== JSON.stringify(base.map((f) => [f.n, f.nv, f.cs]));
+      const antes = mudou && base.length ? PkhSim.simular(base, deles, cal, cat, { vezes: 300, semente: 5 }) : null;
+      ultimo = { atual, antes };
+      pintar();
+    }, 60);
+  }
+
+  // ---------- desenho
+  const NOMES_TIPO = { NORMAL: 'Normal', FIRE: 'Fogo', WATER: 'Água', GRASS: 'Planta', ELECTRIC: 'Elétrico', ICE: 'Gelo', FIGHTING: 'Lutador', POISON: 'Veneno', GROUND: 'Terra', FLYING: 'Voador', PSYCHIC: 'Psíquico', BUG: 'Inseto', ROCK: 'Pedra', GHOST: 'Fantasma', DRAGON: 'Dragão', DARK: 'Sombrio', STEEL: 'Aço', FAIRY: 'Fada' };
+  const nomeTipo = (t) => NOMES_TIPO[t] ?? t;
+  function htmlSlot(f, i, op) {
+    const origem = f.novo ? '<span class="tag novo">testando</span>' : '';
+    const sub = [`Nv ${fmt(f.nv)}`, f.shiny ? '✨' : '', f.tmElemental ? `Z ${nomeTipo(f.tmElemental)}` : '', f.alc != null ? (f.alc <= 1 ? 'corpo a corpo' : `alcance ${f.alc}`) : ''].filter(Boolean).join(' · ');
+    return `<div class="slot${f.novo ? ' novo' : ''}">
+      <div class="foto">${img(f.n, f.sp)}</div>
+      <div><b>${esc(f.n)}${origem}</b><small>${esc(sub)}</small></div>
+      ${op ? '' : `<div class="acoes"><button class="mini" data-trocar="${i}">Trocar</button>${meuTime.length > 1 ? `<button class="mini x" data-tirar="${i}" title="Tirar do time">✕</button>` : ''}</div>`}
+    </div>`;
+  }
+
+  function htmlTroca() {
+    if (editando == null) return '';
+    const alvo = editando === 'novo' ? 'Adicionar ao time' : `Trocar ${esc(meuTime[editando]?.n ?? '')}`;
+    const lista = colecao
+      .filter((c) => c.nome)
+      .sort((a, b) => (b.poder ?? 0) - (a.poder ?? 0));
+    return `<div class="troca">
+      <div class="abas"><button data-aba="colecao" class="${abaTroca === 'colecao' ? 'on' : ''}">Sua coleção</button><button data-aba="ficha" class="${abaTroca === 'ficha' ? 'on' : ''}">Colar ficha</button></div>
+      <b style="font-size:12px;margin-left:8px">${alvo}</b>
+      ${abaTroca === 'colecao' ? (lista.length ? `
+        <input class="campo" id="buscaCol" placeholder="Procurar na coleção…" style="width:100%" autocomplete="off">
+        <div class="lista-col" id="listaCol">${lista.slice(0, 200).map((c) => `<div data-col="${c.id}" data-nome="${esc(String(c.nome).toLowerCase())}">${img(c.nome)}<span>${esc(c.nome)} ${c.shiny ? '✨' : ''}<small> · Nv ${fmt(c.level ?? 0)}${c.tmElemental ? ` · Z ${esc(nomeTipo(c.tmElemental))}` : ''}</small></span><small>${c.poder ? `⚔ ${fmt(c.poder)}` : ''}</small></div>`).join('')}</div>`
+        : '<div class="dica">A coleção aparece aqui depois que você abrir o jogo com a extensão atualizada. Enquanto isso, dá para colar a ficha.</div>')
+      : `<div class="dica">No jogo, abra o Pokémon e use <b>Copiar para ChatGPT</b>. Cole aqui o texto inteiro: a extensão lê nível, stats, tipos, Z-move e AoE.</div>
+        <textarea id="ficha" placeholder="# Charizard — ficha do PokeIdle …"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="mini" id="usarFicha">Usar esse Pokémon</button><span class="dica" id="fichaErro"></span></div>`}
+      <div style="margin-top:8px"><button class="mini x" id="cancelarTroca">Cancelar</button></div>
+    </div>`;
+  }
+
+  function htmlResultado() {
+    if (!opSel) return '<div class="cartao resultado"><div class="vazio">Escolha um adversário para ver a previsão.</div></div>';
+    if (!ultimo) return '<div class="cartao resultado"><div class="carregando">Simulando…</div></div>';
+    const { atual, antes } = ultimo;
+    const p = encolher(atual.chance);
+    const pct = Math.round(p * 100);
+    const frase = pct >= 65 ? 'Você é favorito' : pct >= 55 ? 'Leve vantagem sua' : pct > 45 ? 'Jogo parelho' : pct > 35 ? 'Leve vantagem dele' : 'Ele é favorito';
+    let comp = '';
+    if (antes) {
+      const pa = Math.round(encolher(antes.chance) * 100);
+      const dif = pct - pa;
+      comp = `<div class="comp">Com o time original: ${pa}% → com a mudança: <b class="${dif >= 0 ? 'verde' : 'verm'}">${pct}% (${dif >= 0 ? '+' : ''}${dif})</b>${Math.abs(dif) <= 2 ? ' · praticamente igual' : dif > 0 ? ' · ajuda' : ' · atrapalha'}</div>`;
+    }
+    const o = oponentes.get(opSel);
+    const real = o.partidas.reduce((s, x) => { s[x.resultado === 'vitoria' ? 0 : 1]++; return s; }, [0, 0]);
+    const maisDano = [...atual.deles].sort((a, b) => b.danoMedio - a.danoMedio)[0];
+    const mvp = [...atual.meu].sort((a, b) => b.danoMedio - a.danoMedio)[0];
+    const linhaUn = (u) => `<div class="un">${img(u.n, urlSprite(u))}<b>${esc(u.n)}</b><span class="n">${fmt(u.danoMedio)}<small>dano</small></span><span class="n ${u.vivoPct >= 0.5 ? 'verde' : 'verm'}">${Math.round(u.vivoPct * 100)}%<small>vivo</small></span></div>`;
+    // confrontos: quanto tempo cada um leva para derrubar o outro sozinho
+    const mat = atual.meu.map((a) => atual.deles.map((b) => {
+      const ida = PkhSim.confronto(a, b);
+      const volta = PkhSim.confronto(b, a);
+      return { ida, volta };
+    }));
+    const seg = (x) => (x.segundos == null ? '90s+' : x.segundos < 1 ? '<1s' : `${x.segundos < 10 ? x.segundos.toFixed(1) : Math.round(x.segundos)}s`);
+    return `
+      <div class="cartao resultado">
+        <div class="placar">
+          <div class="chance" style="--p:${pct}"><div><span><b>${pct}%</b><br><small>chance de vitória</small></span></div></div>
+          <div>
+            <div class="frase">${frase} contra ${esc(opSel)}</div>
+            ${comp}
+            <div class="fatos">
+              <div><b>${Math.round(atual.tempoMedio / 1000)}s</b><small>duração prevista</small></div>
+              <div><b>${esc(mvp?.n ?? '–')}</b><small>seu destaque</small></div>
+              <div><b>${esc(maisDano?.n ?? '–')}</b><small>maior ameaça dele</small></div>
+              <div><b>${real[0]}V ${real[1]}D</b><small>seu histórico contra ele</small></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="duas">
+        <div class="cartao"><h2>Seu time <em>dano médio e % que termina vivo</em></h2><div class="cab-un"><span></span><span></span><span>dano</span><span>vivo</span></div>${atual.meu.map(linhaUn).join('')}</div>
+        <div class="cartao"><h2>Time dele</h2><div class="cab-un"><span></span><span></span><span>dano</span><span>vivo</span></div>${atual.deles.map(linhaUn).join('')}</div>
+      </div>
+      <div class="cartao" style="margin-top:14px">
+        <h2>Confrontos <em>quanto tempo cada um leva para derrubar o outro, sozinho</em></h2>
+        <div class="tabela-rol"><table class="mat">
+          <tr><th class="l">Seu ↓ / dele →</th>${atual.deles.map((b) => `<th>${esc(b.n)}</th>`).join('')}</tr>
+          ${atual.meu.map((a, i) => `<tr><th class="l">${esc(a.n)}</th>${atual.deles.map((b, j) => {
+            const { ida, volta } = mat[i][j];
+            const ti = ida.segundos ?? 99;
+            const tv = volta.segundos ?? 99;
+            const cls = ti < tv * 0.8 ? 'bom' : tv < ti * 0.8 ? 'ruim' : '';
+            return `<td class="${cls}" title="Você derruba em ${seg(ida)}; ele derruba você em ${seg(volta)}">${seg(ida)}<small>ele: ${seg(volta)}</small></td>`;
+          }).join('')}</tr>`).join('')}
+        </table></div>
+        <div class="nota">Verde: o seu derruba bem antes de cair. Vermelho: o dele derruba o seu primeiro. Conta os golpes que cada um usa (a rajada do começo, os 600 e o Z-move com o cooldown deles) e o tipo.</div>
+      </div>
+      <div class="nota">É uma previsão, não o jogo: o jogo roda a partida no servidor. O modelo usa o que os seus replays mostram (dano de cada golpe, HP, ritmo, golpes e casas) e simula a partida ${300} vezes. Ficam de fora as passivas (menos de 1% do dano nas suas partidas) e detalhes de quem mira quem. Pokémon que nunca lutou nos seus replays é estimado pelos stats.</div>`;
+  }
+
+  function pintar() {
+    const o = opSel ? oponentes.get(opSel) : null;
+    const timesOp = o ? [...o.times.values()].sort((a, b) => b.ultimo - a.ultimo) : [];
+    const timeOp = o && timeOpSel ? o.times.get(timeOpSel) : null;
+    $('conteudo').innerHTML = `
+      <div class="lados">
+        <div class="cartao">
+          <h2>Seu time <em>${meuTime.some((f) => f.novo) ? 'com mudanças' : 'formação salva'}</em>
+            <span class="dir"><select id="formSel" title="Formação">${formsLista.map((f, i) => `<option value="${esc(f.chave)}"${f.chave === formSel ? ' selected' : ''}>${i === 0 ? 'Atual' : `Formação ${i + 1}`} · ${esc(f.units.map((u) => u.n).join(', ')).slice(0, 60)}</option>`).join('')}</select></span></h2>
+          <div class="slots">${meuTime.map((f, i) => htmlSlot(f, i, false)).join('')}</div>
+          ${meuTime.length < 5 ? '<button class="add" id="addPk">+ Adicionar Pokémon</button>' : ''}
+          ${htmlTroca()}
+        </div>
+        <div class="vs">VS</div>
+        <div class="cartao lado-op">
+          <h2>Adversário <em>quem você já enfrentou</em></h2>
+          <div class="busca"><input class="campo" id="buscaOp" placeholder="Nome do jogador…" value="${esc(opSel ?? '')}" autocomplete="off" spellcheck="false"><div class="sug" id="sugOp" hidden></div></div>
+          ${timesOp.length > 1 ? `<div class="times">${timesOp.map((t, i) => `<button data-time="${esc(t.chave)}" class="${t.chave === timeOpSel ? 'on' : ''}">${i === 0 ? 'Último time' : `Time ${i + 1}`} · ${t.n} partida${t.n > 1 ? 's' : ''}</button>`).join('')}</div>` : ''}
+          ${timeOp ? `<div class="slots">${timeOp.units.map((u) => htmlSlot(fonteDe(u), 0, true)).join('')}</div>` : '<div class="vazio">Escreva parte do nome e escolha na lista.</div>'}
+        </div>
+      </div>
+      ${htmlResultado()}`;
+  }
+
+  // ---------- eventos
+  $('conteudo').addEventListener('change', (e) => {
+    if (e.target.id === 'formSel') { usarFormacao(e.target.value); editando = null; rodar(); pintar(); }
+  });
+  $('conteudo').addEventListener('input', (e) => {
+    if (e.target.id === 'buscaOp') mostrarSug();
+    if (e.target.id === 'buscaCol') {
+      const q = e.target.value.trim().toLowerCase();
+      for (const el of document.querySelectorAll('#listaCol [data-col]')) el.hidden = q && !el.dataset.nome.includes(q);
+    }
+  });
+  $('conteudo').addEventListener('focusin', (e) => { if (e.target.id === 'buscaOp') { e.target.select(); mostrarSug(); } });
+  $('conteudo').addEventListener('focusout', (e) => { if (e.target.id === 'buscaOp') setTimeout(() => { const s = $('sugOp'); if (s) s.hidden = true; }, 150); });
+  $('conteudo').addEventListener('keydown', (e) => {
+    if (e.target.id !== 'buscaOp') return;
+    const itens = [...document.querySelectorAll('#sugOp [data-op]')];
+    if (!itens.length) return;
+    let i = itens.findIndex((x) => x.classList.contains('ativa'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      i = (i + (e.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length;
+      itens.forEach((x, j) => x.classList.toggle('ativa', j === i));
+      itens[i].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      (itens[i] ?? itens[0]).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    }
+  });
+  function mostrarSug() {
+    const s = $('sugOp');
+    const q = $('buscaOp').value.trim().toLowerCase();
+    const achados = listaOp.filter((o) => !q || o.nick.toLowerCase().includes(q)).slice(0, 80);
+    const marca = (n) => { const i = n.toLowerCase().indexOf(q); return !q || i < 0 ? esc(n) : `${esc(n.slice(0, i))}<mark>${esc(n.slice(i, i + q.length))}</mark>${esc(n.slice(i + q.length))}`; };
+    s.innerHTML = achados.map((o, i) => `<div data-op="${esc(o.nick)}" class="${i === 0 && q ? 'ativa' : ''}">${marca(o.nick)}<small>${o.partidas.length} partida${o.partidas.length > 1 ? 's' : ''}</small></div>`).join('') || '<div class="mudo">Ninguém com esse nome</div>';
+    s.hidden = false;
+  }
+  $('conteudo').addEventListener('mousedown', (e) => {
+    const op = e.target.closest('[data-op]');
+    if (!op) return;
+    e.preventDefault();
+    escolherOponente(op.dataset.op);
+    ultimo = null;
+    pintar();
+    rodar();
+  });
+  $('conteudo').addEventListener('click', (e) => {
+    const b = (sel) => e.target.closest(sel);
+    if (b('[data-time]')) { timeOpSel = b('[data-time]').dataset.time; ultimo = null; pintar(); rodar(); return; }
+    if (b('[data-trocar]')) { editando = Number(b('[data-trocar]').dataset.trocar); pintar(); return; }
+    if (b('[data-tirar]')) { meuTime.splice(Number(b('[data-tirar]').dataset.tirar), 1); meuTime.forEach((f) => { f.novo = f.novo || false; }); editando = null; pintar(); rodar(); return; }
+    if (b('#addPk')) { editando = 'novo'; pintar(); return; }
+    if (b('#cancelarTroca')) { editando = null; pintar(); return; }
+    if (b('.troca .abas [data-aba]')) { abaTroca = b('[data-aba]').dataset.aba; pintar(); return; }
+    if (b('[data-col]')) {
+      const c = porPid.get(Number(b('[data-col]').dataset.col)) ?? porPid.get(b('[data-col]').dataset.col);
+      if (c) colocar({ n: c.nome, nv: c.level ?? 1, tipos: c.tipos ?? [], stats: c.stats ?? null, ivs: c.ivs ?? null, shiny: c.shiny, tmElemental: c.tmElemental, tmFisico: c.tmFisico, speciesId: c.speciesId, pid: c.id, sp: spritePorNome.get(String(c.nome).toLowerCase()) ?? null });
+      return;
+    }
+    if (b('#usarFicha')) {
+      const f = lerFicha($('ficha').value);
+      if (!f) { $('fichaErro').textContent = 'Não reconheci a ficha. Copie de novo pelo jogo e cole o texto inteiro.'; return; }
+      colocar({ ...f, sp: spritePorNome.get(f.n.toLowerCase()) ?? null });
+    }
+  });
+  // casas livres, da frente para o fundo
+  function casaLivre() {
+    const usadas = new Set(meuTime.map((f) => f.cs));
+    for (let c = 0; c < 30; c++) if (!usadas.has(c)) return c;
+    return 0;
+  }
+  function colocar(f) {
+    // alcance: o da espécie nos replays (senão corpo a corpo)
+    const visto = partidas.flatMap((p) => p.units).find((u) => u.n === f.n);
+    const novo = { ...f, alc: visto?.alc ?? f.alc ?? 1, novo: true, mhp: undefined, forcarStats: !!f.stats };
+    if (editando === 'novo') meuTime.push({ ...novo, cs: casaLivre() });
+    else if (editando != null) meuTime[editando] = { ...novo, cs: meuTime[editando].cs };
+    editando = null;
+    ultimo = null;
+    pintar();
+    rodar();
+  }
+
+  pintar();
+  rodar();
+})();

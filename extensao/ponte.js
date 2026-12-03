@@ -3,7 +3,7 @@
 // tem acesso às APIs da extensão. Este script roda isolado, ao lado dele:
 //  - manda a configuração (do painel de configuração) para o helper.js
 //  - recebe os replays capturados pelo helper.js e guarda no armazenamento da extensão
-/* global pkhCarregarConfig, pkhSalvarConfig, pkhAreaConfig, pkhMesclarConfig, pkhMetaDoReplay */
+/* global pkhGolpesDoReplay, pkhCarregarConfig, pkhSalvarConfig, pkhAreaConfig, pkhMesclarConfig, pkhMetaDoReplay */
 (() => {
   'use strict';
 
@@ -141,6 +141,83 @@
     for (const reg of Object.values(regs)) await copiaGuardar(reg);
   }
 
+  // ------------------------------------------------------------ simulador
+  // Catálogo enxuto das espécies (tipos, stats base e golpes com poder e
+  // cooldown) para as páginas da extensão, que não leem os arquivos do jogo.
+  const CATALOGO_URLS = ['/assets/creatures.json', '/assets/creatures-novos.json', '/assets/creatures-outland-novos.json', '/assets/creatures-formas.json'];
+  async function atualizarCatalogo() {
+    const { pkhCatalogo } = await chrome.storage.local.get('pkhCatalogo');
+    if (pkhCatalogo && Date.now() - (pkhCatalogo.em ?? 0) < 2 * 864e5) return;
+    const porId = {};
+    for (const url of CATALOGO_URLS) {
+      try {
+        const r = await fetch(url);
+        if (!r.ok) continue;
+        const j = await r.json();
+        for (const c of j?.creatures ?? (Array.isArray(j) ? j : [])) {
+          if (!c?.name || c.pokeId == null) continue;
+          porId[c.pokeId] = {
+            n: c.name,
+            t: [c.type1, c.type2].filter(Boolean).map((x) => String(x).toUpperCase()),
+            b: [c.baseHp, c.baseAtk, c.baseDef, c.baseSpAtk, c.baseSpDef, c.baseSpeed].map((x) => Number(x) || 0),
+            a: (c.attacks ?? []).map((g) => [g.name, Number(g.power) || 0, String(g.type ?? '').toUpperCase(), g.category === 'PHYSICAL' ? 'P' : 'S', Number(g.cooldownMs) || 0, Number(g.learnLevel) || 1]),
+          };
+        }
+      } catch { /* arquivo fora do ar: fica o que deu */ }
+    }
+    // megas (shared/megas.mjs): tipos e stats próprios + golpes da espécie base
+    // e o golpe mega (600, do primeiro tipo, 30 s)
+    try {
+      const txt = await (await fetch('/shared/megas.mjs')).text();
+      const lista = (nome) => {
+        const i = txt.indexOf(`export const ${nome} = [`);
+        if (i < 0) return [];
+        const ini = txt.indexOf('[', i);
+        let fim = ini;
+        for (let dep = 0; fim < txt.length; fim++) {
+          if (txt[fim] === '[') dep++;
+          else if (txt[fim] === ']' && --dep === 0) break;
+        }
+        const js = txt.slice(ini, fim + 1).replace(/\/\/[^\n]*/g, '').replace(/'/g, '"')
+          .replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":').replace(/,(\s*[\]}])/g, '$1');
+        return JSON.parse(js);
+      };
+      const GOLPE_MEGA = { NORMAL: 'Mega Onslaught', FIRE: 'Mega Inferno', WATER: 'Mega Maelstrom', GRASS: 'Mega Bloom', ELECTRIC: 'Mega Thunderstorm', ICE: 'Mega Permafrost', FIGHTING: 'Mega Rampage', POISON: 'Mega Venom', GROUND: 'Mega Earthshock', FLYING: 'Mega Tempest', PSYCHIC: 'Mega Mindbreak', BUG: 'Mega Swarm', ROCK: 'Mega Landslide', GHOST: 'Mega Eclipse', DRAGON: 'Mega Cataclysm', DARK: 'Mega Abyss', STEEL: 'Mega Forge', FAIRY: 'Mega Radiance' };
+      let n = 0;
+      for (const m of [...lista('MEGAS'), ...lista('MEGAS_SEGUNDAS')]) {
+        if (!m?.nome || !m.bases) continue;
+        const base = porId[m.dex];
+        const b = m.bases;
+        porId[`mega-${m.slug ?? m.nome}`] = {
+          n: m.nome,
+          t: (m.tipos ?? []).map((x) => String(x).toUpperCase()),
+          b: [b.hp, b.atk, b.def, b.spAtk, b.spDef, b.speed].map((x) => Number(x) || 0),
+          a: [...(base?.a ?? []), [GOLPE_MEGA[m.tipos?.[0]] ?? 'Mega', 600, m.tipos?.[0] ?? 'NORMAL', (b.atk ?? 0) >= (b.spAtk ?? 0) ? 'P' : 'S', 30000, 1]],
+        };
+        n++;
+      }
+      if (!n) console.warn('[PokeIdle Helper] megas: nada lido');
+    } catch (err) { console.warn('[PokeIdle Helper] megas', err); }
+    if (Object.keys(porId).length) await chrome.storage.local.set({ pkhCatalogo: { em: Date.now(), porId } });
+  }
+  // replays salvos antes do simulador: extrai os golpes de cada um
+  async function golpesDosReplaysAntigos() {
+    const { pkhIndice = [] } = await chrome.storage.local.get('pkhIndice');
+    const tem = await chrome.storage.local.get(pkhIndice.map((m) => `pkhHits:${m.id}`));
+    const faltam = pkhIndice.filter((m) => (tem[`pkhHits:${m.id}`]?.v ?? 0) < 3).map((m) => m.id);
+    for (let i = 0; i < faltam.length; i += 20) {
+      const lote = faltam.slice(i, i + 20);
+      const regs = await chrome.storage.local.get(lote.map((id) => `pkhRp:${id}`));
+      const novos = {};
+      for (const id of lote) {
+        const reg = regs[`pkhRp:${id}`];
+        if (!reg) continue;
+        try { novos[`pkhHits:${id}`] = pkhGolpesDoReplay(reg); } catch { /* pula */ }
+      }
+      if (Object.keys(novos).length) await chrome.storage.local.set(novos);
+    }
+  }
+
   // torneios em que você se inscreveu (para a página de perfil)
   const MAX_TORNEIOS = 1000;
   async function salvarTorneio(t, detalhes) {
@@ -197,8 +274,10 @@
     const meta = pkhMetaDoReplay(registro);
     const indice = [meta, ...pkhIndice];
     const sobra = indice.splice(cfg.replays.limite);
-    await chrome.storage.local.set({ [`pkhRp:${registro.id}`]: registro, pkhIndice: indice });
-    if (sobra.length) await chrome.storage.local.remove(sobra.map((m) => `pkhRp:${m.id}`));
+    let hits = null;
+    try { hits = pkhGolpesDoReplay(registro); } catch { /* replay estranho */ }
+    await chrome.storage.local.set({ [`pkhRp:${registro.id}`]: registro, ...(hits ? { [`pkhHits:${registro.id}`]: hits } : {}), pkhIndice: indice });
+    if (sobra.length) await chrome.storage.local.remove(sobra.flatMap((m) => [`pkhRp:${m.id}`, `pkhHits:${m.id}`]));
     try {
       await copiaGuardar(registro);
       if (sobra.length) await copiaApagar(sobra.map((m) => m.id));
@@ -216,7 +295,7 @@
       config = pkhMesclarConfig({ ...config, ...d.config, replays: { ...config?.replays, ...d.config?.replays } });
       pkhSalvarConfig(config).catch((err) => console.warn('[PokeIdle Helper] não salvou a configuração', err));
       enviarConfig();
-    } else if (d.tipo === 'abrirReplays') abrirReplays(d.pagina === 'perfil' ? 'perfil.html' : 'replays.html');
+    } else if (d.tipo === 'abrirReplays') abrirReplays(d.pagina === 'perfil' ? 'perfil.html' : d.pagina === 'simulador' ? 'simulador.html' : 'replays.html');
     else if (d.tipo === 'colecao' && Array.isArray(d.lista)) {
       const pkhMeusPokemons = { atualizadoEm: new Date().toISOString(), porId: Object.fromEntries(d.lista.map((p) => [p.id, p])) };
       chrome.storage.local.set({ pkhMeusPokemons }).catch(() => {});
@@ -244,7 +323,10 @@
     if (area === 'local' && mudou.pkhIndice) {
       const antes = new Set((mudou.pkhIndice.oldValue ?? []).map((m) => m.id));
       for (const m of mudou.pkhIndice.newValue ?? []) antes.delete(m.id);
-      if (antes.size) fila = fila.then(() => copiaApagar([...antes])).catch(() => {});
+      if (antes.size) {
+        fila = fila.then(() => copiaApagar([...antes])).catch(() => {});
+        chrome.storage.local.remove([...antes].map((id) => `pkhHits:${id}`)).catch(() => {});
+      }
     }
   });
 
@@ -267,6 +349,8 @@
     enviarConfig();
     esperandoConfig.length = 0;
     fila = fila.then(sincronizarCopia).then(() => enviarConfig())
-      .catch((err) => console.warn('[PokeIdle Helper] cópia de segurança indisponível', err));
+      .catch((err) => console.warn('[PokeIdle Helper] cópia de segurança indisponível', err))
+      .then(golpesDosReplaysAntigos).catch(() => {});
+    atualizarCatalogo().catch(() => {});
   })();
 })();

@@ -47,6 +47,10 @@
     salvar();
   });
 
+  $('abrirSim').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('simulador.html') });
+    window.close();
+  });
   $('abrirPerfil').addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('perfil.html') });
     window.close();

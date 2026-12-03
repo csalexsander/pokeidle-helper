@@ -370,6 +370,8 @@
         id: p.id, nome: p.nome ?? null, level: p.level ?? null, shiny: !!p.shiny, tipos: p.tipos ?? null,
         tmElemental: p.tmElemental ?? p.tm_elemental ?? null, tmAoe: !!(p.tmAoe ?? p.tm_aoe), tmFisico: p.tmFisico ?? null,
         poder: p.poder ?? null, nota: p.nota ?? null, refino: p.refino ?? null, passiva: p.passiva ?? null,
+        speciesId: p.speciesId ?? null, ivs: p.ivs ?? null, potencia: p.potencia ?? null,
+        qualidade: p.quality ?? p.qualidade ?? null, stats: p.stats ?? null, maxHp: p.maxHp ?? null, looktype: p.looktype ?? null,
       }));
       if (!lista.length) return;
       const txt = JSON.stringify(lista);
@@ -846,6 +848,9 @@
       } else if (b.dataset.op === 'perfil') {
         menu.hidden = true;
         window.postMessage({ pkh: 'main', tipo: 'abrirReplays', pagina: 'perfil' }, location.origin);
+      } else if (b.dataset.op === 'simulador') {
+        menu.hidden = true;
+        window.postMessage({ pkh: 'main', tipo: 'abrirReplays', pagina: 'simulador' }, location.origin);
       } else if (b.dataset.op === 'ver') {
         menu.hidden = true;
         window.postMessage({ pkh: 'main', tipo: 'abrirReplays' }, location.origin);
@@ -909,6 +914,7 @@
     menu.innerHTML = `
       <button data-op="replays"><span>Gravar replays de PvP</span><i class="sw${gravando ? ' on' : ''}"></i></button>
       <button data-op="perfil"><span>Perfil de PvP</span></button>
+      <button data-op="simulador"><span>Simulador de PvP</span></button>
       <button data-op="ver"><span>Ver replays salvos</span><b>${qtdReplays ?? ''}</b></button>`;
   }
 

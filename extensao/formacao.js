@@ -17,6 +17,7 @@
     if (embutido || !chrome.tabs?.create) location.href = url;
     else chrome.tabs.create({ url: chrome.runtime.getURL(url) });
   }
+  $('simular').href = `simulador.html?${new URLSearchParams({ f: chaveF, ...(embutido ? { embutido: '1' } : {}) })}`;
   if (embutido) {
     $('voltarPerfil').href = 'perfil.html?embutido=1';
     $('verTodas').href = 'formacoes.html?embutido=1';

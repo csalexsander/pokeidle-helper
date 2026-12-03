@@ -17,6 +17,7 @@
     if (embutido || !chrome.tabs?.create) location.href = url;
     else chrome.tabs.create({ url: chrome.runtime.getURL(url) });
   }
+  $('linkSim').href = `simulador.html${sufixo ? `?${sufixo}` : ''}`;
   $('linkReplays').href = `replays.html${sufixo ? `?${sufixo}` : ''}`;
   if (embutido) {
     document.addEventListener('keydown', (e) => {
@@ -43,11 +44,11 @@
   // ---------- dados
   let { pkhIndice: indice = [], pkhTorneios: torneiosSalvos = {} } = await chrome.storage.local.get(['pkhIndice', 'pkhTorneios']);
   // índices de versões antigas não têm os sprites: refaz uma vez
-  const velhos = indice.filter((m) => (m.versao ?? 0) < 5);
+  const velhos = indice.filter((m) => (m.versao ?? 0) < 6);
   if (velhos.length) {
     const regs = await chrome.storage.local.get(velhos.map((m) => `pkhRp:${m.id}`));
     indice = indice.map((m) => {
-      const reg = (m.versao ?? 0) < 5 && regs[`pkhRp:${m.id}`];
+      const reg = (m.versao ?? 0) < 6 && regs[`pkhRp:${m.id}`];
       try { return reg ? pkhMetaDoReplay(reg) : m; } catch { return m; }
     });
     await chrome.storage.local.set({ pkhIndice: indice });

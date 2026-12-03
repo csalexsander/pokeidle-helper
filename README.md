@@ -157,6 +157,16 @@ Clique num torneio para abrir a página dele:
 
 O jogo só manda os dados de um torneio quando você abre a tela dele. Depois disso eles ficam salvos na extensão (com cópia de segurança), então o torneio continua no seu histórico mesmo quando sai da lista do jogo. Cada vez que você abre a tela de novo, os resultados novos se somam aos que já estavam salvos. Por isso, para um torneio aparecer (ou o resultado atualizar), abra no jogo a tela daquele campeonato, showdown ou torneio depois que ele terminar.
 
+## Simulador de PvP
+
+Testa o seu time contra o time de alguém que você já enfrentou, antes de mexer na formação de verdade. Abra pela engrenagem ⚙ no jogo (Simulador de PvP), pelo popup, pelo Perfil ou pela página de uma formação (Simular com essa formação).
+
+- **Adversário:** escreva parte do nome de um jogador dos seus replays. Se ele usou mais de um time contra você, dá para escolher qual.
+- **Seu time:** começa com a sua formação atual (ou outra salva). Em cada Pokémon, **Trocar** abre a sua coleção ou a opção **Colar ficha**: no jogo, abra qualquer Pokémon, use *Copiar para ChatGPT* e cole o texto. A extensão lê nível, stats, tipos, Z-move e AoE, e mostra a chance antes e depois da troca.
+- **Resultado:** chance de vitória, duração prevista, dano médio e quanto cada Pokémon fica vivo, e uma tabela de confrontos (quanto tempo cada um leva para derrubar o outro sozinho).
+
+A previsão vem só dos seus replays: dano de cada golpe, HP, ritmo de ataque, golpes e casas. A partida é simulada 300 vezes. No topo da página aparece quanto ele acerta nas suas próprias partidas (com os replays de teste, cerca de 2 em cada 3). É uma estimativa, não o jogo: passivas e detalhes de mira ficam de fora, e quanto mais replays, melhor.
+
 ## Painel de configuração
 
 Clique no **ícone da extensão** na barra do navegador para abrir as configurações. Se o ícone não aparecer, clique no ícone de quebra-cabeça 🧩 e fixe o PokeIdle Helper com o alfinete 📌.

@@ -9,7 +9,7 @@
 //               h: [slot, hp] × N                              (HP depois do quadro)
 //               m: [slots que desmaiaram]
 //               e: [{ k: 'abate', a: nick, ap: pokémon, as: slot, p: vítima, v: nick da vítima }] }]
-/* exported pkhUrlSprite, PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhObservacoes, PKH_PASSIVAS */
+/* exported pkhGolpesDoReplay, pkhUrlSprite, PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhObservacoes, PKH_PASSIVAS */
 
 // Sprite público (repositório PokeAPI/sprites). O número da Pokédex sai do
 // "looktype" do replay: 6xxxx = normal, 7xxxx = shiny; formas regionais caem
@@ -326,6 +326,41 @@ function pkhAnalisar(reg) {
   };
 }
 
+// Dados de combate de um replay para o simulador: quem lutou (com HP, nível,
+// alcance, casa) e cada golpe acertado [atacante, alvo, golpe, efetividade×100,
+// stab, dano, tempo], com a tabela de golpes [nome, tipo, poder]. O simulador calibra o "ataque" e a "defesa" de cada Pokémon com isso.
+function pkhGolpesDoReplay(reg) {
+  const rep = reg?.replay ?? {};
+  const a = pkhAnalisar(reg);
+  const atores = new Map((rep.atores ?? []).map((x) => [x.s, x]));
+  const golpes = Array.isArray(rep.golpes) ? rep.golpes : [];
+  const units = [];
+  for (const l of a.lados) {
+    for (const p of l.pokemons) {
+      const at = atores.get(p.slot) ?? {};
+      units.push({
+        s: p.slot, g: p.g, n: p.nome, nv: p.nivel, mhp: p.hpMax, alc: p.alcance, pid: p.pid, cs: p.casa,
+        pas: p.habilidade ?? null, ms: at.ms ?? null, vivoMs: p.tempoVivo, ataques: p.ataques,
+        lt: at.lt ?? null, sh: p.shiny ? 1 : 0,
+      });
+    }
+  }
+  const hits = [];
+  for (const q of rep.quadros ?? []) {
+    for (let i = 0; Array.isArray(q.a) && i + 5 < q.a.length; i += 6) {
+      const [de, para, gi, dano, ef100, stab] = q.a.slice(i, i + 6);
+      const g = golpes[gi];
+      if (!g || !(dano > 0) || !(ef100 > 0)) continue;
+      hits.push(de, para, gi, ef100, stab ? 1 : 0, dano, q.t ?? 0);
+    }
+  }
+  return {
+    v: 3, id: reg.id, categoria: reg.categoria, meuG: a.meuG, resultado: a.resultado, dur: a.duracaoMs,
+    quando: reg.meta?.criadoEm ?? reg.salvoEm, units, hits,
+    golpes: golpes.map((g) => [g.n ?? '', String(g.t ?? '').toUpperCase(), Number(g.pw) || 0]),
+  };
+}
+
 // Dados curtos para a lista de replays salvos.
 function pkhMetaDoReplay(reg) {
   const a = pkhAnalisar(reg);
@@ -342,6 +377,7 @@ function pkhMetaDoReplay(reg) {
     posicao: reg.meta?.posicao ?? null,
     meuNick: reg.meuNick ?? null,
     oponente: reg.meta?.oponente?.nick ?? outro?.nicks.join(', ') ?? null,
+    pontosOp: typeof reg.meta?.oponente?.pontos === 'number' ? reg.meta.oponente.pontos : null,
     lados: a.lados.map((l) => ({
       nicks: l.nicks,
       pokemons: l.pokemons.map((p) => `${p.nome} Nv ${p.nivel}`),
@@ -352,7 +388,7 @@ function pkhMetaDoReplay(reg) {
         alc: p.alcance ?? undefined, sh: p.shiny || undefined,
       })),
     })),
-    versao: 5,
+    versao: 6,
     meuG: a.meuG,
     torneio: reg.torneio ?? null,
   };

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulador de confronto · PokeIdle Helper</title>
+  <link rel="icon" href="icones/icone-32.png">
+  <link rel="stylesheet" href="estilo.css">
+  <style>
+    :root { --v: #4fd27a; --d: #ff6f6f; --linha: #2c2240; --eu: #8b6cf0; color-scheme: dark; }
+    body { padding: 0 24px 60px; background:
+      radial-gradient(1200px 500px at 15% -10%, #2a1d48 0%, transparent 60%),
+      radial-gradient(900px 400px at 95% -20%, #1d2a48 0%, transparent 55%), var(--fundo); min-height: 100vh; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    .nav { display: flex; gap: 14px; margin-top: 18px; }
+    .nav a { color: var(--mudo); text-decoration: none; font-size: 12px; }
+    .nav a:hover { color: var(--texto); }
+    .verde { color: var(--v); } .verm { color: var(--d); } .mudo { color: var(--mudo); }
+    header.cab { margin: 14px 0 16px; }
+    header.cab h1 { font-size: 24px; font-weight: 900; letter-spacing: -.02em; }
+    header.cab p { font-size: 12px; color: var(--mudo); margin-top: 4px; line-height: 1.5; }
+    header.cab p b { color: var(--texto); }
+
+    .lados { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: start; }
+    .vs { align-self: center; font-weight: 900; color: #6f6290; font-size: 13px; letter-spacing: .1em; }
+    .cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 16px; padding: 16px; min-width: 0; }
+    .cartao h2 { font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .cartao h2 em { font-style: normal; font-size: 11px; color: var(--mudo); font-weight: 500; }
+    .cartao h2 .dir { margin-left: auto; min-width: 0; max-width: 100%; }
+    .cartao h2 .dir select { max-width: min(260px, 100%); text-overflow: ellipsis; }
+    select, .campo { appearance: none; background: #0003; color: var(--texto); border: 1px solid var(--linha); border-radius: 10px; padding: 8px 11px; font: inherit; font-size: 12px; }
+    select { background: #0003 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238f80b3' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; padding-right: 28px; cursor: pointer; }
+    select option { background: #1f1730; color: #ece6f7; }
+    .campo:focus, select:focus { outline: none; border-color: #6b4fa3; }
+    .busca { position: relative; }
+    .busca .campo { width: 100%; }
+    .sug { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); max-height: 260px; overflow: auto; background: #1f1730; border: 1px solid var(--borda); border-radius: 12px; padding: 5px; box-shadow: 0 18px 40px #0009; }
+    .sug div { display: flex; gap: 8px; align-items: center; padding: 7px 9px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+    .sug div.ativa, .sug div:hover { background: #6b4fa344; }
+    .sug small { margin-left: auto; color: var(--mudo); font-size: 11px; }
+    .sug mark { background: none; color: #ffd84d; font-weight: 700; }
+    .times { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 4px; }
+    .times button { background: #ffffff0a; border: 1px solid var(--linha); color: var(--mudo); font-size: 11px; padding: 4px 10px; border-radius: 8px; }
+    .times button.on { color: var(--texto); border-color: #6b4fa3; background: #6b4fa322; }
+
+    .slots { display: grid; gap: 6px; margin-top: 10px; }
+    .slot { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 12px; background: #ffffff05; border: 1px solid transparent; }
+    .slot.novo { border-color: #ffd84d66; background: #ffd84d0d; }
+    .slot .foto { width: 44px; height: 44px; display: grid; place-items: center; }
+    .slot .foto img { width: 58px; height: 58px; image-rendering: pixelated; }
+    .slot .foto .ini { font-size: 11px; font-weight: 800; color: var(--mudo); }
+    .lado-op .slot .foto img { transform: scaleX(-1); }
+    .slot b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .slot small { font-size: 11px; color: var(--mudo); }
+    .slot .tag { font-size: 9px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 1px 6px; border-radius: 5px; background: #ffffff10; color: #cfc4ea; margin-left: 4px; }
+    .slot .tag.novo { background: #ffd84d22; color: #ffd84d; }
+    .slot .acoes { display: flex; gap: 4px; }
+    .mini { font-size: 11px; padding: 4px 9px; border-radius: 8px; background: transparent; border: 1px solid var(--borda); color: var(--texto); }
+    .mini.x { border-color: transparent; color: var(--mudo); }
+    .mini:hover { filter: none; background: #ffffff10; }
+    .add { width: 100%; margin-top: 6px; background: transparent; border: 1px dashed var(--borda); color: var(--mudo); padding: 8px; border-radius: 10px; font-size: 12px; }
+
+    .troca { margin-top: 10px; border-top: 1px solid var(--linha); padding-top: 12px; }
+    .troca .abas { display: inline-flex; background: #0003; border-radius: 9px; padding: 2px; margin-bottom: 10px; }
+    .troca .abas button { background: transparent; color: var(--mudo); padding: 5px 12px; border-radius: 7px; font-size: 11px; font-weight: 700; }
+    .troca .abas button.on { background: #ffffff14; color: var(--texto); }
+    .troca textarea { width: 100%; min-height: 120px; background: #0003; color: var(--texto); border: 1px solid var(--linha); border-radius: 10px; padding: 10px; font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
+    .troca .dica { font-size: 11px; color: var(--mudo); margin: 6px 0; line-height: 1.5; }
+    .lista-col { max-height: 260px; overflow: auto; display: grid; gap: 3px; margin-top: 8px; }
+    .lista-col div { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 8px; cursor: pointer; font-size: 12px; }
+    .lista-col div:hover { background: #ffffff0c; }
+    .lista-col img { width: 40px; height: 40px; margin: -4px; image-rendering: pixelated; }
+    .lista-col small { color: var(--mudo); }
+
+    .resultado { margin-top: 14px; }
+    .placar { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; }
+    .chance { width: 128px; height: 128px; border-radius: 50%; display: grid; place-items: center; --p: 50;
+      background: conic-gradient(var(--v) calc(var(--p) * 1%), #ff6f6f66 0); }
+    .chance div { width: 104px; height: 104px; border-radius: 50%; background: var(--cartao); display: grid; place-items: center; text-align: center; }
+    .chance b { font-size: 30px; font-weight: 900; line-height: 1; }
+    .chance small { font-size: 10px; color: var(--mudo); text-transform: uppercase; letter-spacing: .06em; }
+    .frase { font-size: 17px; font-weight: 800; }
+    .comp { margin-top: 6px; font-size: 13px; color: var(--mudo); }
+    .comp b { font-size: 15px; }
+    .fatos { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 10px; }
+    .fatos div { display: grid; gap: 2px; }
+    .fatos b { font-size: 15px; }
+    .fatos small { font-size: 10px; color: var(--mudo); text-transform: uppercase; letter-spacing: .05em; }
+
+    .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+    .un { display: grid; grid-template-columns: 34px minmax(0, 1fr) 70px 58px; gap: 8px; align-items: center; padding: 5px 6px; font-size: 12px; }
+    .un + .un { border-top: 1px solid var(--linha); }
+    .un img { width: 40px; height: 40px; margin: -4px; image-rendering: pixelated; }
+    .un .ini { font-size: 9px; color: var(--mudo); }
+    .un b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .un .n { text-align: right; font-variant-numeric: tabular-nums; }
+    .un .n small { display: block; font-size: 9px; color: var(--mudo); }
+    .cab-un { display: grid; grid-template-columns: 34px minmax(0, 1fr) 70px 58px; gap: 8px; font-size: 9px; color: var(--mudo); text-transform: uppercase; letter-spacing: .05em; padding: 0 6px 4px; }
+    .cab-un span:nth-child(n+3) { text-align: right; }
+
+    table.mat { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 11px; }
+    .mat th { font-weight: 700; color: var(--mudo); padding: 4px; text-align: center; }
+    .mat th.l { text-align: left; }
+    .mat td { padding: 6px 4px; border-radius: 6px; text-align: center; font-variant-numeric: tabular-nums; background: #ffffff06; }
+    .mat td.bom { background: #4fd27a26; color: #a8f0bf; }
+    .mat td.ruim { background: #ff6f6f26; color: #ffb3b3; }
+    .mat td small { display: block; font-size: 9px; color: var(--mudo); }
+    .tabela-rol { overflow-x: auto; }
+    .nota { font-size: 11px; color: #6f6290; margin-top: 12px; line-height: 1.6; }
+    .vazio { color: var(--mudo); font-size: 13px; padding: 16px 0; }
+    .carregando { color: var(--mudo); font-size: 13px; }
+
+    @media (max-width: 900px) {
+      .lados { grid-template-columns: 1fr; }
+      .vs { justify-self: center; }
+      .duas { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      body { padding: 0 12px 40px; }
+      .placar { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+      .fatos { justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="nav"><a id="voltar" href="perfil.html">← Perfil</a></div>
+    <header class="cab">
+      <h1>Simulador de confronto</h1>
+      <p id="sobre">Carregando os seus replays…</p>
+    </header>
+    <div id="conteudo"></div>
+  </div>
+  <script src="config.js"></script>
+  <script src="analisador.js"></script>
+  <script src="comum.js"></script>
+  <script src="sim-modelo.js"></script>
+  <script src="simulador.js"></script>
+</body>
+</html>
