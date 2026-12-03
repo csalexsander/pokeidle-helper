@@ -457,6 +457,170 @@
     pintar();
   }
 
+  // ---------- melhor formação
+  // Busca local: começa da formação atual e de algumas sorteadas, testa mover
+  // cada Pokémon para as casas vizinhas e trocar dois de lugar, fica com o que
+  // melhora e repete. Todas as formações usam as mesmas sementes, então a
+  // comparação entre elas não depende da sorte. As melhores são conferidas no
+  // fim com o número de simulações escolhido.
+  let busca = null;
+  const vizinhasDe = (k) => PKH_CASAS.map((c, i) => i).filter((i) => i !== k && Math.abs(PKH_CASAS[i].fileira - PKH_CASAS[k].fileira) <= 1 && Math.abs(PKH_CASAS[i].col - PKH_CASAS[k].col) <= 1);
+  const chaveCs = (cs) => cs.join(',');
+  function formacoesVizinhas(cs) {
+    const ocup = new Set(cs);
+    const out = [];
+    cs.forEach((k, i) => {
+      for (const v of vizinhasDe(k)) if (!ocup.has(v)) { const n = [...cs]; n[i] = v; out.push(n); }
+    });
+    for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+      // trocar dois de lugar só muda algo se eles forem diferentes
+      if (meuTime[i].n === meuTime[j].n && meuTime[i].nv === meuTime[j].nv) continue;
+      const n = [...cs]; [n[i], n[j]] = [n[j], n[i]]; out.push(n);
+    }
+    return out;
+  }
+  function formacaoSorteada(rnd) {
+    const livres = PKH_CASAS.map((c, i) => i);
+    const out = [];
+    for (let i = 0; i < meuTime.length; i++) out.push(livres.splice(Math.floor(rnd() * livres.length), 1)[0]);
+    return out;
+  }
+  function adversariosDaBusca() {
+    if (modo === 'um') {
+      const t = opSel && timeOpSel ? oponentes.get(opSel)?.times.get(timeOpSel) : null;
+      return t ? [{ nick: opSel, deles: t.units.map(fonteDe) }] : [];
+    }
+    return listaOp.filter((o) => o.nick !== '?').slice(0, maxTreinadores)
+      .map((o) => ({ nick: o.nick, forte: timeMaisForte(o) }))
+      .filter((x) => x.forte)
+      .map((x) => ({ nick: x.nick, deles: x.forte.units.map(fonteDe) }));
+  }
+  // chance média de cada formação contra os adversários
+  async function avaliar(lista, ops, vz, l) {
+    const meu0 = limpo(meuTime);
+    const soma = lista.map(() => 0);
+    const jobs = [];
+    lista.forEach((cs, c) => {
+      const meu = meu0.map((f, i) => ({ ...f, cs: cs[i] }));
+      for (const o of ops) jobs.push(...pedacos(meu, o.deles, vz, { c }));
+    });
+    const ok = await executar(jobs, (j, r) => { soma[j.c] += r.chance * j.vezes; }, l);
+    return ok ? soma.map((x) => x / (vz * ops.length)) : null;
+  }
+  async function buscarFormacao() {
+    if (busca?.rodando) { pararLote(); busca.rodando = false; busca.parou = true; pintar(); return; }
+    const ops = adversariosDaBusca();
+    if (!ops.length || !meuTime.length) return;
+    // na busca, até 40 adversários (os mais enfrentados) e um pedaço pequeno
+    // por formação; a conferência no fim usa todos
+    const opsB = ops.slice(0, 40);
+    const par = (x) => Math.max(2, Math.round(x / 2) * 2);
+    const vz = modo === 'um' ? 60 : Math.min(60, Math.max(10, par(800 / opsB.length)));
+    const confirma = modo === 'um' ? Math.max(vz, vezes) : Math.max(vz, Math.min(vezes, par(20000 / ops.length)));
+    const atualCs = meuTime.map((f) => f.cs);
+    const visto = new Map(); // chave → chance na busca
+    const b = { rodando: true, fase: 'Testando formações sorteadas', testadas: 0, vz, atual: null, melhores: [], chave: chaveMeu(), alvo: modo === 'um' ? opSel : `${ops.length} treinador${ops.length === 1 ? '' : 'es'}` };
+    busca = b;
+    const PASSOS = modo === 'um' ? 6 : 4;
+    const INICIOS = modo === 'um' ? 2 : 1;
+    const porForm = vz * opsB.length;
+    const fimConf = 4 * confirma * ops.length;
+    // conta com uns 3 passos por início; a barra corrige no caminho
+    const l = novoLote(13 * porForm + INICIOS * 3 * 40 * porForm + fimConf);
+    pintar();
+    const testar = async (lista) => {
+      const novas = [];
+      for (const cs of lista) if (!visto.has(chaveCs(cs)) && !novas.some((x) => chaveCs(x) === chaveCs(cs))) novas.push(cs);
+      if (!novas.length) return true;
+      const ch = await avaliar(novas, opsB, vz, l);
+      if (!ch || busca !== b || !b.rodando) return false;
+      novas.forEach((cs, i) => visto.set(chaveCs(cs), ch[i]));
+      b.testadas = visto.size;
+      b.melhorBusca = Math.max(...visto.values());
+      return true;
+    };
+    // 1) a atual e 12 sorteadas
+    const rnd = PkhSim._rngSemente(11);
+    if (!(await testar([atualCs, ...Array.from({ length: 12 }, () => formacaoSorteada(rnd))]))) return fimBusca(b, l, false);
+    // 2) melhora a partir das melhores
+    const inicios = [...visto.entries()].sort((x, y) => y[1] - x[1]).slice(0, INICIOS).map(([k]) => k.split(',').map(Number));
+    for (const [n, ini] of inicios.entries()) {
+      let cur = ini;
+      for (let passo = 0; passo < PASSOS; passo++) {
+        b.fase = `Ajustando${INICIOS > 1 ? ` a ${n + 1}ª melhor` : ''} · passo ${passo + 1}`;
+        const viz = formacoesVizinhas(cur);
+        const faltaAqui = viz.filter((cs) => !visto.has(chaveCs(cs))).length * porForm;
+        l.total = Math.max(l.total, l.feitos + faltaAqui + fimConf);
+        atualizarProg();
+        if (!(await testar(viz))) return fimBusca(b, l, false);
+        const melhor = viz.reduce((a, cs) => (visto.get(chaveCs(cs)) > visto.get(chaveCs(a)) ? cs : a), cur);
+        if (melhor === cur || visto.get(chaveCs(melhor)) <= visto.get(chaveCs(cur)) + 0.002) break;
+        cur = melhor;
+      }
+    }
+    // 3) confere as 3 melhores e a atual com mais simulações
+    b.fase = 'Conferindo as melhores';
+    const top = [...visto.entries()].sort((x, y) => y[1] - x[1]).map(([k]) => k).filter((k) => k !== chaveCs(atualCs)).slice(0, 3);
+    const finais = [chaveCs(atualCs), ...top].map((k) => k.split(',').map(Number));
+    l.total = l.feitos + finais.length * confirma * ops.length;
+    atualizarProg();
+    const ch = await avaliar(finais, ops, confirma, l);
+    if (!ch || busca !== b) return fimBusca(b, l, false);
+    b.atual = { cs: finais[0], chance: ch[0] };
+    b.melhores = finais.slice(1).map((cs, i) => ({ cs, chance: ch[i + 1] })).sort((x, y) => y.chance - x.chance);
+    b.confirma = confirma;
+    return fimBusca(b, l, true);
+  }
+  function fimBusca(b, l, ok) {
+    if (busca !== b) return;
+    b.rodando = false;
+    b.parou = !ok;
+    if (lote === l) lote = null;
+    pintar();
+  }
+  function htmlBusca() {
+    if (!busca) return '';
+    const b = busca;
+    if (b.rodando) {
+      return `<div class="cartao busca-f">
+        <h2>Melhor formação <em>contra ${esc(b.alvo)}</em></h2>
+        <div class="frase">${esc(b.fase)}…</div>
+        <div class="mudo pq">${b.testadas} formações testadas${b.melhorBusca != null ? ` · a melhor até agora ganha ~${Math.round(b.melhorBusca * 100)}%` : ''}</div>
+        ${htmlProg()}
+      </div>`;
+    }
+    if (b.parou || !b.atual) {
+      return `<div class="cartao busca-f"><h2>Melhor formação</h2><div class="pedir"><span>A busca parou antes do fim.</span><button class="bt-sim" data-buscar>Buscar de novo</button></div></div>`;
+    }
+    const pct = (x) => `${Math.round(x * 100)}%`;
+    const time = (cs) => meuTime.map((f, i) => ({ ...f, cs: cs[i] }));
+    const velho = b.chave !== chaveMeu();
+    const igual = (cs) => cs.every((k, i) => k === meuTime[i]?.cs);
+    // só mostra as que não perdem para a atual
+    const lista = b.melhores.filter((x) => x.chance >= b.atual.chance - 0.005);
+    const melhor = lista[0];
+    const ganho = melhor ? melhor.chance - b.atual.chance : 0;
+    const cartao = (x, i) => {
+      const d = x.chance - b.atual.chance;
+      return `<div class="form-c${i === 0 && d > 0.005 ? ' top' : ''}">
+        ${pkhTabuleiroHtml(time(x.cs), 'medio', img, esc)}
+        <div class="form-n"><b>${pct(x.chance)}</b><span class="${d > 0.005 ? 'verde' : d < -0.005 ? 'verm' : 'mudo'}">${d >= 0 ? '+' : ''}${Math.round(d * 100)} pts</span></div>
+        ${igual(x.cs) ? '<span class="mudo pq">em uso</span>' : `<button data-usarcs="${x.cs.join(',')}">Usar essa</button>`}
+      </div>`;
+    };
+    return `<div class="cartao busca-f">
+      <h2>Melhor formação <em>contra ${esc(b.alvo)} · ${b.testadas} testadas · ${fmt(b.confirma)} simulações cada no fim</em></h2>
+      ${velho ? '<div class="aviso-v"><span>O time mudou depois dessa busca.</span><button class="bt-sim" data-buscar>Buscar de novo</button></div>' : ''}
+      <div class="frase">${ganho >= 0.03 ? `Dá para ganhar <b>+${Math.round(ganho * 100)} pts</b> só mudando as casas` : 'A sua formação já está entre as melhores para esse time'}</div>
+      ${ganho > 0.005 && ganho < 0.03 ? '<div class="mudo pq">As outras ganham por 1 ou 2 pts, o que pode ser só sorte.</div>' : ''}
+      <div class="forms">
+        <div class="form-c atual">${pkhTabuleiroHtml(time(b.atual.cs), 'medio', img, esc)}<div class="form-n"><b>${pct(b.atual.chance)}</b><span class="mudo">atual</span></div>${igual(b.atual.cs) ? '<span class="mudo pq">em uso</span>' : `<button data-usarcs="${b.atual.cs.join(',')}">Voltar</button>`}</div>
+        ${lista.map(cartao).join('')}
+      </div>
+      <div class="nota">${modo === 'um' ? 'Chance contra esse time.' : 'Média da chance contra cada treinador.'} A busca testa mover cada Pokémon para as casas vizinhas e trocar dois de lugar, a partir da sua formação e de algumas sorteadas.</div>
+    </div>`;
+  }
+
   // ---------- todos os treinadores
   // o time mais recente de cada um, com cada Pokémon no nível mais alto já visto
   function timeMaisForte(o) {
@@ -740,7 +904,10 @@
       <div class="barra-modo">
         <div class="seg"><button data-modo="um" class="${modo === 'um' ? 'on' : ''}">Um adversário</button><button data-modo="todos" class="${modo === 'todos' ? 'on' : ''}">Todos</button></div>
         <label>Simulações <input class="campo" type="number" id="vezes" min="50" max="5000" step="50" value="${vezes}"></label>
-        ${modo === 'um' ? `<button class="bt-sim" data-sim${opSel && meuTime.length ? '' : ' disabled'}>${lote ? 'Parar' : '▶ Simular'}</button>` : ''}
+        <span class="acoes">
+          <button class="sec" data-buscar${(modo === 'todos' || opSel) && meuTime.length ? '' : ' disabled'}>${busca?.rodando ? 'Parar a busca' : '🔍 Melhor formação'}</button>
+          ${modo === 'um' ? `<button class="bt-sim" data-sim${opSel && meuTime.length ? '' : ' disabled'}>${lote && !busca?.rodando ? 'Parar' : '▶ Simular'}</button>` : ''}
+        </span>
       </div>
       <div class="lados">
         <div class="cartao">
@@ -760,6 +927,7 @@
         </div>`}
       </div>
       ${htmlCampo()}
+      ${htmlBusca()}
       ${modo === 'todos' ? htmlTodos() : htmlResultado()}`;
   }
 
@@ -837,7 +1005,15 @@
       if (m !== modo) { pararLote(); modo = m; todos = null; pintar(); }
       return;
     }
-    if (b('[data-sim]')) { if (modo === 'todos') simularTodos(); else if (lote) { pararLote(); pintar(); } else rodar(); return; }
+    if (b('[data-buscar]')) { buscarFormacao(); return; }
+    if (b('[data-usarcs]')) {
+      const cs = b('[data-usarcs]').dataset.usarcs.split(',').map(Number);
+      meuTime = meuTime.map((f, i) => ({ ...f, cs: cs[i] }));
+      meuTime.forEach((f, i) => { if (f.cs !== base[i]?.cs) f.novo = true; });
+      pintar();
+      return;
+    }
+    if (b('[data-sim]')) { if (busca?.rodando) { pararLote(); busca.rodando = false; busca.parou = true; } if (modo === 'todos') simularTodos(); else if (lote) { pararLote(); pintar(); } else rodar(); return; }
     if (b('#pararLote')) { pararLote(); if (todos?.rodando) { todos.rodando = false; todos.parou = true; } pintar(); return; }
     if (b('[data-irop]')) { const n = b('[data-irop]').dataset.irop; pararLote(); modo = 'um'; todos = null; escolherOponente(n); pintar(); rodar(); scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (b('[data-trocar]')) { editando = Number(b('[data-trocar]').dataset.trocar); editPk = null; pintar(); return; }

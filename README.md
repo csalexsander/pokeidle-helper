@@ -127,6 +127,7 @@ Testa o seu time contra alguém que você já enfrentou. Abra pela engrenagem �
 - **Seu time:** a formação atual ou outra salva. **Trocar** abre a sua coleção ou **Colar ficha** (no jogo, *Copiar para ChatGPT* de qualquer Pokémon).
 - **Editar:** mude o nível, o Z-move (tipo e físico/especial), a forma mega e o refino de cada stat.
 - **Campo:** arraste um Pokémon (ele cai na casa mais perto, não precisa acertar o quadrado) ou toque nele e depois na casa nova.
+- **🔍 Melhor formação:** testa várias posições do mesmo time (move cada Pokémon para as casas vizinhas, troca dois de lugar, parte da sua formação e de algumas sorteadas) e mostra as que mais ganham, contra um adversário ou contra todos. As melhores são conferidas no fim com mais simulações, e um clique aplica a formação.
 - **Só simula quando você clica** em ▶ Simular. Mudar o time não trava a página; o resultado antigo fica marcado até você simular de novo.
 - **Simulações:** escolha quantas partidas simular (50 a 5.000) e veja quantas você ganhou. Roda em segundo plano, com barra de progresso, tempo restante e botão de parar.
 - **Todos:** simula contra todos os treinadores que você já enfrentou, no último time de cada um com cada Pokémon no nível mais alto já visto. Escolha até quantos (quem você mais enfrentou entra primeiro); a lista mostra os mais difíceis primeiro.

@@ -149,7 +149,18 @@
     .assistir { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
     .assistir p { margin-top: 2px; }
     .bt-sim { font-weight: 700; border-radius: 10px; padding: 9px 16px; }
-    .barra-modo .bt-sim { margin-left: auto; }
+    .barra-modo .acoes { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+    .busca-f h2 em { font-style: normal; }
+    .busca-f .pq { font-size: 12px; margin: 2px 0 8px; }
+    .forms { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+    .form-c { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; border-radius: 12px; background: #ffffff06; border: 1px solid var(--borda, #3a2d55); min-width: 150px; }
+    .form-c.top { border-color: #5fd38d80; background: #5fd38d10; }
+    .form-c.atual { opacity: .85; }
+    .form-n { display: flex; align-items: baseline; gap: 8px; }
+    .form-n b { font-size: 22px; font-variant-numeric: tabular-nums; }
+    .form-n span { font-size: 12px; font-weight: 700; }
+    .form-c .pq { font-size: 12px; }
+    @media (max-width: 560px) { .barra-modo .acoes { margin-left: 0; width: 100%; } .barra-modo .acoes button { flex: 1; } .form-c { flex: 1 1 140px; min-width: 0; padding: 10px 6px; } .form-c .tab.medio { padding: 5px; } .form-c .tab.medio .fil { grid-template-columns: repeat(8, 15px); gap: 2px; } .form-c .tab.medio .cs { width: 15px; height: 15px; border-radius: 4px; } .form-c .tab.medio .cs img { width: 24px; height: 24px; } .form-c .tab.medio .cs .ini { font-size: 6px; } }
     .pedir { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; color: var(--mudo); font-size: 14px; }
     .aviso-v { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin: 0 0 10px; border-radius: 12px; background: #ffd84d14; border: 1px solid #ffd84d40; color: #ffe9a3; font-size: 13px; }
     .resultado.velho { opacity: .55; }
