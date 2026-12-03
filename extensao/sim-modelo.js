@@ -172,6 +172,9 @@ const PkhSim = (() => {
     // Speed: o golpe de 600 (e o Z) volta em 60 s menos o desconto do Speed.
     // O menor intervalo visto entre dois usos do mesmo golpe dá o desconto
     const velo = new Map(); // chave de força -> menor intervalo (ms)
+    // Z-Move é do Pokémon (TM): guarda pelo id, vale em qualquer nível
+    const zForca = new Map();
+    const vistos = new Set(); // quem já lutou (sem Z visto = sem Z)
     for (const p of partidas) {
       if (!p?.units || p.id === excluir) continue;
       const porSlot = new Map(p.units.map((u) => [u.s, u]));
@@ -205,6 +208,7 @@ const PkhSim = (() => {
           if (t0 != null && t - t0 >= 40000) { const kf = chaveForca(a); velo.set(kf, Math.min(velo.get(kf) ?? Infinity, t - t0)); }
           if (t0 == null || t - t0 >= 40000) usoGrande.set(kg, t);
         }
+        vistos.add(chaveForca(a));
         const u = unidades.get(ku) ?? novaUnidade(a);
         // intervalo entre ataques (cadência): 750 ms, 1000 ms…
         const ult = ultimoT.get(de);
@@ -217,7 +221,7 @@ const PkhSim = (() => {
           const ub = ultimaInvestida.get(de);
           if (ub != null && t > ub && t - ub <= 2000) u.intervalosB.set(t - ub, (u.intervalosB.get(t - ub) ?? 0) + 1);
           ultimaInvestida.set(de, t);
-        } else if (/^Z-Move/.test(g[0]) || g[2] >= 1800) u.z = g[1];
+        } else if (/^Z-Move/.test(g[0]) || g[2] >= 1800) { u.z = g[1]; zForca.set(chaveForca(a), g[1]); }
         else u.nomes.set(`${g[0]}|${g[1]}|${g[2]}`, (u.nomes.get(`${g[0]}|${g[1]}|${g[2]}`) ?? 0) + 1);
         unidades.set(ku, u);
       }
@@ -436,7 +440,7 @@ const PkhSim = (() => {
     for (const k of A.keys()) if (k.endsWith('|o') && A.has(k.slice(0, -2))) difOutraLista.push(A.get(k) - A.get(k.slice(0, -2)));
     const difOutra = media(difOutraLista) ?? -0.3;
     for (const e of porEspecie.values()) e.difBasico = e.difBasico ? media(e.difBasico) : difBasico;
-    return { A, D, velo, unidades, porEspecie, media0, ritmoGeral, chegadaGeral, nObs: obs.length, pasPorEspecie, difBasico, reta, catGolpe, difOutra, _bruto: brutoDe, _meus: meusFk };
+    return { A, D, velo, zForca, vistos, unidades, porEspecie, media0, ritmoGeral, chegadaGeral, nObs: obs.length, pasPorEspecie, difBasico, reta, catGolpe, difOutra, _bruto: brutoDe, _meus: meusFk };
   }
 
   // reforços fixos de uma partida (valem a luta toda): por slot, o
@@ -499,6 +503,7 @@ const PkhSim = (() => {
     let Ds = mais(cal.D.get(`${fk}|s`), oD);
     let D = Df != null || Ds != null ? media([Df, Ds].filter((x) => x != null)) : null;
     let origem = 'replays';
+    const nuncaLutou = cal.A.get(fk) == null && !fonte.stats;
     // Pokémon com stats reais (coleção/ficha) que não lutou nesse nível:
     // usa os stats, na escala medida com os seus Pokémon que aparecem nos replays
     // força pela reta HP/stats → força calibrada (stats da coleção/ficha, ou o HP do replay)
@@ -609,8 +614,16 @@ const PkhSim = (() => {
       for (const pw of comuns) { const i = faltam.findIndex((x) => x <= pw); if (i >= 0) faltam.splice(i, 1); }
       for (const pw of faltam.slice(0, PADRAO.length - comuns.length)) golpes.push({ t: tipos[0] ?? 'NORMAL', pw, cd: cdDe(pw), nome: `${pw} ${tipos[0]}` });
     }
-    const z = 'tmElemental' in fonte ? (fonte.tmElemental ?? null) : (u?.z ?? null);
+    const fkZ = fonte.pid != null ? `#${fonte.pid}` : k;
+    const z = 'tmElemental' in fonte ? (fonte.tmElemental ?? null) : (u?.z ?? cal.zForca?.get(fkZ) ?? null);
     if (z) golpes.push({ t: z, pw: 1800, cd: 60000 * (1 - descSpeed), z: true, nome: 'Z' }); // o Speed também encurta o Z
+    // nunca lutou contra você: pode ter Z (do tipo dele, quase sempre). Chance pelo
+    // nível, como nos replays: 2% até o 499, 21% no 500, 44% do 600 em diante
+    let zIncerto = null;
+    if (!z && AJUSTE.zProvavel && !('tmElemental' in fonte) && !u && !cal.vistos?.has(fkZ) && tipos.length) {
+      const pz = fonte.nv >= 600 ? 0.44 : fonte.nv >= 500 ? 0.21 : fonte.nv >= 300 ? 0.02 : 0;
+      if (pz > 0) zIncerto = { p: pz, tipos: [...tipos], cd: 60000 * (1 - descSpeed), cat: fonte.tmFisico === true ? 'f' : fonte.tmFisico === false ? 's' : categoriaDe(ce) };
+    }
     // Investida: poder 30, física, no primeiro tipo, a cada 2 s (menos 10 ms por IV de SPD)
     const basicoCd = u?.basicoCd ?? esp?.basicoCd ?? (fonte.ivs ? Math.max(400, 2000 - 10 * ivSpd) : 2000);
     golpes.push({ t: tipos[0] ?? 'NORMAL', pw: 30, cd: basicoCd, basico: true, nome: 'Investida' });
@@ -635,13 +648,17 @@ const PkhSim = (() => {
       D += (lg(aj.def) + lg(aj.spDef)) / 2;
       hp *= aj.hp > 0 ? aj.hp : 1;
     }
-    const AbFinal = aj ? Ab + Math.log(aj.atk > 0 ? aj.atk : 1) : Ab;
+    // quem nunca lutou contra você bate mais e aguenta um pouco mais do que a
+    // estimativa pelo HP e pela espécie (nos replays: +24% de dano, +6% de defesa)
+    if (nuncaLutou && AJUSTE.novoA) { A += AJUSTE.novoA; Ao += AJUSTE.novoA; }
+    if (nuncaLutou && AJUSTE.novoD) { D += AJUSTE.novoD; if (Df != null) Df += AJUSTE.novoD; if (Ds != null) Ds += AJUSTE.novoD; }
+    const AbFinal = (aj ? Ab + Math.log(aj.atk > 0 ? aj.atk : 1) : Ab) + (nuncaLutou ? AJUSTE.novoA ?? 0 : 0);
     const PAS = passivasDe(cat);
     const pas = passivaId(fonte, cal, cat);
     const bst = bstDe(ce);
     const bstOk = bst != null ? bst <= PAS.bstMax : !!pas && !/\bmega\b/i.test(fonte.n);
     return {
-      lado, n: fonte.n, nv: fonte.nv, cs: fonte.cs ?? 0, tipos, A, Ab: AbFinal, Ao, sh: fonte.sh || fonte.shiny ? 1 : 0, speciesId: fonte.speciesId ?? cat?.porNome?.[String(fonte.n).toLowerCase()] ?? null, cpad, D: AJUSTE.catGolpe ? D : (Df ?? D), Df: Df ?? D, Ds: AJUSTE.catGolpe ? (Ds ?? D) : (Df ?? D), cat: categoriaDe(ce), hpMax: hp, alc: fonte.alc ?? u?.alc ?? esp?.alc ?? alcanceDaEspecie(ce) ?? 1,
+      lado, zIncerto, n: fonte.n, nv: fonte.nv, cs: fonte.cs ?? 0, tipos, A, Ab: AbFinal, Ao, sh: fonte.sh || fonte.shiny ? 1 : 0, speciesId: fonte.speciesId ?? cat?.porNome?.[String(fonte.n).toLowerCase()] ?? null, cpad, D: AJUSTE.catGolpe ? D : (Df ?? D), Df: Df ?? D, Ds: AJUSTE.catGolpe ? (Ds ?? D) : (Df ?? D), cat: categoriaDe(ce), hpMax: hp, alc: fonte.alc ?? u?.alc ?? esp?.alc ?? alcanceDaEspecie(ce) ?? 1,
       pas: pas || null, bstOk,
       ms: u?.ms ?? esp?.ms ?? 260, ritmo: Math.max(0.05, ritmo), golpes, origem,
       // intervalo entre ataques: o da unidade nos replays, senão o da espécie;
@@ -732,7 +749,7 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { expEf: 1.5, ritmoFixo: true, andarSempre: true, caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'janela', porPid: true, retaSoAdversarios: false };
+  const AJUSTE = { novoA: 0.21, novoD: 0.06, zProvavel: true, expEf: 1.5, ritmoFixo: true, andarSempre: true, caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'janela', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
   function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
@@ -777,6 +794,13 @@ const PkhSim = (() => {
       return gv.idxPas.get(id);
     };
     const estado = (u, id, dur) => { if (gv) Q('st').push(sl(u), pIdx(id), dur); };
+    // Z provável de quem nunca lutou: sorteado a cada partida simulada
+    for (const u of todos) {
+      if (!u.zIncerto || rnd() >= u.zIncerto.p) continue;
+      const tz = u.zIncerto.tipos[Math.floor(rnd() * u.zIncerto.tipos.length)];
+      u.golpes = [...u.golpes, { t: tz, pw: 1800, cd: u.zIncerto.cd, z: true, basico: false, nome: 'Z', cat: u.zIncerto.cat }];
+      u.pronto = [...u.pronto, 0];
+    }
     const ataqueDe = (u, g) => (g.basico ? u.Ab : g.cat && u.cpad && g.cat !== u.cpad ? u.Ao : u.A);
     const defesaDe = (u, g) => (g.basico || g.cat !== 's' ? (u.Df ?? u.D) : (u.Ds ?? u.D)); // HP para as porcentagens (o boneco do confronto tem HP infinito)
     // reforços do começo da luta
@@ -1271,7 +1295,7 @@ const PkhSim = (() => {
     return melhor;
   }
   // versão do modelo: muda quando a calibração guardada deixa de servir
-  const VERSAO = 11;
+  const VERSAO = 12;
 
   return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();

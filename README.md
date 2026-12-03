@@ -124,9 +124,9 @@ Testa o seu time contra alguém que você já enfrentou. Abra pela engrenagem �
 - **Assistir uma simulação:** abre uma das partidas simuladas no player, com os Pokémon andando e batendo. **↻ Outra** sorteia outra.
 - **Resultado:** chance de vitória, antes e depois da troca, duração, destaque e maior ameaça, dano e sobrevivência de cada um, e a tabela de confrontos.
 - Simula a partida 300 vezes com as regras do jogo (dano, tipos do PvP, escolha de golpe, cooldowns, movimento, alvo, ordem de ação e as 18 passivas) e com a força de cada Pokémon aprendida dos seus replays.
-- Mostra quanto acerta nas suas próprias partidas (78% nos testes).
+- Mostra quanto acerta nas suas próprias partidas (80% nos testes).
 - Um Pokémon da coleção que já lutou nos seus replays entra com a força medida nas partidas, não pelos stats.
-- **Seu histórico pesa:** se você já enfrentou aquele time, cada partida real conta tanto quanto a simulação inteira. Nos testes, o acerto passou de 78% para 81%.
+- **Seu histórico pesa:** se você já enfrentou aquele time, cada partida real conta tanto quanto a simulação inteira. Nos testes, o acerto passou de 80% para 82%.
 - O Z-move que aparece na sua coleção já entra, mesmo antes de aparecer num replay.
 
 ### Os dados do simulador
