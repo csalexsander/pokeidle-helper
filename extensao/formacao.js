@@ -165,9 +165,10 @@
   });
 
   ({ pkhIndice: indice = [] } = await chrome.storage.local.get('pkhIndice'));
+  indice = indice.filter((m) => !m.importado);
   colecao = (await chrome.storage.local.get('pkhMeusPokemons')).pkhMeusPokemons?.porId ?? {};
   chrome.storage.onChanged?.addListener((mud, area) => {
-    if (area === 'local' && mud.pkhIndice) { indice = mud.pkhIndice.newValue ?? []; pintar(); }
+    if (area === 'local' && mud.pkhIndice) { indice = (mud.pkhIndice.newValue ?? []).filter((m) => !m.importado); pintar(); }
   });
   pintar();
 })();

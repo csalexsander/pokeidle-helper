@@ -3,7 +3,7 @@
 // tem acesso às APIs da extensão. Este script roda isolado, ao lado dele:
 //  - manda a configuração (do painel de configuração) para o helper.js
 //  - recebe os replays capturados pelo helper.js e guarda no armazenamento da extensão
-/* global pkhGolpesDoReplay, pkhCarregarConfig, pkhSalvarConfig, pkhAreaConfig, pkhMesclarConfig, pkhMetaDoReplay */
+/* global PkhResumos, pkhCarregarConfig, pkhSalvarConfig, pkhAreaConfig, pkhMesclarConfig, pkhMetaDoReplay */
 (() => {
   'use strict';
 
@@ -68,11 +68,13 @@
   let bancoP = null;
   function banco() {
     bancoP ??= new Promise((ok, erro) => {
-      const req = indexedDB.open(BANCO, 1);
+      const req = indexedDB.open(BANCO, 2);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains('replays')) db.createObjectStore('replays', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+        // resumos das partidas (simulador): sem limite, também com cópia
+        if (!db.objectStoreNames.contains('resumos')) db.createObjectStore('resumos', { keyPath: 'id' });
       };
       req.onsuccess = () => ok(req.result);
       req.onerror = () => erro(req.error);
@@ -95,6 +97,10 @@
   const copiaPegar = (id) => noBanco('replays', 'readonly', (st) => st.get(id));
   const copiaConfig = (c) => noBanco('kv', 'readwrite', (st) => st.put(c, 'config'));
   const copiaLerConfig = () => noBanco('kv', 'readonly', (st) => st.get('config'));
+  const copiaResumos = (lista) => noBanco('resumos', 'readwrite', (st) => { for (const r of lista) st.put(r); });
+  const copiaIdsResumos = () => noBanco('resumos', 'readonly', (st) => st.getAllKeys());
+  const copiaApagarResumos = (ids) => noBanco('resumos', 'readwrite', (st) => { for (const id of ids) st.delete(id); });
+  const copiaTodosResumos = () => noBanco('resumos', 'readonly', (st) => st.getAll());
 
   async function sincronizarCopia() {
     const { pkhInstalado, pkhIndice = [] } = await chrome.storage.local.get(['pkhInstalado', 'pkhIndice']);
@@ -139,6 +145,24 @@
     // os que só existem na extensão (versões antigas, importados) entram na cópia
     const regs = await chrome.storage.local.get(pkhIndice.filter((m) => !naCopia.has(m.id)).map((m) => `pkhRp:${m.id}`));
     for (const reg of Object.values(regs)) await copiaGuardar(reg);
+    await sincronizarResumos(!pkhInstalado);
+  }
+  async function sincronizarResumos(restaurar) {
+    const naCopia = new Set(await copiaIdsResumos());
+    const naExtensao = new Set(await PkhResumos.ids());
+    if (restaurar) {
+      const faltam = (await copiaTodosResumos()).filter((r) => !naExtensao.has(r.id));
+      if (faltam.length) await PkhResumos.salvar(faltam);
+    } else {
+      // apagados na extensão (ex.: "apagar dados do simulador") saem da cópia
+      const sobrando = [...naCopia].filter((id) => !naExtensao.has(id));
+      if (sobrando.length) await copiaApagarResumos(sobrando);
+    }
+    const faltamNaCopia = [...naExtensao].filter((id) => !naCopia.has(id));
+    for (let i = 0; i < faltamNaCopia.length; i += 100) {
+      const obj = await chrome.storage.local.get(faltamNaCopia.slice(i, i + 100).map(PkhResumos.chave));
+      await copiaResumos(Object.values(obj));
+    }
   }
 
   // ------------------------------------------------------------ simulador
@@ -206,21 +230,34 @@
     } catch (err) { console.warn('[PokeIdle Helper] passivas', err); }
     if (Object.keys(porId).length) await chrome.storage.local.set({ pkhCatalogo: { v: 2, em: Date.now(), porId, passivas } });
   }
-  // replays salvos antes do simulador: extrai os golpes de cada um
-  async function golpesDosReplaysAntigos() {
+  // todo replay completo tem o seu resumo; os resumos do formato antigo
+  // (pkhHits, sem compressão) passam para o novo e o antigo sai
+  async function resumosDosReplays() {
     const { pkhIndice = [] } = await chrome.storage.local.get('pkhIndice');
-    const tem = await chrome.storage.local.get(pkhIndice.map((m) => `pkhHits:${m.id}`));
-    const faltam = pkhIndice.filter((m) => (tem[`pkhHits:${m.id}`]?.v ?? 0) < 3).map((m) => m.id);
+    const tem = new Set(await PkhResumos.ids());
+    const metaDe = new Map(pkhIndice.map((m) => [m.id, m]));
+    // formato antigo (uma vez só: ler tudo do armazenamento é pesado)
+    const { pkhResMigrado } = await chrome.storage.local.get('pkhResMigrado');
+    const todas = pkhResMigrado ? {} : await chrome.storage.local.get(null);
+    const antigos = Object.keys(todas).filter((k) => k.startsWith('pkhHits:'));
+    const convertidos = [];
+    for (const k of antigos) {
+      const h = todas[k];
+      const id = k.slice(8);
+      if (tem.has(id) || !h?.units) continue;
+      const m = metaDe.get(id);
+      try { convertidos.push(await PkhResumos.deGolpes(h, { op: m?.oponente ?? null, conta: m?.meuNick ?? null })); } catch { /* pula */ }
+    }
+    if (convertidos.length) { await PkhResumos.salvar(convertidos); for (const r of convertidos) tem.add(r.id); }
+    if (antigos.length) await chrome.storage.local.remove(antigos);
+    if (!pkhResMigrado) await chrome.storage.local.set({ pkhResMigrado: Date.now() });
+    // replays completos sem resumo
+    const faltam = pkhIndice.filter((m) => !tem.has(m.id)).map((m) => m.id);
     for (let i = 0; i < faltam.length; i += 20) {
-      const lote = faltam.slice(i, i + 20);
-      const regs = await chrome.storage.local.get(lote.map((id) => `pkhRp:${id}`));
-      const novos = {};
-      for (const id of lote) {
-        const reg = regs[`pkhRp:${id}`];
-        if (!reg) continue;
-        try { novos[`pkhHits:${id}`] = pkhGolpesDoReplay(reg); } catch { /* pula */ }
-      }
-      if (Object.keys(novos).length) await chrome.storage.local.set(novos);
+      const regs = await chrome.storage.local.get(faltam.slice(i, i + 20).map((id) => `pkhRp:${id}`));
+      const novos = [];
+      for (const reg of Object.values(regs)) { try { novos.push(await PkhResumos.deReplay(reg)); } catch { /* pula */ } }
+      if (novos.length) await PkhResumos.salvar(novos);
     }
   }
 
@@ -279,13 +316,16 @@
 
     const meta = pkhMetaDoReplay(registro);
     const indice = [meta, ...pkhIndice];
+    // passou do limite: sai o replay completo mais antigo; o resumo (simulador) fica
     const sobra = indice.splice(cfg.replays.limite);
-    let hits = null;
-    try { hits = pkhGolpesDoReplay(registro); } catch { /* replay estranho */ }
-    await chrome.storage.local.set({ [`pkhRp:${registro.id}`]: registro, ...(hits ? { [`pkhHits:${registro.id}`]: hits } : {}), pkhIndice: indice });
-    if (sobra.length) await chrome.storage.local.remove(sobra.flatMap((m) => [`pkhRp:${m.id}`, `pkhHits:${m.id}`]));
+    let resumo = null;
+    try { resumo = await PkhResumos.deReplay(registro); } catch { /* replay estranho */ }
+    await chrome.storage.local.set({ [`pkhRp:${registro.id}`]: registro, pkhIndice: indice });
+    if (resumo) await PkhResumos.salvar([resumo]);
+    if (sobra.length) await chrome.storage.local.remove(sobra.map((m) => `pkhRp:${m.id}`));
     try {
       await copiaGuardar(registro);
+      if (resumo) await copiaResumos([resumo]);
       if (sobra.length) await copiaApagar(sobra.map((m) => m.id));
     } catch (err) { console.warn('[PokeIdle Helper] sem cópia de segurança do replay', err); }
     return meta;
@@ -329,10 +369,7 @@
     if (area === 'local' && mudou.pkhIndice) {
       const antes = new Set((mudou.pkhIndice.oldValue ?? []).map((m) => m.id));
       for (const m of mudou.pkhIndice.newValue ?? []) antes.delete(m.id);
-      if (antes.size) {
-        fila = fila.then(() => copiaApagar([...antes])).catch(() => {});
-        chrome.storage.local.remove([...antes].map((id) => `pkhHits:${id}`)).catch(() => {});
-      }
+      if (antes.size) fila = fila.then(() => copiaApagar([...antes])).catch(() => {});
     }
   });
 
@@ -356,7 +393,7 @@
     esperandoConfig.length = 0;
     fila = fila.then(sincronizarCopia).then(() => enviarConfig())
       .catch((err) => console.warn('[PokeIdle Helper] cópia de segurança indisponível', err))
-      .then(golpesDosReplaysAntigos).catch(() => {});
+      .then(resumosDosReplays).catch((err) => console.warn('[PokeIdle Helper] resumos', err));
     atualizarCatalogo().catch(() => {});
   })();
 })();

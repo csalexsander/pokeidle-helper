@@ -16,6 +16,7 @@
     .cats label { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 0; cursor: pointer; }
     .cats input { accent-color: var(--verde); }
     .limite { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
+    .nota-lim { margin-top: 4px; font-size: 11px; color: var(--mudo, #8f80b3); }
     .limite input { width: 70px; background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 5px; padding: 3px 6px; }
     .acoes { display: flex; gap: 8px; margin-top: 12px; }
     .acoes button { flex: 1; }
@@ -50,7 +51,8 @@
         <div class="txt" style="font-size:12px">Avisar no jogo quando salvar</div>
         <label class="chave"><input type="checkbox" id="avisar"><span></span></label>
       </div>
-      <div class="limite">Guardar no máximo <input type="number" id="limite" min="10" max="5000" step="10"> replays</div>
+      <div class="limite">Guardar no máximo <input type="number" id="limite" min="10" max="5000" step="10"> replays completos</div>
+      <div class="nota-lim">Os resumos que o simulador usa ficam todos, sem limite (comprimidos, ~5 KB por partida).</div>
     </div>
   </div>
 

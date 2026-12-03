@@ -135,6 +135,12 @@
     dialog::backdrop { background: rgba(0,0,0,.6); }
     dialog header { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--borda); position: sticky; top: 0; background: var(--fundo); }
     dialog header strong { flex: 1; }
+    dialog.imp { width: min(520px, 92vw); }
+    .imp-corpo { padding: 14px 16px 16px; font-size: 13px; line-height: 1.5; }
+    .imp-corpo p { margin: 0 0 10px; }
+    .imp-dica { color: var(--mudo); font-size: 12px; }
+    .imp-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+    .imp-prog { margin-top: 10px; color: var(--mudo); font-size: 12px; min-height: 1em; }
     dialog pre { margin: 0; padding: 14px; white-space: pre-wrap; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
     @media (max-width: 860px) {
@@ -199,8 +205,24 @@
     <pre id="dlgTexto"></pre>
   </dialog>
 
+  <dialog id="dlgImp" class="imp">
+    <header><strong id="impTitulo">Importar partidas</strong></header>
+    <div class="imp-corpo">
+      <p id="impResumo"></p>
+      <p class="imp-dica">O <b>simulador</b> aprende com todas as partidas que você tem, de qualquer conta: quanto mais partidas, melhor ele conhece os adversários.
+        No <b>histórico</b> elas também aparecem nesta lista de replays (contando no limite de replays completos). O seu perfil continua mostrando só a sua conta.</p>
+      <div class="imp-botoes">
+        <button id="impSim">Só para o simulador</button>
+        <button class="sec" id="impHist">Simulador e histórico</button>
+        <button class="sec" id="impCancelar">Cancelar</button>
+      </div>
+      <p class="imp-prog" id="impProg"></p>
+    </div>
+  </dialog>
+
   <script src="config.js"></script>
   <script src="analisador.js"></script>
+  <script src="resumos.js"></script>
   <script src="replays.js"></script>
 </body>
 </html>

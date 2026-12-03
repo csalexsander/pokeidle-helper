@@ -1044,8 +1044,10 @@ const PkhSim = (() => {
   // acerto do simulador nas partidas já jogadas (cada uma prevista sem ela na calibração)
   // acerto do simulador nas partidas já jogadas: em 10 grupos, cada grupo é
   // previsto com a calibração feita sem ele (nenhuma partida "cola" a resposta)
-  function medirAcerto(partidas, cat, { vezes = 100, grupos = 10 } = {}) {
-    const lista = partidas.filter((p) => p.meuG != null && (p.resultado === 'vitoria' || p.resultado === 'derrota'));
+  function medirAcerto(partidas, cat, { vezes = 100, grupos = 10, maximo = Infinity } = {}) {
+    // com muitas partidas, mede nas mais recentes (a calibração usa todas as outras)
+    const lista = partidas.filter((p) => p.meuG != null && (p.resultado === 'vitoria' || p.resultado === 'derrota'))
+      .sort((a, b) => (Date.parse(a.quando) || 0) - (Date.parse(b.quando) || 0)).slice(-maximo);
     const K = Math.min(grupos, lista.length);
     let certo = 0;
     let brier = 0;
@@ -1065,6 +1067,48 @@ const PkhSim = (() => {
     return { partidas: lista.length, certo, acerto: lista.length ? certo / lista.length : null, brier: lista.length ? brier / lista.length : null, pares };
   }
 
-  return { calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
+  // ---------- guardar a calibração (pré-cálculo) e abrir de novo
+  // Map e Set viram objetos marcados; campos internos (começando com _) ficam
+  // de fora, menos a escala dos stats reais.
+  function paraGuardar(cal) {
+    const conv = (v) => {
+      if (v instanceof Map) return { __m: [...v].map(([k, x]) => [k, conv(x)]) };
+      if (v instanceof Set) return { __s: [...v] };
+      if (Array.isArray(v)) return v.map(conv);
+      if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, conv(x)]));
+      return v;
+    };
+    const base = Object.fromEntries(Object.entries(cal).filter(([k]) => !k.startsWith('_') || k === '_escalaReal'));
+    return conv(base);
+  }
+  function deGuardado(obj) {
+    const conv = (v) => {
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        if (v.__m) return new Map(v.__m.map(([k, x]) => [k, conv(x)]));
+        if (v.__s) return new Set(v.__s);
+        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, conv(x)]));
+      }
+      if (Array.isArray(v)) return v.map(conv);
+      return v;
+    };
+    return conv(obj);
+  }
+  // correção da chance pelo histórico (encolhimento k e viés a), pelo menor Brier
+  function ajustarCorrecao(pares) {
+    const lg = (p) => { const q = Math.min(0.98, Math.max(0.02, p)); return Math.log(q / (1 - q)); };
+    let melhor = { k: 0.8, a: 0, b: Infinity };
+    const comVies = pares.length >= 40; // com poucas partidas, só o encolhimento
+    for (let k = 0.1; k <= 1.51; k += 0.05) {
+      for (let a = comVies ? -0.6 : 0; a <= (comVies ? 0.61 : 0); a += 0.05) {
+        const b = pares.reduce((s, [p, y]) => s + (1 / (1 + Math.exp(-(a + k * lg(p)))) - y) ** 2, 0) / Math.max(1, pares.length);
+        if (b < melhor.b) melhor = { k, a, b };
+      }
+    }
+    return melhor;
+  }
+  // versão do modelo: muda quando a calibração guardada deixa de servir
+  const VERSAO = 6;
+
+  return { VERSAO, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
 if (typeof module !== 'undefined') module.exports = PkhSim;

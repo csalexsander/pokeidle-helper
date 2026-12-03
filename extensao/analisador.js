@@ -376,6 +376,7 @@ function pkhMetaDoReplay(reg) {
     pontos: reg.meta?.pontos ?? null,
     posicao: reg.meta?.posicao ?? null,
     meuNick: reg.meuNick ?? null,
+    ...(reg.importado ? { importado: true } : {}),
     oponente: reg.meta?.oponente?.nick ?? outro?.nicks.join(', ') ?? null,
     pontosOp: typeof reg.meta?.oponente?.pontos === 'number' ? reg.meta.oponente.pontos : null,
     lados: a.lados.map((l) => ({

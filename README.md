@@ -169,6 +169,15 @@ Testa o seu time contra o time de alguém que você já enfrentou, antes de mexe
 
 A previsão vem dos seus replays e das regras do próprio jogo: a fórmula do dano, a tabela de tipos do PvP (vantagem ×2,5, desvantagem ×0,33), a escolha do golpe de maior dano, a Investida a cada 2 s, o passo de uma casa a cada 0,5 s sem diagonal, o alvo mais perto (pulando quem é imune), a ordem de ação dentro de cada passo a força de cada Pokémon estimada pelo HP, pelo nível e por ser shiny (o mesmo Pokémon em níveis diferentes soma informação), e se cada golpe é físico ou especial (aprendido pelo dano que ele causa). A partida é simulada 300 vezes, e a chance passa por uma correção aprendida nas suas partidas. No topo da página aparece quanto ele acerta nas suas próprias partidas, cada uma prevista sem ela na calibração (com os replays de teste, cerca de 3 em cada 4). As 18 passivas do PvP (Rocky Helmet, Burn, Freeze, Recover…) entram na simulação com os números lidos do próprio jogo, e cada Pokémon mostra a sua (passe o mouse para ler o que faz). É uma estimativa, não o jogo: o detalhe de quem mira quem fica de fora, e quanto mais replays, melhor.
 
+
+### Os dados do simulador
+
+- **Sem limite.** Cada partida gravada vira um *resumo* (quem bateu em quem, com qual golpe, quanto e quando), comprimido: cerca de 5 KB por partida. Os resumos ficam todos, para sempre. O limite que você escolhe no popup ("Guardar no máximo N replays completos") vale só para os replays completos, os que dá para assistir.
+- **Pronto para abrir.** Sempre que chega uma partida nova, a extensão recalcula o simulador em segundo plano, fora da página do jogo, e guarda o resultado. Abrir o simulador fica instantâneo. Se o app não rodar o segundo plano, o simulador calcula ao abrir, também fora da tela.
+- **Partidas de outras contas.** Na lista de replays, `⋯` → **Importar** aceita o `.json` exportado de qualquer conta. Você escolhe: **só para o simulador** (ele aprende com elas) ou **simulador e histórico** (aparecem também na lista de replays). O seu perfil continua mostrando só a sua conta.
+- **Apagar.** "Apagar todos os replays" apaga os replays completos, e o simulador continua com o que aprendeu. Para zerar o simulador, use "Apagar dados do simulador".
+- **Cópia de segurança.** Os resumos também ficam guardados no navegador, junto com a cópia dos replays, e voltam se você reinstalar a extensão.
+
 ## Painel de configuração
 
 Clique no **ícone da extensão** na barra do navegador para abrir as configurações. Se o ícone não aparecer, clique no ícone de quebra-cabeça 🧩 e fixe o PokeIdle Helper com o alfinete 📌.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PokeIdle Helper",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Mostra a tipagem da zona e qual Pokémon da party usar no pokeidle.io, e grava seus replays de PvP para analisar (inclusive com IA).",
   "icons": {
     "16": "icones/icone-16.png",
@@ -39,6 +39,7 @@
       "js": [
         "config.js",
         "analisador.js",
+        "resumos.js",
         "ponte.js"
       ],
       "run_at": "document_start"
@@ -67,11 +68,16 @@
         "simulador.html",
         "simulador.js",
         "sim-modelo.js",
-        "sim-worker.js"
+        "sim-worker.js",
+        "resumos.js",
+        "sim-precalculo.js"
       ],
       "matches": [
         "https://pokeidle.io/*"
       ]
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "fundo.js"
+  }
 }

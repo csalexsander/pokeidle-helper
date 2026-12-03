@@ -60,7 +60,7 @@
   function usarIndice(novo) {
     indice = novo;
     for (const m of indice) for (const l of m.lados ?? []) for (const p of pksDoLado(l)) if (p.sp && !spritePorNome.has(chave(p.n))) spritePorNome.set(chave(p.n), p.sp);
-    minhas = indice.filter((m) => m.meuG != null && (m.lados ?? [])[m.meuG]);
+    minhas = indice.filter((m) => !m.importado && m.meuG != null && (m.lados ?? [])[m.meuG]);
     const modosUsados = new Set(minhas.map((m) => m.categoria));
     const atual = $('fModo').value;
     $('fModo').innerHTML = '<option value="">Todos os modos</option>' + Object.keys(PKH_CATEGORIAS)

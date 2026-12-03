@@ -284,13 +284,14 @@
 
   // ---- números do topo (seguem os filtros, menos o de vitória/derrota)
   function pintarNumeros() {
-    const base = filtrados(true);
+    // os números são da sua conta: replays importados de outras contas ficam de fora
+    const base = filtrados(true).filter((m) => !m.importado);
     const decididas = base.filter((m) => m.resultado === 'vitoria' || m.resultado === 'derrota');
     const vit = decididas.filter((m) => m.resultado === 'vitoria').length;
     const wr = decididas.length ? Math.round((vit / decididas.length) * 100) : null;
     const saldo = base.reduce((s, m) => s + (typeof m.delta === 'number' ? m.delta : 0), 0);
     const temPts = base.some((m) => typeof m.delta === 'number');
-    const ultimoRank = indice.find((m) => m.categoria === 'ranqueado' && m.pontos != null);
+    const ultimoRank = indice.find((m) => !m.importado && m.categoria === 'ranqueado' && m.pontos != null);
     const elo = ultimoRank ? pkhRotuloElo(ultimoRank.pontos, ultimoRank.posicao) : null;
     const partes = [`<div class="num"><b>${base.length}</b><span>partidas</span></div>`];
     if (wr != null) partes.push(`<div class="num"><b>${wr}%</b><span>vitórias</span><div class="barra-wr"><i style="width:${wr}%"></i></div></div>`);
@@ -457,11 +458,69 @@
     abrirPlayer(id); // clicar no cartão ou no ▶
   });
 
+  // importar replays (de qualquer conta): sempre viram resumo para o simulador;
+  // no histórico, só se você escolher
+  async function importar(lista) {
+    const jaRes = new Set(await PkhResumos.ids());
+    const jaHist = new Set(indice.map((m) => m.id));
+    const contaPrincipal = indice.find((m) => !m.importado)?.meuNick ?? null;
+    const porConta = new Map();
+    for (const r of lista) porConta.set(r.meuNick ?? '?', (porConta.get(r.meuNick ?? '?') ?? 0) + 1);
+    const novosSim = lista.filter((r) => !jaRes.has(r.id)).length;
+    const novosHist = lista.filter((r) => !jaHist.has(r.id)).length;
+    const contas = [...porConta].map(([c, n]) => `${esc(c)} (${n})`).join(', ');
+    $('impTitulo').textContent = `Importar ${lista.length} partida${lista.length > 1 ? 's' : ''}`;
+    $('impResumo').innerHTML = `Contas: ${contas}.<br>Novas para o simulador: <b>${novosSim}</b> · novas para o histórico: <b>${novosHist}</b>.`;
+    $('impProg').textContent = '';
+    const dlg = $('dlgImp');
+    const escolha = await new Promise((ok) => {
+      const fim = (v) => { dlg.close(); ok(v); };
+      $('impSim').onclick = () => fim('sim');
+      $('impHist').onclick = () => fim('hist');
+      $('impCancelar').onclick = () => fim(null);
+      dlg.oncancel = () => ok(null);
+      dlg.showModal();
+    });
+    if (!escolha) return;
+    // resumos (comprimidos), em lotes para não travar a tela
+    const resumos = [];
+    let i = 0;
+    for (const r of lista) {
+      i++;
+      if (jaRes.has(r.id)) continue;
+      const origem = contaPrincipal && r.meuNick && r.meuNick !== contaPrincipal ? 'importado' : 'proprio';
+      try { resumos.push(await PkhResumos.deReplay(r, origem)); } catch { /* replay estranho */ }
+      if (i % 25 === 0) { toast(`Preparando ${i} de ${lista.length}…`); await new Promise((ok) => setTimeout(ok, 0)); }
+    }
+    const entraram = await PkhResumos.salvar(resumos);
+    let noHist = 0;
+    if (escolha === 'hist') {
+      const cfg = await pkhCarregarConfig();
+      const novos = lista.filter((r) => !jaHist.has(r.id));
+      const quando = (m) => Date.parse(m.criadoEm ?? m.salvoEm) || 0;
+      // replay de outra conta fica marcado: aparece na lista, mas não no seu perfil
+      for (const r of novos) if (contaPrincipal && r.meuNick && r.meuNick !== contaPrincipal) r.importado = true;
+      const metas = novos.map(pkhMetaDoReplay);
+      const novoIndice = [...indice, ...metas].sort((a, b) => quando(b) - quando(a));
+      const sobra = novoIndice.splice(cfg.replays.limite);
+      const saem = new Set(sobra.map((m) => m.id));
+      await chrome.storage.local.set({ ...Object.fromEntries(novos.filter((r) => !saem.has(r.id)).map((r) => [`pkhRp:${r.id}`, r])), pkhIndice: novoIndice });
+      const antigosQueSaem = sobra.filter((m) => jaHist.has(m.id)).map((m) => `pkhRp:${m.id}`);
+      if (antigosQueSaem.length) await chrome.storage.local.remove(antigosQueSaem);
+      noHist = novos.filter((r) => !saem.has(r.id)).length;
+      indice = novoIndice;
+      opcoesDosFiltros();
+      pintar();
+    }
+    toast(`${entraram} partida${entraram === 1 ? '' : 's'} para o simulador${escolha === 'hist' ? ` · ${noHist} no histórico` : ''}`);
+  }
+
   $('menuGeral').addEventListener('click', async (e) => {
     const q = await abrirMenu(e.currentTarget, [
       { id: 'exportar', txt: '⬇ Exportar tudo', dica: '.json' },
-      { id: 'importar', txt: '⬆ Importar', dica: '.json exportado' },
-      { id: 'apagarTudo', txt: '🗑 Apagar tudo', ruim: true },
+      { id: 'importar', txt: '⬆ Importar', dica: '.json, de qualquer conta' },
+      { id: 'apagarTudo', txt: '🗑 Apagar todos os replays', ruim: true },
+      { id: 'apagarSim', txt: '🧹 Apagar dados do simulador', ruim: true },
     ]);
     if (q === 'exportar') {
       if (!indice.length) return toast('Nada para exportar');
@@ -473,31 +532,27 @@
       ent.type = 'file';
       ent.accept = '.json,application/json';
       ent.addEventListener('change', async () => {
+        let lista;
         try {
           const dados = JSON.parse(await ent.files[0].text());
-          const lista = (Array.isArray(dados) ? dados : [dados]).filter((r) => typeof r?.id === 'string' && Array.isArray(r.replay?.atores));
-          const ja = new Set(indice.map((m) => m.id));
-          const novos = lista.filter((r) => !ja.has(r.id));
-          if (!novos.length) return toast(lista.length ? 'Esses replays já estão aqui' : 'Nenhum replay nesse arquivo');
-          const quando = (m) => Date.parse(m.criadoEm ?? m.salvoEm) || 0;
-          const metas = novos.map(pkhMetaDoReplay);
-          const novoIndice = [...indice, ...metas].sort((a, b) => quando(b) - quando(a));
-          await chrome.storage.local.set({ ...Object.fromEntries(novos.map((r) => [`pkhRp:${r.id}`, r])), pkhIndice: novoIndice });
-          indice = novoIndice;
-          opcoesDosFiltros();
-          pintar();
-          toast(`${novos.length} replay${novos.length > 1 ? 's' : ''} importado${novos.length > 1 ? 's' : ''}`);
-        } catch {
-          toast('Arquivo inválido');
-        }
+          lista = (Array.isArray(dados) ? dados : [dados]).filter((r) => typeof r?.id === 'string' && Array.isArray(r.replay?.atores));
+        } catch { return toast('Arquivo inválido'); }
+        if (!lista.length) return toast('Nenhum replay nesse arquivo');
+        importar(lista);
       });
       ent.click();
     } else if (q === 'apagarTudo') {
       if (!indice.length) return;
-      if (!confirm(`Apagar os ${indice.length} replays salvos? Não dá para desfazer.`)) return;
+      if (!confirm(`Apagar os ${indice.length} replays salvos? Não dá para desfazer.\n\nO simulador continua com o que já aprendeu (os resumos das partidas ficam).`)) return;
       await chrome.storage.local.remove([...indice.map((m) => `pkhRp:${m.id}`), 'pkhIndice']);
       indice = [];
       pintar();
+    } else if (q === 'apagarSim') {
+      const n = (await PkhResumos.ids()).length;
+      if (!n) return toast('O simulador ainda não tem dados');
+      if (!confirm(`Apagar os resumos de ${n} partidas que o simulador usa? Ele volta a aprender só com as próximas. Os replays desta lista continuam.`)) return;
+      await PkhResumos.apagarTudo();
+      toast('Dados do simulador apagados');
     }
   });
 

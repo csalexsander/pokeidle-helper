@@ -34,31 +34,57 @@
   }, true);
 
   // ---------- dados
-  const { pkhIndice: indice = [], pkhCatalogo, pkhMeusPokemons } = await chrome.storage.local.get(['pkhIndice', 'pkhCatalogo', 'pkhMeusPokemons']);
-  const hitsObj = indice.length ? await chrome.storage.local.get(indice.map((m) => `pkhHits:${m.id}`)) : {};
-  const partidas = indice.map((m) => hitsObj[`pkhHits:${m.id}`]).filter((p) => p?.v >= 3 && p.units?.length);
-  const metaPorId = new Map(indice.map((m) => [m.id, m]));
+  // resumos de todas as partidas (sem limite) — aqui só os Pokémon de cada
+  // lado; os golpes ficam comprimidos e só a calibração abre
+  const { pkhIndice: indice = [], pkhCatalogo, pkhMeusPokemons, pkhSimCal } = await chrome.storage.local.get(['pkhIndice', 'pkhCatalogo', 'pkhMeusPokemons', 'pkhSimCal']);
+  const partidas = (await PkhResumos.carregar()).filter((p) => p.units?.length);
   for (const m of indice) for (const l of m.lados ?? []) for (const p of l.pks ?? []) if (p.sp) spritePorNome.set(String(p.n).toLowerCase(), p.sp);
-  const cat = { porId: pkhCatalogo?.porId ?? {}, porNome: {}, passivas: pkhCatalogo?.passivas ?? null };
-  for (const [id, c] of Object.entries(cat.porId)) cat.porNome[String(c.n).toLowerCase()] ??= id;
+  const cat = PkhPre.catalogo(pkhCatalogo);
+  const catEm = pkhCatalogo?.em ?? null;
   const colecao = Object.values(pkhMeusPokemons?.porId ?? {});
   const urlSprite = (u) => spritePorNome.get(String(u.n).toLowerCase()) ?? null;
+  // a sua conta: a do replay mais recente que não veio de importação
+  const contaPrincipal = [...partidas].reverse().find((p) => p.origem !== 'importado' && p.conta)?.conta ?? null;
+  const daConta = (p) => !contaPrincipal || !p.conta || p.conta === contaPrincipal;
+  const importadas = partidas.filter((p) => p.origem === 'importado').length;
 
   if (!partidas.length) {
     $('sobre').innerHTML = 'Ainda não há replays com os dados de combate. Abra o jogo com a extensão ligada (ela prepara os replays que você já tem) e volte aqui.';
     return;
   }
 
-  // calibração (e a escala dos stats com os seus Pokémon que estão na coleção)
-  const cal = PkhSim.calibrar(partidas, { cat });
-  const minhasUnidades = partidas.flatMap((p) => p.units.filter((u) => u.g === p.meuG));
+  // calibração: a pronta (feita em segundo plano) ou calculada agora, fora da tela
+  let cal = null;
+  let acerto = (await chrome.storage.local.get('pkhSimAcerto')).pkhSimAcerto ?? null;
+  let medindo = false;
+  const trabalho = (pedido) => new Promise((ok, erro) => {
+    const trab = new Worker('sim-worker.js');
+    trab.onmessage = ({ data }) => { trab.terminate(); if (data?.erro) erro(new Error(data.erro)); else ok(data); };
+    trab.onerror = (e) => { trab.terminate(); erro(e); };
+    trab.postMessage({ registros: partidas, cat, catEm, ...pedido });
+  });
+  if (PkhPre.calValida(pkhSimCal, partidas.length, catEm)) {
+    try { cal = await PkhPre.abrirCal(pkhSimCal); } catch { cal = null; }
+  }
+  if (!cal) {
+    $('sobre').textContent = `Preparando o simulador com as suas ${fmt(partidas.length)} partidas…`;
+    const precisaMedir = PkhPre.acertoVelho(acerto, partidas.length);
+    try {
+      const r = await trabalho({ calibrar: true, medir: false });
+      cal = await PkhPre.abrirCal(r.cal);
+      chrome.storage.local.set({ pkhSimCal: r.cal }).catch(() => {});
+    } catch {
+      // sem worker: calcula aqui mesmo
+      cal = (await PkhPre.calibrar(partidas, cat)).cal;
+    }
+    if (precisaMedir) medirAcerto();
+  } else if (PkhPre.acertoVelho(acerto, partidas.length)) medirAcerto();
+  // escala dos stats reais (coleção) com os seus Pokémon que aparecem nos replays
+  const minhasUnidades = partidas.filter(daConta).flatMap((p) => p.units.filter((u) => u.g === p.meuG));
   const porPid = new Map(colecao.map((c) => [c.id, c]));
   PkhSim.definirEscalaReal(cal, minhasUnidades.filter((u) => u.pid != null && porPid.get(u.pid)?.stats && porPid.get(u.pid).level === u.nv)
     .map((u) => ({ n: u.n, nv: u.nv, stats: porPid.get(u.pid).stats })));
 
-  // acerto medido nas suas partidas (cada uma prevista sem ela na calibração)
-  let medindo = false;
-  let acerto = (await chrome.storage.local.get('pkhSimAcerto')).pkhSimAcerto ?? null;
   const encolher = (p) => {
     // a chance bruta passa por uma correção aprendida nas suas partidas:
     // k encolhe o excesso de certeza e "a" tira o otimismo/pessimismo médio
@@ -70,41 +96,29 @@
   function textoSobre() {
     const n = partidas.length;
     const a = acerto && acerto.partidas >= 10 ? `Nas suas partidas, ele acertou o vencedor em <b>${Math.round(acerto.acerto * 100)}%</b> (${acerto.certo} de ${acerto.partidas}, cada uma prevista sem ela na calibração).` : medindo ? 'Medindo o acerto nas suas partidas…' : '';
-    $('sobre').innerHTML = `Previsão feita com os seus <b>${fmt(n)}</b> replays (${fmt(cal.nObs)} golpes): dano, HP, ritmo e golpes de cada Pokémon saem deles. ${a}`;
+    const imp = importadas ? `, ${fmt(importadas)} importadas de outras contas` : '';
+    $('sobre').innerHTML = `Previsão feita com <b>${fmt(n)}</b> partidas${imp} (${fmt(cal.nObs)} golpes): dano, HP, ritmo e golpes de cada Pokémon saem delas. ${a}`;
+  }
+  function medirAcerto() {
+    if (medindo) return;
+    medindo = true;
+    trabalho({ calibrar: false, medir: true }).then((r) => {
+      acerto = r.acerto;
+      chrome.storage.local.set({ pkhSimAcerto: acerto }).catch(() => {});
+    }).catch(() => {}).finally(() => { medindo = false; textoSobre(); rodar(); });
   }
   textoSobre();
-  if (!acerto || acerto.modelo !== 5 || Math.abs(acerto.base - partidas.length) >= 5) {
-    medindo = true;
-    textoSobre();
-    const trab = new Worker('sim-worker.js');
-    trab.postMessage({ partidas, cat });
-    trab.onerror = () => { medindo = false; textoSobre(); };
-    trab.onmessage = ({ data: r }) => {
-      trab.terminate();
-      medindo = false;
-      // encolhe a chance para ela bater com o acerto real (Brier menor)
-      const lg = (p) => { const q = Math.min(0.98, Math.max(0.02, p)); return Math.log(q / (1 - q)); };
-      let melhor = { k: 0.8, a: 0, b: Infinity };
-      const comVies = r.pares.length >= 40; // com poucas partidas, só o encolhimento
-      for (let k = 0.1; k <= 1.51; k += 0.05) {
-        for (let a = comVies ? -0.6 : 0; a <= (comVies ? 0.61 : 0); a += 0.05) {
-          const b = r.pares.reduce((s, [p, y]) => s + (1 / (1 + Math.exp(-(a + k * lg(p)))) - y) ** 2, 0) / Math.max(1, r.pares.length);
-          if (b < melhor.b) melhor = { k, a, b };
-        }
-      }
-      acerto = { modelo: 5, partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, a: melhor.a, base: partidas.length, em: Date.now() };
-      chrome.storage.local.set({ pkhSimAcerto: acerto }).catch(() => {});
-      textoSobre();
-      rodar();
-    };
-  }
+  // o segundo plano terminou uma medida nova: usa
+  chrome.storage.onChanged.addListener((mud, area) => {
+    if (area === 'local' && mud.pkhSimAcerto?.newValue) { acerto = mud.pkhSimAcerto.newValue; textoSobre(); rodar(); }
+  });
 
   // ---------- oponentes e os times deles
   const chaveTime = (us) => us.map((u) => `${u.cs}:${u.n}`).sort().join('|');
   const oponentes = new Map(); // nick -> { partidas: [], times: Map(chave -> { units, n, ultimo, v, d }) }
   for (const p of partidas) {
     if (p.meuG == null) continue;
-    const nick = metaPorId.get(p.id)?.oponente ?? '?';
+    const nick = p.op ?? '?';
     const o = oponentes.get(nick) ?? { nick, partidas: [], times: new Map() };
     o.partidas.push(p);
     const us = p.units.filter((u) => u.g !== p.meuG);
@@ -122,7 +136,7 @@
 
   // ---------- seus times (formações) e o time em edição
   const minhasFormacoes = new Map();
-  for (const p of [...partidas].sort((a, b) => (Date.parse(b.quando) || 0) - (Date.parse(a.quando) || 0))) {
+  for (const p of [...partidas].filter(daConta).sort((a, b) => (Date.parse(b.quando) || 0) - (Date.parse(a.quando) || 0))) {
     if (p.meuG == null) continue;
     const us = p.units.filter((u) => u.g === p.meuG);
     const k = chaveTime(us);

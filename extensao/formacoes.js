@@ -32,7 +32,7 @@
   }, true);
 
   const { pkhIndice: indice = [] } = await chrome.storage.local.get('pkhIndice');
-  const minhas = indice.filter((m) => m.meuG != null && m.lados?.[m.meuG]);
+  const minhas = indice.filter((m) => !m.importado && m.meuG != null && m.lados?.[m.meuG]);
   const recente = minhas.slice().sort((a, b) => pkhQuando(b) - pkhQuando(a))[0];
   const chaveAtual = recente ? pkhFormacoes([recente])[0]?.chave : null;
 
