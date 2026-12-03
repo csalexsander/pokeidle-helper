@@ -1,8 +1,12 @@
 name: Release
 
+# Sobe a versão no manifest.json e faz push na main: se ainda não existe
+# release dessa versão, o Actions monta o .zip e publica.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['extensao/manifest.json']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,13 +16,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Conferir versão
-        run: |
-          v=$(jq -r .version extensao/manifest.json)
-          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "manifest.json está em $v e a tag é $GITHUB_REF_NAME"; exit 1; }
-      - name: Montar o .zip
-        run: cd extensao && zip -rq ../pokeidle-helper.zip . -x '.*'
-      - name: Publicar
+      - name: Versão
+        id: v
+        run: echo "tag=v$(jq -r .version extensao/manifest.json)" >> "$GITHUB_OUTPUT"
+      - name: Já existe?
+        id: existe
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" pokeidle-helper.zip --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          if gh release view "${{ steps.v.outputs.tag }}" >/dev/null 2>&1; then echo "sim=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Montar o .zip
+        if: steps.existe.outputs.sim != '1'
+        run: cd extensao && zip -rq ../pokeidle-helper.zip . -x '.*'
+      - name: Publicar
+        if: steps.existe.outputs.sim != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ steps.v.outputs.tag }}" pokeidle-helper.zip --target "$GITHUB_SHA" --title "${{ steps.v.outputs.tag }}" --generate-notes

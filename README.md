@@ -184,7 +184,7 @@ Chrome, Edge, Brave, Opera e apps que aceitam extensões do Chrome (IdleDeck, po
 
 `window.__pkHelper.estado` e `window.__pkHelper.calib` no console ajudam a depurar.
 
-**Release:** suba a versão no `manifest.json` e crie a tag `vX.Y.Z`. O GitHub Actions monta o `.zip` e publica a release.
+**Release:** suba a versão no `manifest.json` e faça push na `main`. O GitHub Actions monta o `.zip` e publica a release `vX.Y.Z` (se ela ainda não existir).
 
 Projeto de fã, sem ligação com o pokeidle.io, a Nintendo, a Game Freak, a Creatures ou a The Pokémon Company. Pokémon e os sprites são marcas dos seus donos.
 
