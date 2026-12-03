@@ -585,12 +585,12 @@
       return `<div class="cartao busca-f">
         <h2>Melhor formação <em>contra ${esc(b.alvo)}</em></h2>
         <div class="frase">${esc(b.fase)}…</div>
-        <div class="mudo pq">${b.testadas} formações testadas${b.melhorBusca != null ? ` · a melhor até agora ganha ~${Math.round(b.melhorBusca * 100)}%` : ''}</div>
+        <div class="mudo pq">${b.testadas ? `${b.testadas} formações testadas${b.melhorBusca != null ? ` · a melhor até agora ganha ~${Math.round(b.melhorBusca * 100)}%` : ''}` : 'Começa pela sua formação e mais 12 sorteadas.'}</div>
         ${htmlProg()}
       </div>`;
     }
     if (b.parou || !b.atual) {
-      return `<div class="cartao busca-f"><h2>Melhor formação</h2><div class="pedir"><span>A busca parou antes do fim.</span><button class="bt-sim" data-buscar>Buscar de novo</button></div></div>`;
+      return `<div class="cartao busca-f"><h2>Melhor formação<span class="dir"><button class="mini x" data-fecharbusca title="Fechar">✕</button></span></h2><div class="pedir"><span>A busca parou antes do fim.</span><button class="bt-sim" data-buscar>Buscar de novo</button></div></div>`;
     }
     const pct = (x) => `${Math.round(x * 100)}%`;
     const time = (cs) => meuTime.map((f, i) => ({ ...f, cs: cs[i] }));
@@ -609,7 +609,7 @@
       </div>`;
     };
     return `<div class="cartao busca-f">
-      <h2>Melhor formação <em>contra ${esc(b.alvo)} · ${b.testadas} testadas · ${fmt(b.confirma)} simulações cada no fim</em></h2>
+      <h2>Melhor formação <em>contra ${esc(b.alvo)} · ${b.testadas} testadas · ${fmt(b.confirma)} simulações cada no fim</em><span class="dir"><button class="mini x" data-fecharbusca title="Fechar">✕</button></span></h2>
       ${velho ? '<div class="aviso-v"><span>O time mudou depois dessa busca.</span><button class="bt-sim" data-buscar>Buscar de novo</button></div>' : ''}
       <div class="frase">${ganho >= 0.03 ? `Dá para ganhar <b>+${Math.round(ganho * 100)} pts</b> só mudando as casas` : 'A sua formação já está entre as melhores para esse time'}</div>
       ${ganho > 0.005 && ganho < 0.03 ? '<div class="mudo pq">As outras ganham por 1 ou 2 pts, o que pode ser só sorte.</div>' : ''}
@@ -926,9 +926,7 @@
           ${timeOp ? `<div class="slots">${timeOp.units.map((u) => htmlSlot(fonteDe(u), 0, true)).join('')}</div>` : '<div class="vazio">Escreva parte do nome e escolha na lista.</div>'}
         </div>`}
       </div>
-      ${htmlCampo()}
-      ${htmlBusca()}
-      ${modo === 'todos' ? htmlTodos() : htmlResultado()}`;
+      ${busca?.rodando ? htmlBusca() : `${htmlBusca()}${htmlCampo()}${modo === 'todos' ? htmlTodos() : htmlResultado()}`}`;
   }
 
   // ---------- eventos
@@ -1006,6 +1004,7 @@
       return;
     }
     if (b('[data-buscar]')) { buscarFormacao(); return; }
+    if (b('[data-fecharbusca]')) { busca = null; pintar(); return; }
     if (b('[data-usarcs]')) {
       const cs = b('[data-usarcs]').dataset.usarcs.split(',').map(Number);
       meuTime = meuTime.map((f, i) => ({ ...f, cs: cs[i] }));
