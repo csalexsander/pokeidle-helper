@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PokeIdle Helper</title>
-<meta name="description" content="Extensão gratuita para o pokeidle.io: o melhor Pokémon da zona, replays de PvP, perfil e simulador.">
+<meta name="description" content="Extensão gratuita para o pokeidle.io: replays de PvP, perfil, formações, simulador de confronto e o melhor Pokémon para cada zona.">
 <link rel="icon" href="icone.png">
 <style>
 :root { --fundo:#181224; --cartao:#221a33; --borda:#3a2d55; --texto:#ece6f7; --mudo:#8f80b3; --suave:#c9bfe0; --roxo:#6b4fa3; --link:#b8a9ff; --verde:#5fd38d; color-scheme:dark; }
@@ -32,9 +32,9 @@ img { display:block; max-width:100%; height:auto; }
 .bt.sec { background:transparent; border:1px solid var(--borda); color:var(--texto); }
 .loja { font-size:13px; color:var(--mudo); margin-top:14px; }
 .vitrine { position:relative; height:520px; }
-.vitrine img { position:absolute; width:56%; border-radius:12px; box-shadow:0 30px 60px -20px #000c, 0 0 0 1px var(--borda); }
-.vitrine .a { right:0; top:0; z-index:2; }
-.vitrine .b { left:0; top:70px; transform:rotate(-4deg); opacity:.9; }
+.vitrine img { position:absolute; width:62%; border-radius:12px; box-shadow:0 30px 60px -20px #000c, 0 0 0 1px var(--borda); }
+.vitrine .a { right:0; top:150px; z-index:2; }
+.vitrine .b { left:0; top:20px; transform:rotate(-3deg); opacity:.9; }
 .vitrine::before { content:''; position:absolute; inset:10% 5%; background:radial-gradient(closest-side,#6b4fa366,transparent); filter:blur(30px); }
 
 .ganhos { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--borda); border:1px solid var(--borda); border-radius:16px; overflow:hidden; margin-bottom:24px; }
@@ -111,9 +111,9 @@ footer a { color:var(--mudo); text-decoration:underline; }
   <img src="icone.png" alt="">
   <b>PokeIdle Helper</b>
   <nav>
-    <a href="#hunt">Hunt</a>
     <a href="#pvp">PvP</a>
     <a href="#simulador">Simulador</a>
+    <a href="#hunt">Hunt</a>
     <a class="opc" href="#controle">Seus dados</a>
     <a href="legal.html">Legal</a>
     <a href="#instalar">Instalar</a>
@@ -122,8 +122,8 @@ footer a { color:var(--mudo); text-decoration:underline; }
 
 <section class="hero">
   <div>
-    <h1>Menos chute,<br><span>mais vitória</span> no pokeidle.io.</h1>
-    <p>Uma extensão gratuita que indica o melhor Pokémon da sua party para cada zona, guarda todo o seu PvP e testa o seu time antes de você mexer nele.</p>
+    <h1>Entenda o seu PvP<br>e <span>ganhe mais</span> no pokeidle.io.</h1>
+    <p>Uma extensão gratuita que grava todas as suas partidas, mostra onde você ganha e onde perde e testa o seu time antes de você mexer nele. E ainda indica o melhor Pokémon para cada zona da hunt.</p>
     <div class="bts">
       <a class="bt" href="https://github.com/csalexsander/pokeidle-helper/releases/latest/download/pokeidle-helper.zip">Baixar grátis</a>
       <a class="bt sec" href="https://github.com/csalexsander/pokeidle-helper">GitHub</a>
@@ -132,77 +132,16 @@ footer a { color:var(--mudo); text-decoration:underline; }
   </div>
   <div class="vitrine">
     <img class="b" src="5-replays.png" width="800" height="729" alt="Replays de PvP">
-    <img class="a" src="2-troca.png" width="544" height="740" alt="Painel indicando o melhor Pokémon da zona">
+    <img class="a" src="hero-sim.png" width="1100" height="660" alt="Simulador de PvP com a chance de vitória">
   </div>
 </section>
 
 <div class="ganhos">
-  <div><b>Sem tabela de tipos aberta</b><span>Fraquezas e a melhor escolha aparecem sozinhas.</span></div>
   <div><b>Nenhuma partida perdida</b><span>Todo PvP fica salvo para rever quando quiser.</span></div>
+  <div><b>Saiba qual time rende</b><span>% de vitórias por formação, oponente e Pokémon.</span></div>
   <div><b>Teste antes de gastar</b><span>Veja se o nível ou o Z-move muda alguma coisa.</span></div>
   <div><b>Só no seu navegador</b><span>Não joga por você e não envia seus dados.</span></div>
 </div>
-
-<!-- ============ HUNT ============ -->
-<section class="area" id="hunt">
-  <div class="cab">
-    <span class="rotulo">Hunt</span>
-    <h2>Painel de batalha</h2>
-    <p>Fica no canto do jogo e responde a pergunta de toda zona nova: quem eu coloco aqui?</p>
-  </div>
-
-  <div class="fn">
-    <div class="txt">
-      <span class="selo">Indicação com inteligência</span>
-      <h3>O mais forte na situação certa</h3>
-      <p>O painel olha fraquezas e forças, mas não para aí. Ele faz a conta do dano com nível, ataque, defesa e HP dos dois lados e indica quem vence mais rápido sem cair.</p>
-      <ul class="qv">
-        <li>Mostra quantos golpes leva para derrubar e quantos aguenta</li>
-        <li>Diz com quem trocar, ou avisa que o melhor já está em campo</li>
-        <li>Só indica quem aguenta a luta</li>
-      </ul>
-      <div class="nota">Aqui o Blastoise tem vantagem de tipo contra o Charizard, mas no nível 60 não aguenta. O Abomasnow nível 1.000 derruba em um golpe. Nem sempre quem ganha na tipagem ganha a luta.</div>
-    </div>
-    <div class="vis"><div class="tela painel"><img src="2-troca.png" width="544" height="740" alt="Abomasnow indicado contra Charizard" loading="lazy"></div></div>
-  </div>
-
-  <div class="fn inv">
-    <div class="txt">
-      <span class="selo">Tipagem na hora</span>
-      <h3>Fraquezas de cada espécie da zona</h3>
-      <p>Assim que você entra na hunt, o painel lista as espécies da área com o que bate forte nelas, o que elas resistem e as imunidades.</p>
-      <ul class="qv">
-        <li>4× em destaque e 0× marcado como imune</li>
-        <li>Espécies com a mesma tipagem ficam juntas</li>
-        <li>O resto da party com <span>✓ ~N golpes</span>, <span>apertado</span> ou <span>✗ não aguenta</span></li>
-      </ul>
-    </div>
-    <div class="vis"><div class="tela painel"><img src="1-recomendado.png" width="544" height="740" alt="Blastoise indicado contra Camerupt" loading="lazy"></div></div>
-  </div>
-
-  <div class="fn">
-    <div class="txt">
-      <span class="selo">Torre e zonas difíceis</span>
-      <h3>Sem poção, a conta muda</h3>
-      <p>Na Torre quem cai não volta. O painel usa o HP de agora e mostra de quantos adversários seguidos cada um dá conta. Se ninguém aguenta uma zona, o cartão fica laranja antes de você perder tempo nela.</p>
-      <ul class="qv">
-        <li>Recomendação para cada andar, com o HP atual</li>
-        <li>Aviso quando nenhum Pokémon da party vence</li>
-        <li>Números que se ajustam sozinhos com o dano real</li>
-      </ul>
-    </div>
-    <div class="par">
-      <div class="tela"><img src="3-torre.png" width="544" height="1022" alt="Painel na Torre" loading="lazy"></div>
-      <div class="tela"><img src="4-alerta.png" width="544" height="730" alt="Aviso de que ninguém aguenta" loading="lazy"></div>
-    </div>
-  </div>
-
-  <div class="grade">
-    <div><b>Fica onde você quiser</b><p>Arraste pelo título. Minimize ou deixe só a recomendação.</p></div>
-    <div><b>Some e volta</b><p>Feche no ✕ e abra de novo com Alt+Shift+P.</p></div>
-    <div><b>Tudo pelo jogo</b><p>A engrenagem ⚙ abre perfil, replays e simulador sem sair da partida.</p></div>
-  </div>
-</section>
 
 <!-- ============ PVP ============ -->
 <section class="area" id="pvp">
@@ -322,6 +261,67 @@ footer a { color:var(--mudo); text-decoration:underline; }
       <div class="nota">Se você já enfrentou aquele time, o resultado real também entra na conta.</div>
     </div>
     <div class="tela corte"><img src="13-simulador.png" width="1100" height="1340" alt="Simulador de PvP" loading="lazy"></div>
+  </div>
+</section>
+
+<!-- ============ HUNT ============ -->
+<section class="area" id="hunt">
+  <div class="cab">
+    <span class="rotulo">E na hunt</span>
+    <h2>Painel de batalha</h2>
+    <p>Fica no canto do jogo e responde a pergunta de toda zona nova: quem eu coloco aqui?</p>
+  </div>
+
+  <div class="fn">
+    <div class="txt">
+      <span class="selo">Indicação com inteligência</span>
+      <h3>O mais forte na situação certa</h3>
+      <p>O painel olha fraquezas e forças, mas não para aí. Ele faz a conta do dano com nível, ataque, defesa e HP dos dois lados e indica quem vence mais rápido sem cair.</p>
+      <ul class="qv">
+        <li>Mostra quantos golpes leva para derrubar e quantos aguenta</li>
+        <li>Diz com quem trocar, ou avisa que o melhor já está em campo</li>
+        <li>Só indica quem aguenta a luta</li>
+      </ul>
+      <div class="nota">Aqui o Blastoise tem vantagem de tipo contra o Charizard, mas no nível 60 não aguenta. O Abomasnow nível 1.000 derruba em um golpe. Nem sempre quem ganha na tipagem ganha a luta.</div>
+    </div>
+    <div class="vis"><div class="tela painel"><img src="2-troca.png" width="544" height="740" alt="Abomasnow indicado contra Charizard" loading="lazy"></div></div>
+  </div>
+
+  <div class="fn inv">
+    <div class="txt">
+      <span class="selo">Tipagem na hora</span>
+      <h3>Fraquezas de cada espécie da zona</h3>
+      <p>Assim que você entra na hunt, o painel lista as espécies da área com o que bate forte nelas, o que elas resistem e as imunidades.</p>
+      <ul class="qv">
+        <li>4× em destaque e 0× marcado como imune</li>
+        <li>Espécies com a mesma tipagem ficam juntas</li>
+        <li>O resto da party com <span>✓ ~N golpes</span>, <span>apertado</span> ou <span>✗ não aguenta</span></li>
+      </ul>
+    </div>
+    <div class="vis"><div class="tela painel"><img src="1-recomendado.png" width="544" height="740" alt="Blastoise indicado contra Camerupt" loading="lazy"></div></div>
+  </div>
+
+  <div class="fn">
+    <div class="txt">
+      <span class="selo">Torre e zonas difíceis</span>
+      <h3>Sem poção, a conta muda</h3>
+      <p>Na Torre quem cai não volta. O painel usa o HP de agora e mostra de quantos adversários seguidos cada um dá conta. Se ninguém aguenta uma zona, o cartão fica laranja antes de você perder tempo nela.</p>
+      <ul class="qv">
+        <li>Recomendação para cada andar, com o HP atual</li>
+        <li>Aviso quando nenhum Pokémon da party vence</li>
+        <li>Números que se ajustam sozinhos com o dano real</li>
+      </ul>
+    </div>
+    <div class="par">
+      <div class="tela"><img src="3-torre.png" width="544" height="1022" alt="Painel na Torre" loading="lazy"></div>
+      <div class="tela"><img src="4-alerta.png" width="544" height="730" alt="Aviso de que ninguém aguenta" loading="lazy"></div>
+    </div>
+  </div>
+
+  <div class="grade">
+    <div><b>Fica onde você quiser</b><p>Arraste pelo título. Minimize ou deixe só a recomendação.</p></div>
+    <div><b>Some e volta</b><p>Feche no ✕ e abra de novo com Alt+Shift+P.</p></div>
+    <div><b>Tudo pelo jogo</b><p>A engrenagem ⚙ abre perfil, replays e simulador sem sair da partida.</p></div>
   </div>
 </section>
 
