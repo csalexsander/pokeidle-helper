@@ -117,6 +117,7 @@ function pkhAnalisar(reg) {
       nivel: a.nv,
       sprite: pkhUrlSprite(a),
       casa: Number.isInteger(a.cs) ? a.cs : null,
+      pid: a.pid ?? a.id ?? null, // identifica o Pokémon (troca de um Charizard por outro)
       hpMax: a.mhp ?? a.hp ?? 0,
       hp: a.hp ?? a.mhp ?? 0,
       dono: a.dono ?? null,
@@ -343,9 +344,12 @@ function pkhMetaDoReplay(reg) {
       nicks: l.nicks,
       pokemons: l.pokemons.map((p) => `${p.nome} Nv ${p.nivel}`),
       // versão visual para a lista: sprite, nível e se caiu na partida
-      pks: l.pokemons.map((p) => ({ n: p.nome, nv: p.nivel, sp: p.sprite, cs: p.casa, caiu: p.morreuEm != null, dano: Math.round(p.danoCausado) })),
+      pks: l.pokemons.map((p) => ({
+        n: p.nome, nv: p.nivel, sp: p.sprite, cs: p.casa, caiu: p.morreuEm != null, dano: Math.round(p.danoCausado),
+        pid: p.pid ?? undefined, pas: p.habilidade ?? undefined, hp: p.hpMax || undefined,
+      })),
     })),
-    versao: 3,
+    versao: 4,
     meuG: a.meuG,
     torneio: reg.torneio ?? null,
   };

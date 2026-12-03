@@ -43,11 +43,11 @@
   // ---------- dados
   let { pkhIndice: indice = [], pkhTorneios: torneiosSalvos = {} } = await chrome.storage.local.get(['pkhIndice', 'pkhTorneios']);
   // índices de versões antigas não têm os sprites: refaz uma vez
-  const velhos = indice.filter((m) => (m.versao ?? 0) < 3);
+  const velhos = indice.filter((m) => (m.versao ?? 0) < 4);
   if (velhos.length) {
     const regs = await chrome.storage.local.get(velhos.map((m) => `pkhRp:${m.id}`));
     indice = indice.map((m) => {
-      const reg = (m.versao ?? 0) < 3 && regs[`pkhRp:${m.id}`];
+      const reg = (m.versao ?? 0) < 4 && regs[`pkhRp:${m.id}`];
       try { return reg ? pkhMetaDoReplay(reg) : m; } catch { return m; }
     });
     await chrome.storage.local.set({ pkhIndice: indice });
@@ -207,7 +207,7 @@
     const marcos = mudancasDeTime(pts);
     const htmlMarcos = marcos.map((mc, k) => {
       const xm = (x(mc.i - 1) + x(mc.i)) / 2;
-      return `<g class="marco">
+      return `<g class="marco${mc.soNivel ? ' nivel' : ''}">
         <line x1="${xm.toFixed(1)}" x2="${xm.toFixed(1)}" y1="${topo - 6}" y2="${H - base}" class="ml"/>
         <path d="M${xm.toFixed(1)} ${topo - 16} l6 6 l-6 6 l-6 -6 Z" class="mi"/>
         <rect x="${(xm - 9).toFixed(1)}" y="${topo - 19}" width="18" height="18" data-marco="${k}" class="mh"/>
@@ -230,7 +230,7 @@
         ${htmlMarcos}
       </svg>
       <div class="dica-graf" hidden></div>
-      ${marcos.length ? `<div class="leg-marco"><i></i>mudança no time · passe o mouse para ver o que mudou e como foi antes e depois</div>` : ''}
+      ${marcos.length ? `<div class="leg-marco"><i></i>mudança no time <i class="az"></i>time mais forte (nível/HP) · passe o mouse para ver o que mudou e como foi antes e depois</div>` : ''}
     </div>`;
   }
   let graficoAtual = null;
@@ -239,6 +239,10 @@
   // saiu e quem mudou de casa. Para cada mudança, o desempenho até a próxima
   // (e no trecho de antes), para dar para ver se a subida foi a troca ou sorte.
   const NOME_FILEIRA = ['1ª fileira (frente)', '2ª fileira', '3ª fileira', '4ª fileira', '5ª fileira (fundo)'];
+  // Compara o seu time de cada ranqueada com o da anterior, usando o que o
+  // replay guarda de cada Pokémon: quem é (id), espécie, casa, habilidade,
+  // nível e HP máximo.
+  const nomeHab = (id) => (typeof PKH_PASSIVAS !== 'undefined' && PKH_PASSIVAS[id]?.nome) || id;
   function mudancasDeTime(pts) {
     const timeDe = (m) => pksDoLado(m.lados?.[m.meuG]).filter((p) => p.cs != null);
     const marcos = [];
@@ -246,16 +250,42 @@
       const antes = timeDe(pts[i - 1]);
       const depois = timeDe(pts[i]);
       if (!antes.length || !depois.length) continue;
-      const nomesA = new Map(antes.map((p) => [p.n, p]));
-      const nomesD = new Map(depois.map((p) => [p.n, p]));
-      const entrou = depois.filter((p) => !nomesA.has(p.n)).map((p) => p.n);
-      const saiu = antes.filter((p) => !nomesD.has(p.n)).map((p) => p.n);
-      const moveu = depois.filter((p) => nomesA.has(p.n) && nomesA.get(p.n).cs !== p.cs).map((p) => {
-        const de = PKH_CASAS[nomesA.get(p.n).cs]?.fileira;
-        const para = PKH_CASAS[p.cs]?.fileira;
-        return de === para || de == null || para == null ? `${p.n} mudou de casa` : `${p.n}: ${NOME_FILEIRA[de]} → ${NOME_FILEIRA[para]}`;
-      });
-      if (entrou.length || saiu.length || moveu.length) marcos.push({ i, entrou, saiu, moveu });
+      // casa cada Pokémon de depois com o de antes: pelo id do Pokémon quando
+      // o replay tem, senão pela espécie
+      const comId = depois.every((p) => p.pid != null) && antes.every((p) => p.pid != null);
+      const chaveP = (p) => (comId ? `id:${p.pid}` : `n:${p.n}`);
+      const mapaA = new Map(antes.map((p) => [chaveP(p), p]));
+      const mapaD = new Map(depois.map((p) => [chaveP(p), p]));
+      const entrou = depois.filter((p) => !mapaA.has(chaveP(p)));
+      const saiu = antes.filter((p) => !mapaD.has(chaveP(p)));
+      const linhas = [];
+      // mesma espécie trocando de Pokémon (outro indivíduo)
+      for (const e of [...entrou]) {
+        const k = saiu.findIndex((x) => x.n === e.n);
+        if (k >= 0) {
+          const s0 = saiu.splice(k, 1)[0];
+          entrou.splice(entrou.indexOf(e), 1);
+          linhas.push({ t: 'm', txt: `${e.n}: trocou por outro (Nv ${fmt(s0.nv ?? 0)} → ${fmt(e.nv ?? 0)})` });
+        }
+      }
+      for (const p of entrou) linhas.push({ t: 'e', txt: `${p.n}${p.nv ? ` (Nv ${fmt(p.nv)})` : ''} entrou` });
+      for (const p of saiu) linhas.push({ t: 's', txt: `${p.n} saiu` });
+      for (const p of depois) {
+        const a = mapaA.get(chaveP(p));
+        if (!a) continue;
+        if (a.cs !== p.cs) {
+          const de = PKH_CASAS[a.cs]?.fileira;
+          const para = PKH_CASAS[p.cs]?.fileira;
+          linhas.push({ t: 'm', txt: de === para || de == null || para == null ? `${p.n} mudou de casa` : `${p.n}: ${NOME_FILEIRA[de]} → ${NOME_FILEIRA[para]}` });
+        }
+        if ((a.pas ?? null) !== (p.pas ?? null) && (a.pas || p.pas)) {
+          linhas.push({ t: 'm', txt: `${p.n}: habilidade ${a.pas ? nomeHab(a.pas) : 'nenhuma'} → ${p.pas ? nomeHab(p.pas) : 'nenhuma'}` });
+        }
+        // nível ou HP que subiram bastante (o resto é o crescimento normal do idle)
+        if (a.nv && p.nv && p.nv >= a.nv * 1.1 && p.nv - a.nv >= 5) linhas.push({ t: 'n', txt: `${p.n}: Nv ${fmt(a.nv)} → ${fmt(p.nv)}` });
+        else if (a.hp && p.hp && p.hp >= a.hp * 1.1 && p.nv === a.nv) linhas.push({ t: 'n', txt: `${p.n}: HP ${fmt(a.hp)} → ${fmt(p.hp)}` });
+      }
+      if (linhas.length) marcos.push({ i, linhas, soNivel: linhas.every((l) => l.t === 'n') });
     }
     const trecho = (de, ate) => {
       const t = pts.slice(de, ate);
@@ -271,14 +301,11 @@
     return marcos;
   }
   function htmlMarco(mc) {
-    const lista = [
-      ...mc.entrou.map((n) => `<div class="mud e">＋ ${esc(n)} entrou</div>`),
-      ...mc.saiu.map((n) => `<div class="mud s">− ${esc(n)} saiu</div>`),
-      ...mc.moveu.map((t) => `<div class="mud m">⇄ ${esc(t)}</div>`),
-    ].join('');
+    const ico = { e: '＋', s: '−', m: '⇄', n: '↑' };
+    const lista = mc.linhas.map((l) => `<div class="mud ${l.t}">${ico[l.t]} ${esc(l.txt)}</div>`).join('');
     const lin = (t, rot) => `<div class="tr"><span>${rot}</span><b class="${(t.wr ?? 0) >= 50 ? 'verde' : 'verm'}">${t.wr ?? '–'}${t.wr != null ? '%' : ''}</b><span>${t.v}V ${t.d}D</span><b class="${t.pts >= 0 ? 'verde' : 'verm'}">${t.pts > 0 ? '+' : ''}${fmt(t.pts)} pts</b></div>`;
     const dt = new Date(mc.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    return `<div class="mt">Mudança no time · ${dt}</div>${lista}<div class="trechos">${lin(mc.antes, `Antes (${mc.antes.n})`)}${lin(mc.depois, `Depois (${mc.depois.n})`)}</div>`;
+    return `<div class="mt">${mc.soNivel ? 'Time mais forte' : 'Mudança no time'} · ${dt}</div>${lista}<div class="trechos">${lin(mc.antes, `Antes (${mc.antes.n})`)}${lin(mc.depois, `Depois (${mc.depois.n})`)}</div>`;
   }
 
   // ---- formações (comum.js)
