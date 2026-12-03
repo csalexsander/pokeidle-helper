@@ -1,4 +1,4 @@
-/* global PKH_CATEGORIAS, pkhMetaDoReplay, pkhRotuloElo, pkhFormacoes, pkhTabuleiroHtml */
+/* global PKH_CATEGORIAS, PKH_CASAS, pkhMetaDoReplay, pkhRotuloElo, pkhFormacoes, pkhTabuleiroHtml */
 (async () => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -163,7 +163,7 @@
     const H = 240;
     const esq = 44;
     const dir = 46;
-    const topo = 12;
+    const topo = 24;
     const base = 20;
     const ys = pts.map((m) => m.pontos);
     let min = Math.min(...ys);
@@ -185,7 +185,17 @@
       const larg = (W - esq - dir) / (pts.length - 1);
       return `<rect x="${(x(i) - larg / 2).toFixed(1)}" y="0" width="${larg.toFixed(1)}" height="${H}" data-i="${i}" class="alvo"/>`;
     }).join('');
-    graficoAtual = { pts, x, y };
+    // marcadores de mudança de time/formação entre uma ranqueada e a seguinte
+    const marcos = mudancasDeTime(pts);
+    const htmlMarcos = marcos.map((mc, k) => {
+      const xm = (x(mc.i - 1) + x(mc.i)) / 2;
+      return `<g class="marco">
+        <line x1="${xm.toFixed(1)}" x2="${xm.toFixed(1)}" y1="${topo - 6}" y2="${H - base}" class="ml"/>
+        <path d="M${xm.toFixed(1)} ${topo - 16} l6 6 l-6 6 l-6 -6 Z" class="mi"/>
+        <rect x="${(xm - 9).toFixed(1)}" y="${topo - 19}" width="18" height="18" data-marco="${k}" class="mh"/>
+      </g>`;
+    }).join('');
+    graficoAtual = { pts, x, y, marcos };
     return `<div class="grafico">
       <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
         <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8b6cf0" stop-opacity=".35"/><stop offset="1" stop-color="#8b6cf0" stop-opacity="0"/></linearGradient></defs>
@@ -199,11 +209,58 @@
         <text x="${W - dir}" y="${H - 4}" class="gt" text-anchor="end">${data(ult)}</text>
         <line class="mira" x1="0" x2="0" y1="${topo}" y2="${H - base}" style="display:none"/>
         ${alvos}
+        ${htmlMarcos}
       </svg>
       <div class="dica-graf" hidden></div>
     </div>`;
   }
   let graficoAtual = null;
+
+  // Compara o seu time de uma partida com o da anterior: quem entrou, quem
+  // saiu e quem mudou de casa. Para cada mudança, o desempenho até a próxima
+  // (e no trecho de antes), para dar para ver se a subida foi a troca ou sorte.
+  const NOME_FILEIRA = ['1ª fileira (frente)', '2ª fileira', '3ª fileira', '4ª fileira', '5ª fileira (fundo)'];
+  function mudancasDeTime(pts) {
+    const timeDe = (m) => pksDoLado(m.lados?.[m.meuG]).filter((p) => p.cs != null);
+    const marcos = [];
+    for (let i = 1; i < pts.length; i++) {
+      const antes = timeDe(pts[i - 1]);
+      const depois = timeDe(pts[i]);
+      if (!antes.length || !depois.length) continue;
+      const nomesA = new Map(antes.map((p) => [p.n, p]));
+      const nomesD = new Map(depois.map((p) => [p.n, p]));
+      const entrou = depois.filter((p) => !nomesA.has(p.n)).map((p) => p.n);
+      const saiu = antes.filter((p) => !nomesD.has(p.n)).map((p) => p.n);
+      const moveu = depois.filter((p) => nomesA.has(p.n) && nomesA.get(p.n).cs !== p.cs).map((p) => {
+        const de = PKH_CASAS[nomesA.get(p.n).cs]?.fileira;
+        const para = PKH_CASAS[p.cs]?.fileira;
+        return de === para || de == null || para == null ? `${p.n} mudou de casa` : `${p.n}: ${NOME_FILEIRA[de]} → ${NOME_FILEIRA[para]}`;
+      });
+      if (entrou.length || saiu.length || moveu.length) marcos.push({ i, entrou, saiu, moveu });
+    }
+    const trecho = (de, ate) => {
+      const t = pts.slice(de, ate);
+      const v = t.filter((m) => m.resultado === 'vitoria').length;
+      const d = t.filter((m) => m.resultado === 'derrota').length;
+      return { n: t.length, v, d, wr: v + d ? Math.round((v / (v + d)) * 100) : null, pts: t.reduce((s2, m) => s2 + (m.delta ?? 0), 0) };
+    };
+    marcos.forEach((mc, k) => {
+      mc.depois = trecho(mc.i, marcos[k + 1]?.i ?? pts.length);
+      mc.antes = trecho(marcos[k - 1]?.i ?? 0, mc.i);
+      mc.quando = quando(pts[mc.i]);
+    });
+    return marcos;
+  }
+  function htmlMarco(mc) {
+    const lista = [
+      ...mc.entrou.map((n) => `<div class="mud e">＋ ${esc(n)} entrou</div>`),
+      ...mc.saiu.map((n) => `<div class="mud s">− ${esc(n)} saiu</div>`),
+      ...mc.moveu.map((t) => `<div class="mud m">⇄ ${esc(t)}</div>`),
+    ].join('');
+    const lin = (t, rot) => `<div class="tr"><span>${rot}</span><b class="${(t.wr ?? 0) >= 50 ? 'verde' : 'verm'}">${t.wr ?? '–'}${t.wr != null ? '%' : ''}</b><span>${t.v}V ${t.d}D</span><b class="${t.pts >= 0 ? 'verde' : 'verm'}">${t.pts > 0 ? '+' : ''}${fmt(t.pts)} pts</b></div>`;
+    const dt = new Date(mc.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `<div class="mt">Mudança no time · ${dt}</div>${lista}<div class="trechos">${lin(mc.antes, `Antes (${mc.antes.n})`)}${lin(mc.depois, `Depois (${mc.depois.n})`)}</div>`;
+  }
 
   // ---- formações (comum.js)
   const formacoes = pkhFormacoes;
@@ -416,6 +473,22 @@
     const caixa = document.querySelector('.dica-graf');
     const mira = document.querySelector('.mira');
     if (!caixa || !graficoAtual) return;
+    const marco = e.target.closest?.('rect[data-marco]');
+    if (marco) {
+      const mc = graficoAtual.marcos[Number(marco.dataset.marco)];
+      caixa.innerHTML = htmlMarco(mc);
+      caixa.classList.add('larga');
+      const svgEl = marco.ownerSVGElement;
+      const graf = svgEl.parentElement.getBoundingClientRect();
+      const r = marco.getBoundingClientRect();
+      caixa.hidden = false;
+      const larg = caixa.offsetWidth;
+      caixa.style.left = `${Math.min(Math.max(r.left - graf.left + r.width / 2 - larg / 2, 0), graf.width - larg)}px`;
+      caixa.style.top = `${r.bottom - graf.top + 6}px`;
+      if (mira) mira.style.display = 'none';
+      return;
+    }
+    caixa.classList.remove('larga');
     if (!alvo) { caixa.hidden = true; if (mira) mira.style.display = 'none'; return; }
     const i = Number(alvo.dataset.i);
     const m = graficoAtual.pts[i];

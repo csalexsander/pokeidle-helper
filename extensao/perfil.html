@@ -66,6 +66,18 @@
     .grafico .vt { font: 900 13px system-ui, sans-serif; } .grafico .vt.sobe { fill: var(--v); } .grafico .vt.desce { fill: var(--d); }
     .grafico .alvo { fill: transparent; cursor: pointer; }
     .grafico .mira { stroke: #ffffff30; }
+    .grafico .ml { stroke: #ffb84d; stroke-opacity: .45; stroke-dasharray: 2 3; }
+    .grafico .mi { fill: #ffb84d; stroke: #120d1c; stroke-width: 1.5; }
+    .grafico .mh { fill: transparent; cursor: help; }
+    .grafico .marco:hover .mi { fill: #ffd84d; }
+    .grafico .marco:hover .ml { stroke-opacity: 1; }
+    .dica-graf.larga { white-space: normal; width: 260px; padding: 10px 12px; z-index: 5; }
+    .dica-graf .mt { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #ffb84d; margin-bottom: 6px; }
+    .dica-graf .mud { font-size: 12px; margin: 2px 0; }
+    .dica-graf .mud.e { color: var(--v); } .dica-graf .mud.s { color: var(--d); } .dica-graf .mud.m { color: #cfc4ea; }
+    .dica-graf .trechos { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--linha); display: grid; gap: 3px; }
+    .dica-graf .tr { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; font-size: 11px; align-items: baseline; }
+    .dica-graf .tr span { color: var(--mudo); }
     .dica-graf { position: absolute; pointer-events: none; background: #120d1c; border: 1px solid var(--borda); border-radius: 9px; padding: 6px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 8px 20px #0008; }
     .dica-graf span { color: var(--mudo); font-size: 11px; }
 
