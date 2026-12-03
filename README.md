@@ -23,7 +23,7 @@ Extensão de navegador para o [pokeidle.io](https://pokeidle.io). Ajuda na hunt 
 | [Torneios](#torneios) | a sua campanha e a chave de cada torneio |
 | [Simulador](#simulador-de-pvp) | chance de vitória do seu time contra quem você já enfrentou |
 
-Tudo roda no seu navegador. A extensão só lê o que o jogo já manda, não joga por você e não envia nada para fora ([privacidade](https://csalexsander.github.io/pokeidle-helper/privacidade.html)).
+Tudo roda no seu navegador. A extensão só lê o que o jogo já manda, não joga por você e não envia nada para fora ([como funciona e regras](https://csalexsander.github.io/pokeidle-helper/legal.html) · [privacidade](https://csalexsander.github.io/pokeidle-helper/privacidade.html)).
 
 ---
 

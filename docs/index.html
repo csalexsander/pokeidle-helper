@@ -7,10 +7,10 @@
 <meta name="description" content="Extensão gratuita para o pokeidle.io: o melhor Pokémon da zona, replays de PvP, perfil e simulador.">
 <link rel="icon" href="icone.png">
 <style>
-:root { --fundo:#181224; --cartao:#221a33; --borda:#3a2d55; --texto:#ece6f7; --mudo:#8f80b3; --roxo:#6b4fa3; --link:#b8a9ff; color-scheme:dark; }
+:root { --fundo:#181224; --cartao:#221a33; --borda:#3a2d55; --texto:#ece6f7; --mudo:#8f80b3; --suave:#c9bfe0; --roxo:#6b4fa3; --link:#b8a9ff; --verde:#5fd38d; color-scheme:dark; }
 * { box-sizing:border-box; }
-html { scroll-behavior:smooth; }
-body { margin:0; background:var(--fundo); color:var(--texto); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+html { scroll-behavior:smooth; scroll-padding-top:20px; }
+body { margin:0; background:var(--fundo); color:var(--texto); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
 a { color:var(--link); text-decoration:none; }
 img { display:block; max-width:100%; height:auto; }
 .pag { max-width:1120px; margin:0 auto; padding:0 24px; }
@@ -20,12 +20,12 @@ img { display:block; max-width:100%; height:auto; }
 .barra b { font-size:15px; }
 .barra nav { margin-left:auto; display:flex; gap:22px; font-size:14px; }
 .barra nav a { color:var(--mudo); }
-.barra nav a:hover { color:var(--texto); }
+.barra nav a:hover, .barra nav a.ativo { color:var(--texto); }
 
-.hero { display:grid; grid-template-columns:1.05fr .95fr; gap:48px; align-items:center; padding:56px 0 96px; }
+.hero { display:grid; grid-template-columns:1.05fr .95fr; gap:48px; align-items:center; padding:48px 0 80px; }
 .hero h1 { font-size:clamp(34px,5vw,54px); line-height:1.05; letter-spacing:-.025em; margin:0 0 18px; }
 .hero h1 span { color:var(--link); }
-.hero p { font-size:18px; color:#c9bfe0; margin:0 0 28px; max-width:30em; }
+.hero p { font-size:18px; color:var(--suave); margin:0 0 28px; max-width:30em; }
 .bts { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
 .bt { display:inline-flex; align-items:center; gap:8px; padding:12px 20px; border-radius:10px; background:var(--roxo); color:#fff; font-weight:600; font-size:15px; }
 .bt:hover { filter:brightness(1.12); }
@@ -37,26 +37,43 @@ img { display:block; max-width:100%; height:auto; }
 .vitrine .b { left:0; top:70px; transform:rotate(-4deg); opacity:.9; }
 .vitrine::before { content:''; position:absolute; inset:10% 5%; background:radial-gradient(closest-side,#6b4fa366,transparent); filter:blur(30px); }
 
-.rec { padding:88px 0; border-top:1px solid #ffffff0d; }
-.rec .cab { max-width:620px; margin:0 auto 44px; text-align:center; }
-.rec h2 { font-size:clamp(26px,3.4vw,36px); letter-spacing:-.02em; line-height:1.15; margin:0 0 12px; }
-.rec .cab p { color:#c9bfe0; font-size:17px; margin:0; }
-.selo { display:inline-block; font-size:12px; color:var(--link); border:1px solid #b8a9ff44; border-radius:99px; padding:3px 10px; margin-top:14px; }
+.ganhos { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--borda); border:1px solid var(--borda); border-radius:16px; overflow:hidden; margin-bottom:24px; }
+.ganhos div { background:var(--cartao); padding:20px 22px; }
+.ganhos b { display:block; font-size:15px; margin-bottom:4px; }
+.ganhos span { color:var(--mudo); font-size:14px; }
+
+.area { padding:96px 0 40px; border-top:1px solid #ffffff0d; margin-top:56px; }
+.area > .cab { max-width:640px; margin:0 0 8px; }
+.rotulo { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--link); font-weight:600; }
+.area h2 { font-size:clamp(28px,3.8vw,40px); letter-spacing:-.02em; line-height:1.12; margin:8px 0 12px; }
+.area .cab p { color:var(--suave); font-size:17px; margin:0; }
+
+.fn { display:grid; grid-template-columns:1fr 1fr; gap:56px; align-items:center; padding:56px 0; }
+.fn + .fn { border-top:1px dashed #ffffff12; }
+.fn.inv .txt { order:2; }
+.fn h3 { font-size:24px; letter-spacing:-.01em; margin:0 0 10px; }
+.fn .txt > p { color:var(--suave); margin:0 0 18px; }
+.qv { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+.qv li { position:relative; padding-left:28px; color:var(--texto); font-size:15px; }
+.qv li::before { content:''; position:absolute; left:0; top:3px; width:18px; height:18px; border-radius:50%; background:#5fd38d22 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%235fd38d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat; }
+.qv li span { color:var(--mudo); }
+.selo { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--verde); background:#5fd38d14; border:1px solid #5fd38d40; border-radius:99px; padding:4px 11px; margin-bottom:14px; }
+.nota { margin-top:18px; padding:12px 14px; border-left:3px solid var(--roxo); background:#ffffff06; border-radius:0 8px 8px 0; font-size:14px; color:var(--suave); }
+
 .tela { border-radius:14px; overflow:hidden; box-shadow:0 30px 70px -30px #000d, 0 0 0 1px var(--borda); background:var(--cartao); }
-.dupla { display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; }
-.paineis { display:flex; gap:20px; justify-content:center; align-items:flex-start; }
-.paineis .tela { width:300px; }
-.paineis .tela:nth-child(2) { margin-top:48px; }
-.corte { max-height:620px; }
-.corte img { width:100%; }
+.vis { display:flex; justify-content:center; }
+.vis .tela.painel { width:300px; }
+.par { display:flex; gap:18px; justify-content:center; align-items:flex-start; }
+.par .tela { width:260px; }
+.par .tela:nth-child(2) { margin-top:40px; }
+.corte { max-height:560px; }
 
-.mini { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
-.mini > div { background:var(--cartao); border:1px solid var(--borda); border-radius:16px; padding:28px 28px 0; overflow:hidden; }
-.mini h3 { font-size:21px; margin:0 0 6px; letter-spacing:-.01em; }
-.mini p { color:#c9bfe0; margin:0 0 22px; font-size:15px; }
-.mini .tela { border-radius:10px 10px 0 0; max-height:300px; }
+.grade { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; padding:8px 0 32px; }
+.grade div { background:var(--cartao); border:1px solid var(--borda); border-radius:14px; padding:20px; }
+.grade b { display:block; margin-bottom:6px; font-size:15px; }
+.grade p { margin:0; color:var(--mudo); font-size:14px; }
 
-.inst { padding:88px 0; border-top:1px solid #ffffff0d; text-align:center; }
+.inst { padding:88px 0; border-top:1px solid #ffffff0d; margin-top:56px; text-align:center; }
 .inst h2 { font-size:clamp(26px,3.4vw,36px); letter-spacing:-.02em; margin:0 0 28px; }
 .passos { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin:0 0 28px; padding:0; list-style:none; counter-reset:p; }
 .passos li { background:var(--cartao); border:1px solid var(--borda); border-radius:99px; padding:8px 16px 8px 8px; font-size:14px; display:flex; align-items:center; gap:10px; }
@@ -66,18 +83,24 @@ code { background:#0005; padding:1px 6px; border-radius:5px; font-size:13px; }
 footer { border-top:1px solid #ffffff0d; padding:28px 0 40px; color:var(--mudo); font-size:13px; display:flex; gap:16px; flex-wrap:wrap; justify-content:space-between; }
 footer a { color:var(--mudo); text-decoration:underline; }
 
-@media (max-width:860px) {
-  .hero { grid-template-columns:1fr; padding:24px 0 64px; }
+@media (max-width:900px) {
+  .hero { grid-template-columns:1fr; padding:24px 0 56px; }
   .vitrine { height:auto; display:flex; gap:12px; align-items:flex-start; }
   .vitrine img { position:static; width:50%; transform:none; opacity:1; }
   .vitrine::before { display:none; }
-  .dupla, .mini { grid-template-columns:1fr; }
-  .barra nav { display:none; }
-  .rec, .inst { padding:64px 0; }
+  .ganhos { grid-template-columns:1fr 1fr; }
+  .fn { grid-template-columns:1fr; gap:28px; padding:40px 0; }
+  .fn.inv .txt { order:0; }
+  .grade { grid-template-columns:1fr 1fr; }
+  .barra nav { gap:14px; }
+  .barra nav .opc { display:none; }
+  .area { padding-top:64px; margin-top:32px; }
 }
-@media (max-width:520px) {
-  .paineis .tela:nth-child(2) { display:none; }
-  .mini > div { padding:22px 20px 0; }
+@media (max-width:560px) {
+  .ganhos, .grade { grid-template-columns:1fr; }
+  .par .tela { width:46%; }
+  .par .tela:nth-child(2) { margin-top:24px; }
+  .barra nav { display:none; }
 }
 </style>
 </head>
@@ -91,6 +114,8 @@ footer a { color:var(--mudo); text-decoration:underline; }
     <a href="#hunt">Hunt</a>
     <a href="#pvp">PvP</a>
     <a href="#simulador">Simulador</a>
+    <a class="opc" href="#controle">Seus dados</a>
+    <a href="legal.html">Legal</a>
     <a href="#instalar">Instalar</a>
   </nav>
 </div>
@@ -98,7 +123,7 @@ footer a { color:var(--mudo); text-decoration:underline; }
 <section class="hero">
   <div>
     <h1>Menos chute,<br><span>mais vitória</span> no pokeidle.io.</h1>
-    <p>Uma extensão gratuita que mostra o melhor Pokémon da sua party para cada zona e guarda todo o seu PvP.</p>
+    <p>Uma extensão gratuita que indica o melhor Pokémon da sua party para cada zona, guarda todo o seu PvP e testa o seu time antes de você mexer nele.</p>
     <div class="bts">
       <a class="bt" href="https://github.com/csalexsander/pokeidle-helper/releases/latest/download/pokeidle-helper.zip">Baixar grátis</a>
       <a class="bt sec" href="https://github.com/csalexsander/pokeidle-helper">GitHub</a>
@@ -107,61 +132,204 @@ footer a { color:var(--mudo); text-decoration:underline; }
   </div>
   <div class="vitrine">
     <img class="b" src="5-replays.png" width="800" height="729" alt="Replays de PvP">
-    <img class="a" src="2-troca.png" width="544" height="740" alt="Painel com o melhor Pokémon da zona">
+    <img class="a" src="2-troca.png" width="544" height="740" alt="Painel indicando o melhor Pokémon da zona">
   </div>
 </section>
 
-<section class="rec" id="hunt">
+<div class="ganhos">
+  <div><b>Sem tabela de tipos aberta</b><span>Fraquezas e a melhor escolha aparecem sozinhas.</span></div>
+  <div><b>Nenhuma partida perdida</b><span>Todo PvP fica salvo para rever quando quiser.</span></div>
+  <div><b>Teste antes de gastar</b><span>Veja se o nível ou o Z-move muda alguma coisa.</span></div>
+  <div><b>Só no seu navegador</b><span>Não joga por você e não envia seus dados.</span></div>
+</div>
+
+<!-- ============ HUNT ============ -->
+<section class="area" id="hunt">
   <div class="cab">
-    <h2>O Pokémon certo para cada zona</h2>
-    <p>O painel compara a sua party com os Pokémon da área e indica quem vence mais rápido sem cair.</p>
-    <span class="selo">Também na Torre, onde não tem poção</span>
+    <span class="rotulo">Hunt</span>
+    <h2>Painel de batalha</h2>
+    <p>Fica no canto do jogo e responde a pergunta de toda zona nova: quem eu coloco aqui?</p>
   </div>
-  <div class="paineis">
-    <div class="tela"><img src="3-torre.png" width="544" height="1022" alt="Painel na Torre" loading="lazy"></div>
-    <div class="tela"><img src="1-recomendado.png" width="544" height="800" alt="Aviso quando ninguém aguenta" loading="lazy"></div>
+
+  <div class="fn">
+    <div class="txt">
+      <span class="selo">Indicação com inteligência</span>
+      <h3>O mais forte na situação certa</h3>
+      <p>O painel olha fraquezas e forças, mas não para aí. Ele faz a conta do dano com nível, ataque, defesa e HP dos dois lados e indica quem vence mais rápido sem cair.</p>
+      <ul class="qv">
+        <li>Mostra quantos golpes leva para derrubar e quantos aguenta</li>
+        <li>Diz com quem trocar, ou avisa que o melhor já está em campo</li>
+        <li>Só indica quem aguenta a luta</li>
+      </ul>
+      <div class="nota">Aqui o Blastoise tem vantagem de tipo contra o Charizard, mas no nível 60 não aguenta. O Abomasnow nível 1.000 derruba em um golpe. Nem sempre quem ganha na tipagem ganha a luta.</div>
+    </div>
+    <div class="vis"><div class="tela painel"><img src="2-troca.png" width="544" height="740" alt="Abomasnow indicado contra Charizard" loading="lazy"></div></div>
+  </div>
+
+  <div class="fn inv">
+    <div class="txt">
+      <span class="selo">Tipagem na hora</span>
+      <h3>Fraquezas de cada espécie da zona</h3>
+      <p>Assim que você entra na hunt, o painel lista as espécies da área com o que bate forte nelas, o que elas resistem e as imunidades.</p>
+      <ul class="qv">
+        <li>4× em destaque e 0× marcado como imune</li>
+        <li>Espécies com a mesma tipagem ficam juntas</li>
+        <li>O resto da party com <span>✓ ~N golpes</span>, <span>apertado</span> ou <span>✗ não aguenta</span></li>
+      </ul>
+    </div>
+    <div class="vis"><div class="tela painel"><img src="1-recomendado.png" width="544" height="740" alt="Blastoise indicado contra Camerupt" loading="lazy"></div></div>
+  </div>
+
+  <div class="fn">
+    <div class="txt">
+      <span class="selo">Torre e zonas difíceis</span>
+      <h3>Sem poção, a conta muda</h3>
+      <p>Na Torre quem cai não volta. O painel usa o HP de agora e mostra de quantos adversários seguidos cada um dá conta. Se ninguém aguenta uma zona, o cartão fica laranja antes de você perder tempo nela.</p>
+      <ul class="qv">
+        <li>Recomendação para cada andar, com o HP atual</li>
+        <li>Aviso quando nenhum Pokémon da party vence</li>
+        <li>Números que se ajustam sozinhos com o dano real</li>
+      </ul>
+    </div>
+    <div class="par">
+      <div class="tela"><img src="3-torre.png" width="544" height="1022" alt="Painel na Torre" loading="lazy"></div>
+      <div class="tela"><img src="4-alerta.png" width="544" height="730" alt="Aviso de que ninguém aguenta" loading="lazy"></div>
+    </div>
+  </div>
+
+  <div class="grade">
+    <div><b>Fica onde você quiser</b><p>Arraste pelo título. Minimize ou deixe só a recomendação.</p></div>
+    <div><b>Some e volta</b><p>Feche no ✕ e abra de novo com Alt+Shift+P.</p></div>
+    <div><b>Tudo pelo jogo</b><p>A engrenagem ⚙ abre perfil, replays e simulador sem sair da partida.</p></div>
   </div>
 </section>
 
-<section class="rec" id="pvp">
+<!-- ============ PVP ============ -->
+<section class="area" id="pvp">
   <div class="cab">
-    <h2>Todo o seu PvP, gravado</h2>
-    <p>Cada partida fica salva sozinha. Assista de novo quando quiser, sem abrir o jogo.</p>
+    <span class="rotulo">PvP</span>
+    <h2>Todo o seu PvP, gravado e explicado</h2>
+    <p>Cada partida fica salva sozinha. Depois é só abrir, filtrar e entender o que aconteceu.</p>
   </div>
-  <div class="dupla">
-    <div class="tela"><img src="5-replays.png" width="800" height="729" alt="Lista de replays" loading="lazy"></div>
+
+  <div class="fn">
+    <div class="txt">
+      <span class="selo">Sem fazer nada</span>
+      <h3>Replays salvos automaticamente</h3>
+      <p>Ranqueado, amistoso, guerra de guild, ginásio, campeonato, showdown e torneio. Um aviso rápido no jogo confirma cada partida salva.</p>
+      <ul class="qv">
+        <li>Agrupados por dia, com resultado, pontos e os dois times</li>
+        <li>Filtre por modo, oponente e até 5 Pokémon, no seu time ou no dele</li>
+        <li><span>Time fechado</span> mostra só as partidas em que o mesmo time tinha todos</li>
+        <li>Exporte, importe e copie qualquer partida</li>
+      </ul>
+    </div>
+    <div class="tela"><img src="10-filtros.png" width="800" height="728" alt="Replays com filtro de Pokémon" loading="lazy"></div>
+  </div>
+
+  <div class="fn inv">
+    <div class="txt">
+      <span class="selo">Sem abrir o jogo</span>
+      <h3>Player de replays</h3>
+      <p>O tabuleiro do PvP quadro a quadro, com os Pokémon andando e o dano subindo de cada alvo.</p>
+      <ul class="qv">
+        <li>De 0,5× a 8×, com atalhos de teclado</li>
+        <li>Registro clicável: toque num abate e o player pula até ele</li>
+        <li>Passivas, curas, esquivas e estados na tela</li>
+        <li>Elo e pontos dos dois jogadores</li>
+      </ul>
+    </div>
     <div class="tela"><img src="8-player.png" width="800" height="728" alt="Player de replays" loading="lazy"></div>
   </div>
-</section>
 
-<section class="rec">
-  <div class="cab">
-    <h2>Seu desempenho numa página</h2>
-    <p>Elo, evolução no ranqueado, formações que mais rendem e quem mais te vence.</p>
+  <div class="fn">
+    <div class="txt">
+      <span class="selo">Entenda a derrota</span>
+      <h3>Resumo de cada partida</h3>
+      <p>Embaixo do player fica o que importa: quem causou e quem aguentou o dano, a ordem dos abates, a efetividade dos golpes e os maiores golpes.</p>
+      <ul class="qv">
+        <li>Observações prontas, como "78% dos seus ataques foram pouco efetivos"</li>
+        <li><span>Copiar para IA</span> leva a partida em texto, com o pedido de análise, para o ChatGPT, Claude ou Gemini</li>
+      </ul>
+    </div>
+    <div class="tela corte"><img src="9-resumo-player.png" width="1200" height="1680" alt="Resumo da partida" loading="lazy"></div>
   </div>
-  <div class="tela corte"><img src="11-perfil.png" width="1100" height="1401" alt="Perfil de PvP" loading="lazy"></div>
-</section>
 
-<section class="rec" id="simulador">
-  <div class="cab">
-    <h2>Teste o time antes de mexer</h2>
-    <p>Mude casas, nível, Z-move, mega e refino, veja a chance de vitória mudar e assista a partida simulada.</p>
+  <div class="fn inv">
+    <div class="txt">
+      <span class="selo">Tudo numa página</span>
+      <h3>Perfil de PvP</h3>
+      <p>Elo, posição, sequência e a evolução no ranqueado, com cada mudança de time marcada no gráfico.</p>
+      <ul class="qv">
+        <li>% de vitórias antes e depois de cada troca no time</li>
+        <li>Formações que mais rendem, cada uma com página própria</li>
+        <li>Seus maiores fregueses e quem mais te vence</li>
+        <li>Filtro por período e por modo</li>
+      </ul>
+    </div>
+    <div class="tela corte"><img src="11-perfil.png" width="1100" height="1401" alt="Perfil de PvP" loading="lazy"></div>
   </div>
-  <div class="tela corte"><img src="13-simulador.png" width="1100" height="1340" alt="Simulador de PvP" loading="lazy"></div>
-</section>
 
-<section class="rec">
-  <div class="mini">
-    <div>
+  <div class="fn">
+    <div class="txt">
+      <span class="selo">Até milhares de jogadores</span>
       <h3>Torneios</h3>
-      <p>A sua campanha e a chave inteira, com o replay de cada partida.</p>
-      <div class="tela"><img src="12-torneio.png" width="1100" height="880" alt="Torneio" loading="lazy"></div>
+      <p>A sua campanha em ordem, com placar, a queda para os perdedores e a colocação final, e a chave do jeito que você quiser ver.</p>
+      <ul class="qv">
+        <li>Só o seu caminho, top 8, 16, 32 ou a chave inteira</li>
+        <li>Assista as partidas salvas e busque o replay das outras</li>
+      </ul>
     </div>
-    <div>
-      <h3>Análise com IA</h3>
-      <p>Um clique copia o resumo da partida para colar no ChatGPT, Claude ou Gemini.</p>
-      <div class="tela"><img src="7-resumo-ia.png" width="1100" height="800" alt="Resumo para IA" loading="lazy"></div>
+    <div class="tela"><img src="12-torneio.png" width="1100" height="880" alt="Página de torneio" loading="lazy"></div>
+  </div>
+</section>
+
+<!-- ============ SIMULADOR ============ -->
+<section class="area" id="simulador">
+  <div class="cab">
+    <span class="rotulo">Simulador</span>
+    <h2>Teste o time antes de mexer nele</h2>
+    <p>Antes de gastar nível, refino ou Z-move, veja se a mudança vira vitória contra quem você já enfrentou.</p>
+  </div>
+
+  <div class="fn">
+    <div class="txt">
+      <span class="selo">Acerta 86% nas suas partidas</span>
+      <h3>Chance de vitória, antes e depois</h3>
+      <p>O simulador joga a partida centenas de vezes com as regras do PvP: dano, tipos, golpes, cooldowns, movimento, alvo e as passivas. A força de cada Pokémon vem dos seus próprios replays.</p>
+      <ul class="qv">
+        <li>Mude nível, Z-move, forma mega e refino de cada Pokémon</li>
+        <li>Arraste no campo para testar outra formação</li>
+        <li>Troque por qualquer Pokémon da coleção</li>
+        <li>Simule contra um adversário ou contra todos de uma vez</li>
+        <li>Assista uma das partidas simuladas no player</li>
+      </ul>
+      <div class="nota">Se você já enfrentou aquele time, o resultado real também entra na conta.</div>
     </div>
+    <div class="tela corte"><img src="13-simulador.png" width="1100" height="1340" alt="Simulador de PvP" loading="lazy"></div>
+  </div>
+</section>
+
+<!-- ============ SEUS DADOS ============ -->
+<section class="area" id="controle">
+  <div class="cab">
+    <span class="rotulo">Seus dados</span>
+    <h2>Você decide o que guardar</h2>
+    <p>Tudo fica no seu navegador. Ligue só o que quiser usar.</p>
+  </div>
+
+  <div class="fn inv">
+    <div class="txt">
+      <ul class="qv">
+        <li>Painel e gravação ligam e desligam no popup</li>
+        <li>Escolha quais tipos de partida gravar</li>
+        <li>Defina quantos replays completos manter</li>
+        <li>Cópia de segurança no próprio navegador: os replays voltam se você reinstalar</li>
+        <li>Exporte tudo em <code>.json</code> quando quiser</li>
+      </ul>
+      <p style="margin-top:18px"><a href="legal.html">Como a extensão funciona e o que ela não faz →</a></p>
+    </div>
+    <div class="vis"><div class="tela" style="width:300px"><img src="6-configuracoes.png" width="320" height="470" alt="Popup de configuração" loading="lazy"></div></div>
   </div>
 </section>
 
@@ -177,7 +345,7 @@ footer a { color:var(--mudo); text-decoration:underline; }
 </section>
 
 <footer>
-  <span>Roda só no seu navegador. Não joga por você e não envia seus dados. <a href="privacidade.html">Privacidade</a></span>
+  <span>Roda só no seu navegador. Não joga por você. <a href="legal.html">Legal</a> · <a href="privacidade.html">Privacidade</a></span>
   <span>Projeto de fã, sem ligação com o pokeidle.io ou a The Pokémon Company · MIT</span>
 </footer>
 
