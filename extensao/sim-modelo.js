@@ -732,7 +732,7 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { velocidade: false, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.3, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
+  const AJUSTE = { alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: false, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.3, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
   function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
@@ -740,7 +740,7 @@ const PkhSim = (() => {
       ...u, hp: u.hpMax,
       ...(() => { const r = ruido ? gauss(rnd) * ruido : 0; return { A: u.A + r, Ab: (u.Ab ?? u.A) + r, Ao: (u.Ao ?? u.A) + r }; })(),
       ...(() => { const r = ruido ? gauss(rnd) * ruido : 0; return { D: u.D + r, Df: (u.Df ?? u.D) + r, Ds: (u.Ds ?? u.D) + r }; })(),
-      lento: ruido ? Math.exp(gauss(rnd) * ruido * 0.5) : 1, pos: posDaCasa(u.cs, u.lado), prox: inicio === 'cadencia' ? u.cadencia + (AJUSTE.atrasoInicio === 'sorteio' ? 250 * Math.floor(rnd() * (u.cadencia / 250 + 1)) : AJUSTE.atrasoInicio) : inicio, dano: 0, danoPas: 0, cura: 0, recebido: 0, morreu: null, andar: 0,
+      lento: ruido ? Math.exp(gauss(rnd) * ruido * 0.5) : 1, pos: posDaCasa(u.cs, u.lado), prox: inicio === 'cadencia' ? u.cadencia + (AJUSTE.atrasoInicio === 'sorteio' ? 250 * Math.floor(rnd() * (u.cadencia / 250 + 1)) : AJUSTE.atrasoInicio) : inicio, dano: 0, danoPas: 0, cura: 0, recebido: 0, morreu: null, andar: AJUSTE.andar0 ?? 0,
       pronto: u.golpes.map((g) => u.prontoNome?.[g.nome] ?? 0),
       usados: new Set(), elegiveis: u.golpes.filter((g) => !g.z && !g.basico).length,
       // estados
@@ -807,7 +807,21 @@ const PkhSim = (() => {
       for (const e of lista) {
         if (e === u || e.hp <= 0) continue;
         const d = dist(u, e);
-        if (d < d0 || (d === d0 && (e === u.alvoAtual || (alvo !== u.alvoAtual && e.idx < alvo.idx)))) { d0 = d; alvo = e; }
+        if (d < d0 || (d === d0 && (AJUSTE.alvoFica ? (e === u.alvoAtual || (alvo !== u.alvoAtual && e.idx < alvo.idx)) : e.idx < alvo.idx))) { d0 = d; alvo = e; }
+      }
+      return alvo;
+    };
+    // para andar, no empate da distância o jogo vai em quem está mais perto em
+    // linha reta (casas sem diagonal): 90% dos passos dos replays, contra 88%
+    const maisPertoAndar = (u, lista) => {
+      let alvo = null;
+      let d0 = Infinity;
+      let m0 = Infinity;
+      for (const e of lista) {
+        if (e === u || e.hp <= 0) continue;
+        const d = dist(u, e);
+        const m = Math.abs(u.pos.x - e.pos.x) + Math.abs(u.pos.y - e.pos.y);
+        if (d < d0 || (d === d0 && (m < m0 || (m === m0 && e.idx < alvo.idx)))) { d0 = d; m0 = m; alvo = e; }
       }
       return alvo;
     };
@@ -974,7 +988,7 @@ const PkhSim = (() => {
           u.andar += dt;
           if (u.andar >= passo) {
             u.andar = 0;
-            passoPara(u, alvo);
+            passoPara(u, AJUSTE.alvoAndar === 'manh' ? maisPertoAndar(u, inimigos) ?? alvo : alvo);
           }
           continue;
         }
@@ -1215,7 +1229,7 @@ const PkhSim = (() => {
     return melhor;
   }
   // versão do modelo: muda quando a calibração guardada deixa de servir
-  const VERSAO = 7;
+  const VERSAO = 8;
 
   return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
