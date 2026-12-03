@@ -170,7 +170,8 @@
     base = (minhasFormacoes.get(k)?.units ?? []).map((u) => {
       const f = fonteDe(u);
       const c = u.pid != null ? porPid.get(u.pid) ?? porPid.get(String(u.pid)) : null;
-      if (c?.tmElemental) { f.tmElemental = c.tmElemental; f.tmFisico = c.tmFisico; }
+      // a coleção diz o Z de hoje (inclusive se ele foi tirado)
+      if (c && 'tmElemental' in c) { f.tmElemental = c.tmElemental ?? null; f.tmFisico = c.tmFisico; }
       return f;
     });
     meuTime = base.map((f) => ({ ...f }));
@@ -379,7 +380,7 @@
   const chanceFinal = (bruta, t) => {
     const p = encolher(bruta);
     const n = (t?.v ?? 0) + (t?.d ?? 0);
-    return n ? (p + t.v) / (1 + n) : p;
+    return n ? (p * 4 + t.v) / (4 + n) : p;
   };
   async function simularTodos() {
     if (todos?.rodando) { pararTodos = true; return; }
@@ -536,12 +537,13 @@
     if (!opSel) return '<div class="cartao resultado"><div class="vazio">Escolha um adversário para ver a previsão.</div></div>';
     if (!ultimo) return '<div class="cartao resultado"><div class="carregando">Simulando…</div></div>';
     const { atual, antes } = ultimo;
-    // o que já aconteceu contra esse mesmo time pesa: a simulação vale como uma
-    // partida e cada partida real conta igual (nos testes, acerto de 74% → 79%)
+    // o que já aconteceu contra esse mesmo time pesa: a simulação vale como 4
+    // partidas e cada partida real conta 1
     const tOp = oponentes.get(opSel).times.get(timeOpSel);
     const nHist = (tOp?.v ?? 0) + (tOp?.d ?? 0);
     const lgt = (x) => { const q = Math.min(0.99, Math.max(0.01, x)); return Math.log(q / (1 - q)); };
-    const comHist = (x) => (nHist ? (x + (tOp.v ?? 0)) / (1 + nHist) : x);
+    const PESO_SIM = 4; // a simulação vale 4 partidas (melhor erro médio nos testes)
+    const comHist = (x) => (nHist ? (x * PESO_SIM + (tOp.v ?? 0)) / (PESO_SIM + nHist) : x);
     const pBase = encolher((antes ?? atual).chance);
     const desvio = lgt(comHist(pBase)) - lgt(pBase);
     const ajustar = (x) => (nHist ? 1 / (1 + Math.exp(-(lgt(x) + desvio))) : x);

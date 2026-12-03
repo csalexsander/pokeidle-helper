@@ -108,7 +108,7 @@ const PkhSim = (() => {
   function semNivel(br, nv) {
     return { a: br.a - offA(nv), amin: br.amin - offA(nv), ab: br.ab - offA(nv), d: br.d - offD(nv), df: br.df - offD(nv), ds: br.ds - offD(nv) };
   }
-  const valorReta = (r, x, ex) => r.i + r.s * x + (r.sh ?? 0) * (ex?.sh ?? 0) + (r.nv ?? 0) * (ex?.lnv ?? 0);
+  const valorReta = (r, x, ex) => r.i + r.s * x + (r.sh ?? 0) * (ex?.sh ?? 0) + (r.nv ?? 0) * (ex?.lnv ?? 0) + (r.cf ?? 0) * (ex?.cf ?? 0);
   // mínimos quadrados (equações normais, eliminação de Gauss)
   function minimosQuadrados(X, y) {
     const m = X[0].length;
@@ -271,7 +271,7 @@ const PkhSim = (() => {
       if (bs.length) {
         const br = Object.fromEntries(Object.keys(bs[0]).map((c) => [c, media(bs.map((b) => b[c]))]));
         // além do HP: shiny e nível também ajudam a prever a força (visto nos replays)
-        br.ex = { sh: media(lista.map((x) => x.sh ?? 0)), lnv: media(lista.map((x) => Math.log(Math.max(1, x.nv)))) };
+        br.ex = { sh: media(lista.map((x) => x.sh ?? 0)), lnv: media(lista.map((x) => Math.log(Math.max(1, x.nv)))), cf: categoriaDe(catalogoDe(cat, lista[0])) === 'f' ? 1 : 0 };
         brutoDe.set(k, br);
       }
     }
@@ -310,7 +310,7 @@ const PkhSim = (() => {
       // reta (mínimos quadrados) entre a força bruta e a calibrada, nas unidades bem vistas
       const nObsDe = new Map();
       for (const [ka, kd] of obs) { nObsDe.set(ka, (nObsDe.get(ka) ?? 0) + 1); nObsDe.set(`d:${kd}`, (nObsDe.get(`d:${kd}`) ?? 0) + 1); }
-      const ajusta = (pares) => {
+      const ajusta = (pares, com = {}) => {
         if (pares.length < 8) return null;
         const mx = media(pares.map((x) => x[0]));
         const my = media(pares.map((x) => x[1]));
@@ -321,9 +321,11 @@ const PkhSim = (() => {
         const simples = { s: sl, i: my - sl * mx };
         if (!AJUSTE.extrasPrior || pares.length < 40) return simples;
         // regressão com shiny e nível: y = i + s·x + sh·shiny + nv·ln(nível)
-        const X = pares.map((p) => [1, p[0], p[2]?.sh ?? 0, p[2]?.lnv ?? 0]);
+        // e a categoria: atacante físico ou especial (o físico rende mais que a conta pelos stats)
+        const comCf = AJUSTE.retaCategoria && com.cf;
+        const X = pares.map((p) => [1, p[0], p[2]?.sh ?? 0, p[2]?.lnv ?? 0, ...(comCf ? [p[2]?.cf ?? 0] : [])]);
         const b = minimosQuadrados(X, pares.map((p) => p[1]));
-        return b ? { i: b[0], s: b[1], sh: b[2], nv: b[3] } : simples;
+        return b ? { i: b[0], s: b[1], sh: b[2], nv: b[3], cf: comCf ? b[4] : 0 } : simples;
       };
       const pa = [];
       const pb = [];
@@ -335,8 +337,8 @@ const PkhSim = (() => {
         if ((nObsDe.get(`d:${k}|f`) ?? 0) >= 30 && D.has(`${k}|f`)) pd.push([br.df, D.get(`${k}|f`), br.ex]);
         if ((nObsDe.get(`d:${k}|s`) ?? 0) >= 30 && D.has(`${k}|s`)) pd.push([br.ds, D.get(`${k}|s`), br.ex]);
       }
-      const ra = ajusta(pa);
-      const rb = ajusta(pb);
+      const ra = ajusta(pa, { cf: true });
+      const rb = ajusta(pb, { cf: true });
       const rd = ajusta(pd);
       if (!ra || !rd) break;
       reta = { a: ra, ab: rb ?? { s: ra.s, i: ra.i + difG }, d: rd };
@@ -440,7 +442,10 @@ const PkhSim = (() => {
     for (const k of A.keys()) if (k.endsWith('|o') && A.has(k.slice(0, -2))) difOutraLista.push(A.get(k) - A.get(k.slice(0, -2)));
     const difOutra = media(difOutraLista) ?? -0.3;
     for (const e of porEspecie.values()) e.difBasico = e.difBasico ? media(e.difBasico) : difBasico;
-    return { A, D, velo, zForca, vistos, unidades, porEspecie, media0, ritmoGeral, chegadaGeral, nObs: obs.length, pasPorEspecie, difBasico, reta, catGolpe, difOutra, _bruto: brutoDe, _meus: meusFk };
+    // médias (sem o nível) para quem não tem nada: nem replay, nem stats da espécie
+    const mediaA = media([...A].filter(([k]) => !ehB(k) && !ehO(k)).map(([, v]) => v));
+    const mediaD = media([...D.values()]);
+    return { mediaA, mediaD, A, D, velo, zForca, vistos, unidades, porEspecie, media0, ritmoGeral, chegadaGeral, nObs: obs.length, pasPorEspecie, difBasico, reta, catGolpe, difOutra, _bruto: brutoDe, _meus: meusFk };
   }
 
   // reforços fixos de uma partida (valem a luta toda): por slot, o
@@ -497,7 +502,7 @@ const PkhSim = (() => {
     const oA = offA(fonte.nv);
     const oD = offD(fonte.nv);
     const mais = (x, o) => (x != null ? x + o : null);
-    const exF = { sh: fonte.sh || fonte.shiny ? 1 : 0, lnv: Math.log(Math.max(1, fonte.nv)) };
+    const exF = { sh: fonte.sh || fonte.shiny ? 1 : 0, lnv: Math.log(Math.max(1, fonte.nv)), cf: categoriaDe(ce) === 'f' ? 1 : 0 };
     let A = mais(cal.A.get(fk), oA);
     let Df = mais(cal.D.get(`${fk}|f`), oD);
     let Ds = mais(cal.D.get(`${fk}|s`), oD);
@@ -555,8 +560,9 @@ const PkhSim = (() => {
       if (D == null) D = est.D;
       origem = fonte.stats ? 'stats' : 'catálogo';
     }
-    if (A == null) A = cal.media0;
-    if (D == null) D = 0;
+    // sem nada: a média dos Pokémon dos replays, no nível dele
+    if (A == null) A = (cal.mediaA ?? cal.media0) + (cal.mediaA != null ? oA : 0);
+    if (D == null) D = cal.mediaD != null ? cal.mediaD + oD : 0;
     const Ab = (origem === 'stats' ? Ab0 : null) ?? mais(cal.A.get(`${fk}|b`), oA) ?? A + (esp?.difBasico ?? cal.difBasico ?? -0.3);
     // ataque na outra categoria (golpes que fogem do lado mais forte da espécie)
     const cpad = categoriaDe(ce);
@@ -749,7 +755,7 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { novoA: 0.21, novoD: 0.06, zProvavel: true, expEf: 1.5, ritmoFixo: true, andarSempre: true, caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'janela', porPid: true, retaSoAdversarios: false };
+  const AJUSTE = { retaCategoria: true, novoA: 0.1, novoD: 0, zProvavel: true, expEf: 1.5, ritmoFixo: true, andarSempre: true, caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 20, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'janela', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
   function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
@@ -1225,8 +1231,12 @@ const PkhSim = (() => {
   }
 
   // time de um lado de uma partida salva, no formato de "fonte"
-  function timeDaPartida(p, lado) {
-    return p.units.filter((u) => u.g === lado).map((u) => ({ n: u.n, nv: u.nv, cs: u.cs, mhp: u.mhp, alc: u.alc, pid: u.pid, sh: u.sh ? 1 : 0, pas: u.pas ?? null }));
+  // zDaPartida: o Z que cada um usou nessa partida (o seu time você conhece; o
+  // Z de hoje pode não ser o daquela partida)
+  function timeDaPartida(p, lado, { zDaPartida = false } = {}) {
+    const z = new Map();
+    if (zDaPartida) for (let i = 0; i + 6 < (p.hits?.length ?? 0); i += 7) { const g = p.golpes?.[p.hits[i + 2]]; if (g && g[2] >= 1800) z.set(p.hits[i], g[1]); }
+    return p.units.filter((u) => u.g === lado).map((u) => ({ n: u.n, nv: u.nv, cs: u.cs, mhp: u.mhp, alc: u.alc, pid: u.pid, sh: u.sh ? 1 : 0, pas: u.pas ?? null, ...(zDaPartida ? { tmElemental: z.get(u.s) ?? null } : {}) }));
   }
 
   // acerto do simulador nas partidas já jogadas (cada uma prevista sem ela na calibração)
@@ -1245,7 +1255,7 @@ const PkhSim = (() => {
       const ids = new Set(teste.map((p) => p.id));
       const cal = calibrar(partidas.filter((p) => !ids.has(p.id)), { cat });
       for (const p of teste) {
-        const r = simular(timeDaPartida(p, p.meuG), timeDaPartida(p, 1 - p.meuG), cal, cat, { vezes, semente: 11, ladoImpar: p.meuG === 1 ? 0 : 1, meuLado: p.meuG });
+        const r = simular(timeDaPartida(p, p.meuG, { zDaPartida: true }), timeDaPartida(p, 1 - p.meuG), cal, cat, { vezes, semente: 11, ladoImpar: p.meuG === 1 ? 0 : 1, meuLado: p.meuG });
         const real = p.resultado === 'vitoria' ? 1 : 0;
         if ((r.chance >= 0.5 ? 1 : 0) === real) certo++;
         brier += (r.chance - real) ** 2;
@@ -1295,7 +1305,7 @@ const PkhSim = (() => {
     return melhor;
   }
   // versão do modelo: muda quando a calibração guardada deixa de servir
-  const VERSAO = 12;
+  const VERSAO = 13;
 
   return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
