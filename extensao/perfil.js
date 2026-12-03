@@ -230,7 +230,7 @@
         ${htmlMarcos}
       </svg>
       <div class="dica-graf" hidden></div>
-      ${marcos.length ? `<div class="leg-marco"><i></i>mudança no time <i class="az"></i>time mais forte (nível/HP) · passe o mouse para ver o que mudou e como foi antes e depois</div>` : ''}
+      ${marcos.length ? `<div class="leg-marco"><span><i></i>mudança no time</span><span><i class="az"></i>time mais forte (nível/HP)</span><span class="obs">passe o mouse para ver o que mudou e como foi antes e depois</span></div>` : ''}
     </div>`;
   }
   let graficoAtual = null;
