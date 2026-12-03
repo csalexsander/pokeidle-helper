@@ -732,7 +732,7 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { ritmoFixo: true, andarSempre: true, caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'janela', porPid: true, retaSoAdversarios: false };
+  const AJUSTE = { expEf: 1.5, ritmoFixo: true, andarSempre: true, caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'janela', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
   function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
@@ -1044,7 +1044,8 @@ const PkhSim = (() => {
           if (u.pronto[j] > t) continue;
           if (x.basico) { if (!g) { g = x; gi = j; } continue; }
           // dano esperado (o jogo pesa poder, STAB, tipo e o ataque contra a defesa do alvo)
-          const v = x.pw * efetividade(x.t, alvo.tipos) * (u.tipos.includes(x.t) ? STAB : 1) * Math.exp(ataqueDe(u, x) - defesaDe(alvo, x));
+          // a efetividade pesa mais na escolha que no dano (ef^1,5: 95% das escolhas dos replays, contra 86%)
+          const v = x.pw * efetividade(x.t, alvo.tipos) ** (AJUSTE.expEf ?? 1) * (u.tipos.includes(x.t) ? STAB : 1) * Math.exp(ataqueDe(u, x) - defesaDe(alvo, x));
           if (v > melhor && v > 0) { melhor = v; g = x; gi = j; }
         }
         // Investida: no primeiro tipo; se o alvo for imune a ele, no segundo
@@ -1270,7 +1271,7 @@ const PkhSim = (() => {
     return melhor;
   }
   // versão do modelo: muda quando a calibração guardada deixa de servir
-  const VERSAO = 10;
+  const VERSAO = 11;
 
   return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
