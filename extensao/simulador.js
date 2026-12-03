@@ -85,6 +85,22 @@
   PkhSim.definirEscalaReal(cal, minhasUnidades.filter((u) => u.pid != null && porPid.get(u.pid)?.stats && porPid.get(u.pid).level === u.nv)
     .map((u) => ({ n: u.n, nv: u.nv, stats: porPid.get(u.pid).stats })));
 
+  // a coleção e a ficha mostram os stats numa escala; o replay, o HP de batalha.
+  // Mede a diferença com os seus Pokémon que aparecem nos dois (mesmo nível)
+  const fatorStats = (() => {
+    const r = minhasUnidades
+      .filter((u) => u.pid != null && u.mhp && porPid.get(u.pid)?.stats?.hp && porPid.get(u.pid).level === u.nv)
+      .map((u) => u.mhp / 12 / porPid.get(u.pid).stats.hp)
+      .sort((a, b) => a - b);
+    return r.length ? r[Math.floor(r.length / 2)] : 1;
+  })();
+  const escalarStats = (st) => (st && fatorStats !== 1 ? Object.fromEntries(Object.entries(st).map(([k, v]) => [k, k === 'speed' ? v : v * fatorStats])) : st);
+  // o último jeito que esse Pokémon (pelo id) apareceu nos seus replays
+  const ultimaVez = new Map();
+  for (const p of [...partidas].filter(daConta).sort((a, b) => (Date.parse(a.quando) || 0) - (Date.parse(b.quando) || 0))) {
+    for (const u of p.units) if (u.g === p.meuG && u.pid != null) ultimaVez.set(String(u.pid), u);
+  }
+
   const encolher = (p) => {
     // a chance bruta passa por uma correção aprendida nas suas partidas:
     // k encolhe o excesso de certeza e "a" tira o otimismo/pessimismo médio
@@ -428,7 +444,7 @@
     if (!ultimo) return '<div class="cartao resultado"><div class="carregando">Simulando…</div></div>';
     const { atual, antes } = ultimo;
     // o que já aconteceu contra esse mesmo time pesa: a simulação vale como uma
-    // partida e cada partida real conta igual (nos testes, acerto de 74% → 80%)
+    // partida e cada partida real conta igual (nos testes, acerto de 74% → 79%)
     const tOp = oponentes.get(opSel).times.get(timeOpSel);
     const nHist = (tOp?.v ?? 0) + (tOp?.d ?? 0);
     const lgt = (x) => { const q = Math.min(0.99, Math.max(0.01, x)); return Math.log(q / (1 - q)); };
@@ -603,13 +619,13 @@
     if (b('.troca .abas [data-aba]')) { abaTroca = b('[data-aba]').dataset.aba; pintar(); return; }
     if (b('[data-col]')) {
       const c = porPid.get(Number(b('[data-col]').dataset.col)) ?? porPid.get(b('[data-col]').dataset.col);
-      if (c) colocar({ n: c.nome, nv: c.level ?? 1, tipos: c.tipos ?? [], stats: c.stats ?? null, ivs: c.ivs ?? null, shiny: c.shiny, tmElemental: c.tmElemental, tmFisico: c.tmFisico, speciesId: c.speciesId, pid: c.id, sp: spritePorNome.get(String(c.nome).toLowerCase()) ?? null });
+      if (c) colocar(fonteDaColecao(c));
       return;
     }
     if (b('#usarFicha')) {
       const f = lerFicha($('ficha').value);
       if (!f) { $('fichaErro').textContent = 'Não reconheci a ficha. Copie de novo pelo jogo e cole o texto inteiro.'; return; }
-      colocar({ ...f, sp: spritePorNome.get(f.n.toLowerCase()) ?? null });
+      colocar({ ...f, stats: escalarStats(f.stats), sp: spritePorNome.get(f.n.toLowerCase()) ?? null });
     }
   });
   // mudar de casa (troca com quem estiver lá)
@@ -668,10 +684,24 @@
     for (let c = 0; c < 30; c++) if (!usadas.has(c)) return c;
     return 0;
   }
+  // Pokémon da coleção: se ele já lutou nos seus replays, entra como lá (a força
+  // medida nas partidas vale mais que os stats); senão, pelos stats da coleção
+  function fonteDaColecao(c) {
+    const visto = ultimaVez.get(String(c.id));
+    if (visto) {
+      let f = fonteDe(visto);
+      if (c.level && c.level !== visto.nv) f = { ...aplicarEdicao(f, { ...edicaoInicial(f), nv: c.level }), editado: false, orig: undefined, ed: undefined };
+      if (c.tmElemental) { f.tmElemental = c.tmElemental; f.tmFisico = c.tmFisico; }
+      return f;
+    }
+    return { n: c.nome, nv: c.level ?? 1, tipos: c.tipos ?? [], stats: escalarStats(c.stats ?? null), ivs: c.ivs ?? null, shiny: c.shiny, tmElemental: c.tmElemental, tmFisico: c.tmFisico, speciesId: c.speciesId, pid: c.id, refino: c.refino, sp: spritePorNome.get(String(c.nome).toLowerCase()) ?? null };
+  }
   function colocar(f) {
     // alcance: o da espécie nos replays (senão corpo a corpo)
     const visto = partidas.flatMap((p) => p.units).find((u) => u.n === f.n);
-    const novo = { ...f, alc: visto?.alc ?? f.alc ?? alcanceCat(f) ?? 1, novo: true, mhp: undefined, forcarStats: !!f.stats };
+    const novo = { ...f, alc: f.alc ?? visto?.alc ?? alcanceCat(f) ?? 1, novo: true, mhp: f.stats ? undefined : f.mhp, forcarStats: !!f.stats };
+    // o mesmo Pokémon que já estava no time não conta como mudança
+    if (!f.stats && base.some((b) => b.pid != null && String(b.pid) === String(f.pid) && b.nv === f.nv)) novo.novo = false;
     if (editando === 'novo') meuTime.push({ ...novo, cs: casaLivre() });
     else if (editando != null) meuTime[editando] = { ...novo, cs: meuTime[editando].cs };
     editando = null;

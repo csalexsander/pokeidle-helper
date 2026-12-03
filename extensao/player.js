@@ -237,7 +237,8 @@
           t,
           tipo: 'golpe',
           g: atk.g,
-          grande: !!(alvo?.hpMax && util >= alvo.hpMax * 0.4),
+          // Z-move e golpes de 600 sempre aparecem, mesmo quando batem pouco
+          grande: !!(alvo?.hpMax && util >= alvo.hpMax * 0.4) || (g.pw ?? 0) >= 600 || /^Z-Move/.test(g.n ?? ''),
           txt: `${atk.a.n} → ${alvo?.a.n ?? '?'}: ${g.n ?? 'golpe'}${g.t ? ` [${NOME_TIPO[g.t] ?? g.t}]` : ''} · ${num(util)} de dano${sobra}${pct}${efTxt}`,
         });
       }
