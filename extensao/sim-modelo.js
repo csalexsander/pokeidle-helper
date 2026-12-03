@@ -130,6 +130,12 @@ const PkhSim = (() => {
   }
   // categoria dos golpes: segue o lado de ataque mais forte da espécie
   function categoriaDe(ce) { return ce?.b ? (ce.b[1] >= ce.b[3] ? 'f' : 's') : 'f'; }
+  function temMega(cat, nome) {
+    const k = String(nome ?? '').toLowerCase();
+    if (/^mega\b/.test(k)) return true;
+    const pn = cat?.porNome ?? {};
+    return !!(pn[`mega ${k}`] || pn[`mega ${k} x`] || pn[`mega ${k} y`]);
+  }
   function bstDe(ce) { return ce?.bst ?? (ce?.b?.length === 6 ? ce.b.reduce((a, b) => a + b, 0) : null); }
   // alcance pela regra do jogo: folga = SP.ATK − max(ATK, HP) da espécie
   function alcanceDaEspecie(ce) {
@@ -667,7 +673,11 @@ const PkhSim = (() => {
     const PAS = passivasDe(cat);
     const pas = passivaId(fonte, cal, cat);
     const bst = bstDe(ce);
-    const bstOk = bst != null ? bst <= PAS.bstMax : !!pas && !/\bmega\b/i.test(fonte.n);
+    // desde 03/12/2026 a Mega e quem tem Mega (Mawile, Beedrill, Alakazam…) não
+    // recebem a chuva nem o Recover, mesmo com BST até 500; quem está no meio
+    // da evolução (Kadabra, Charmeleon) continua recebendo. A calibração lê as
+    // partidas antigas com a regra de antes (reforcosDaPartida).
+    const bstOk = !temMega(cat, fonte.n) && (bst != null ? bst <= PAS.bstMax : !!pas && !/\bmega\b/i.test(fonte.n));
     return {
       lado, zIncerto, n: fonte.n, nv: fonte.nv, cs: fonte.cs ?? 0, tipos, A, Ab: AbFinal, Ao, sh: fonte.sh || fonte.shiny ? 1 : 0, speciesId: fonte.speciesId ?? cat?.porNome?.[String(fonte.n).toLowerCase()] ?? null, cpad, D: AJUSTE.catGolpe ? D : (Df ?? D), Df: Df ?? D, Ds: AJUSTE.catGolpe ? (Ds ?? D) : (Df ?? D), cat: categoriaDe(ce), hpMax: hp, alc: fonte.alc ?? u?.alc ?? esp?.alc ?? alcanceDaEspecie(ce) ?? 1,
       pas: pas || null, bstOk,
@@ -1330,7 +1340,7 @@ const PkhSim = (() => {
     return melhor;
   }
   // versão do modelo: muda quando a calibração guardada deixa de servir
-  const VERSAO = 14;
+  const VERSAO = 15;
 
   return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
