@@ -198,6 +198,7 @@
     $('pkChips').innerHTML = pkSelecionados.map((n, i) => `<span class="chip">${imgPk({ n })}${esc(n)}<button data-i="${i}" title="Remover">×</button></span>`).join('');
     const cheio = pkSelecionados.length >= MAX_PK;
     $('pkEntrada').disabled = cheio;
+    $('pkEntrada').hidden = cheio; // com 5 escolhidos o campo some (não fica por cima dos chips)
     $('pkEntrada').placeholder = cheio ? 'Máximo de 5' : pkSelecionados.length ? 'Mais um…' : 'Filtrar por Pokémon…';
     $('pkExtras').classList.toggle('on', pkSelecionados.length > 0);
   }

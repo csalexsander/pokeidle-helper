@@ -416,7 +416,7 @@
     const listaForms = forms.sort((a, b) => b.n - a.n || b.ultimo - a.ultimo).slice(0, 5);
     const linhaForm = (f) => {
       const wr = f.v + f.d ? Math.round((f.v / (f.v + f.d)) * 100) : 0;
-      return `<div class="form${atual && f.chave === atual.chave ? ' atual' : ''}" data-form="${esc(f.time.map((p) => p.n).join(','))}" title="Ver essas partidas">
+      return `<div class="form${atual && f.chave === atual.chave ? ' atual' : ''}" data-form="${esc(f.chave)}" title="Abrir a formação">
         ${htmlTabuleiro(f.time)}
         <div class="nomes">${f.time.slice().sort((a, b) => a.cs - b.cs).map((p) => esc(p.n)).join(' · ')}</div>
         <div class="nums">
@@ -576,7 +576,7 @@
     const up = e.target.closest('.up[data-id]');
     if (up) return ir('player.html', { id: up.dataset.id });
     const form = e.target.closest('[data-form]');
-    if (form) return ir('replays.html', { pk: form.dataset.form, fechado: '1', lado: 'meu' });
+    if (form) return ir('formacao.html', { f: form.dataset.form });
 
   });
   $('fPeriodo').addEventListener('change', pintar);

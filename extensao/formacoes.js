@@ -66,7 +66,7 @@
     }
     $('grade').innerHTML = forms.map((f) => {
       const data = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
-      return `<div class="card${f.chave === chaveAtual ? ' atual' : ''}" data-form="${esc(f.time.map((p) => p.n).join(','))}" title="Ver as partidas com essa formação">
+      return `<div class="card${f.chave === chaveAtual ? ' atual' : ''}" data-form="${esc(f.chave)}" title="Abrir a formação">
         ${f.chave === chaveAtual ? '<span class="selo">Time atual</span>' : ''}
         <div class="cima">
           ${pkhTabuleiroHtml(f.time, 'medio', img, esc)}
@@ -85,7 +85,7 @@
 
   $('grade').addEventListener('click', (e) => {
     const card = e.target.closest('[data-form]');
-    if (card) ir('replays.html', { pk: card.dataset.form, fechado: '1', lado: 'meu' });
+    if (card) ir('formacao.html', { f: card.dataset.form });
   });
   for (const id of ['fOrdem', 'fPeriodo', 'fModo']) $(id).addEventListener('change', pintar);
   pintar();

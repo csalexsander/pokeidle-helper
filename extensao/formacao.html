@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Formação · PokeIdle Helper</title>
+  <link rel="icon" href="icones/icone-32.png">
+  <link rel="stylesheet" href="estilo.css">
+  <style>
+    :root { --v: #4fd27a; --d: #ff6f6f; --linha: #2c2240; color-scheme: dark; }
+    select option { background: #1f1730; color: #ece6f7; }
+    body { padding: 0 24px 60px; background:
+      radial-gradient(1200px 500px at 15% -10%, #2a1d48 0%, transparent 60%),
+      radial-gradient(900px 400px at 95% -20%, #1d2a48 0%, transparent 55%), var(--fundo); min-height: 100vh; }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    .nav { display: flex; gap: 14px; margin-top: 18px; }
+    .nav a { color: var(--mudo); text-decoration: none; font-size: 12px; }
+    .nav a:hover { color: var(--texto); }
+    .verde { color: var(--v); } .verm { color: var(--d); } .mudo { color: var(--mudo); }
+
+    .topo { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; margin: 16px 0 18px;
+      background: var(--cartao); border: 1px solid var(--linha); border-radius: 18px; padding: 18px; }
+    .topo h1 { font-size: 22px; font-weight: 900; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .selo { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; background: #8b6cf033; color: #cfc4ea; }
+    .sub { font-size: 12px; color: var(--mudo); margin-top: 4px; }
+    .pks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 14px 0; }
+    .pk { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: center; min-width: 0; }
+    .pk img { width: 42px; height: 42px; margin: -6px; image-rendering: pixelated; }
+    .pk .ini { font-size: 9px; color: var(--mudo); }
+    .pk b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pk small { font-size: 11px; color: var(--mudo); }
+    .nums { display: flex; gap: 26px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--linha); }
+    .nums div { display: grid; gap: 2px; }
+    .nums b { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .nums small { font-size: 10px; color: var(--mudo); text-transform: uppercase; letter-spacing: .06em; }
+
+    .cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 16px; padding: 16px 18px; margin-bottom: 14px; }
+    .cartao h2 { font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .cartao h2 em { font-style: normal; font-size: 11px; color: var(--mudo); font-weight: 500; }
+    .cartao h2 .dir { margin-left: auto; }
+    .seg { display: inline-flex; background: #0003; border-radius: 9px; padding: 2px; }
+    .seg button { background: transparent; color: var(--mudo); padding: 4px 11px; border-radius: 7px; font-size: 11px; font-weight: 700; }
+    .seg button:hover { filter: none; color: var(--texto); }
+    .seg button.on { background: #ffffff14; color: var(--texto); }
+
+    .lista { display: grid; gap: 6px; }
+    .partida { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto 70px 44px 40px; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 12px;
+      background: #ffffff04; border: 1px solid var(--linha); border-left: 4px solid #6f6290; cursor: pointer; }
+    .partida:hover { background: #ffffff0a; }
+    .partida.v { border-left-color: var(--v); } .partida.d { border-left-color: var(--d); }
+    .partida .r { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 900 12px/1 system-ui, sans-serif; color: #0b0812; background: #6f6290; }
+    .partida.v .r { background: var(--v); } .partida.d .r { background: var(--d); }
+    .partida .q b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .partida .q small { font-size: 11px; color: var(--mudo); }
+    .partida .t { display: flex; }
+    .partida .t span { width: 28px; height: 28px; display: grid; place-items: center; }
+    .partida .t img { width: 38px; height: 38px; image-rendering: pixelated; transform: scaleX(-1); }
+    .partida .t .ini { font-size: 8px; color: var(--mudo); }
+    .partida .t .caiu img { filter: grayscale(1) brightness(1.1); opacity: .4; }
+    .partida .dur { font-size: 11px; color: var(--mudo); text-align: right; }
+    .partida .p { text-align: right; font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .play { width: 34px; height: 34px; border-radius: 50%; padding: 0; display: grid; place-items: center; background: var(--roxo); }
+    .play svg { margin-left: 2px; }
+    .vazio { color: var(--mudo); font-size: 13px; padding: 20px 0; text-align: center; }
+
+    .contra { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+    .op { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 10px; background: #ffffff04; font-size: 13px; }
+    .op b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .op span { font-size: 12px; color: var(--mudo); font-variant-numeric: tabular-nums; }
+
+    @media (max-width: 720px) {
+      body { padding: 0 12px 40px; }
+      .topo { grid-template-columns: 1fr; }
+      .topo .tab { justify-self: center; }
+      .partida { grid-template-columns: 30px minmax(0, 1fr) 44px 40px; }
+      .partida .t, .partida .dur { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="nav"><a id="voltarPerfil" href="perfil.html">← Perfil</a><a id="verTodas" href="formacoes.html">Todas as formações</a></div>
+    <div id="conteudo"></div>
+  </div>
+  <script src="config.js"></script>
+  <script src="analisador.js"></script>
+  <script src="comum.js"></script>
+  <script src="formacao.js"></script>
+</body>
+</html>
