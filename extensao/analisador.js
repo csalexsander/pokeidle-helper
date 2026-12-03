@@ -597,3 +597,35 @@ function pkhObservacoes(a) {
 function pkhTextoParaIA(reg, nomeCategoria) {
   return `${PKH_PROMPT_IA}\n\n---\n\n${pkhResumoMarkdown(reg, nomeCategoria)}`;
 }
+
+// Lê shared/pvp-passivas.mjs do jogo: { def: { id: { tipo, gatilho, ...números } },
+// porEspecie: { pokeId: id }, bstMax }. Só números e textos simples; o resto é ignorado.
+function pkhLerPassivas(txt) {
+  const def = {};
+  const ini = txt.indexOf('export const PASSIVAS');
+  if (ini < 0) return null;
+  const fim = txt.indexOf('\n});', ini);
+  const bloco = txt.slice(ini, fim);
+  const consts = {};
+  for (const m of txt.matchAll(/export const (GATILHO_[A-Z]+)\s*=\s*'([a-z]+)'/g)) consts[m[1]] = m[2];
+  for (const m of bloco.matchAll(/^\s*([a-z_]+):\s*Object\.freeze\(\{([^}]*)\}\)/gm)) {
+    const p = {};
+    for (const c of m[2].matchAll(/([A-Za-z]+):\s*('([^']*)'|[A-Z_]+|-?[\d_.]+)/g)) {
+      const v = c[3] ?? (/^[A-Z_]+$/.test(c[2]) ? consts[c[2]] : Number(c[2].replace(/_/g, '')));
+      if (v != null && v !== '' && !(typeof v === 'number' && Number.isNaN(v))) p[c[1]] = v;
+    }
+    if (p.id) def[p.id] = p;
+  }
+  const porEspecie = {};
+  const ie = txt.indexOf('const ESPECIES_DA_PASSIVA');
+  if (ie >= 0) {
+    const be = txt.slice(ie, txt.indexOf('\n};', ie));
+    for (const m of be.matchAll(/([a-z_]+):\s*\[([\d\s,]*)\]/g)) {
+      for (const n of m[2].split(',').map((x) => Number(x.trim())).filter((x) => x > 0)) porEspecie[n] = m[1];
+    }
+  }
+  const bst = Number(txt.match(/BST_MAX_PASSIVA\s*=\s*(\d+)/)?.[1]) || 500;
+  const piso = Number(txt.match(/PISO_MULT\s*=\s*([\d.]+)/)?.[1]) || 0.5;
+  return Object.keys(def).length ? { def, porEspecie, bstMax: bst, piso } : null;
+}
+if (typeof module !== 'undefined') module.exports = { ...(module.exports || {}), pkhLerPassivas };

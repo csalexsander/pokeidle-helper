@@ -147,7 +147,7 @@
   const CATALOGO_URLS = ['/assets/creatures.json', '/assets/creatures-novos.json', '/assets/creatures-outland-novos.json', '/assets/creatures-formas.json'];
   async function atualizarCatalogo() {
     const { pkhCatalogo } = await chrome.storage.local.get('pkhCatalogo');
-    if (pkhCatalogo && Date.now() - (pkhCatalogo.em ?? 0) < 2 * 864e5) return;
+    if (pkhCatalogo && pkhCatalogo.v >= 2 && Date.now() - (pkhCatalogo.em ?? 0) < 2 * 864e5) return;
     const porId = {};
     for (const url of CATALOGO_URLS) {
       try {
@@ -198,7 +198,13 @@
       }
       if (!n) console.warn('[PokeIdle Helper] megas: nada lido');
     } catch (err) { console.warn('[PokeIdle Helper] megas', err); }
-    if (Object.keys(porId).length) await chrome.storage.local.set({ pkhCatalogo: { em: Date.now(), porId } });
+    // passivas do PvP (shared/pvp-passivas.mjs): números de cada uma e a
+    // lista de espécies que têm. Lido do jogo para seguir os ajustes.
+    let passivas = null;
+    try {
+      passivas = pkhLerPassivas(await (await fetch('/shared/pvp-passivas.mjs')).text());
+    } catch (err) { console.warn('[PokeIdle Helper] passivas', err); }
+    if (Object.keys(porId).length) await chrome.storage.local.set({ pkhCatalogo: { v: 2, em: Date.now(), porId, passivas } });
   }
   // replays salvos antes do simulador: extrai os golpes de cada um
   async function golpesDosReplaysAntigos() {

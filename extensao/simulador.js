@@ -39,7 +39,7 @@
   const partidas = indice.map((m) => hitsObj[`pkhHits:${m.id}`]).filter((p) => p?.v >= 3 && p.units?.length);
   const metaPorId = new Map(indice.map((m) => [m.id, m]));
   for (const m of indice) for (const l of m.lados ?? []) for (const p of l.pks ?? []) if (p.sp) spritePorNome.set(String(p.n).toLowerCase(), p.sp);
-  const cat = { porId: pkhCatalogo?.porId ?? {}, porNome: {} };
+  const cat = { porId: pkhCatalogo?.porId ?? {}, porNome: {}, passivas: pkhCatalogo?.passivas ?? null };
   for (const [id, c] of Object.entries(cat.porId)) cat.porNome[String(c.n).toLowerCase()] ??= id;
   const colecao = Object.values(pkhMeusPokemons?.porId ?? {});
   const urlSprite = (u) => spritePorNome.get(String(u.n).toLowerCase()) ?? null;
@@ -50,7 +50,7 @@
   }
 
   // calibração (e a escala dos stats com os seus Pokémon que estão na coleção)
-  const cal = PkhSim.calibrar(partidas);
+  const cal = PkhSim.calibrar(partidas, { cat });
   const minhasUnidades = partidas.flatMap((p) => p.units.filter((u) => u.g === p.meuG));
   const porPid = new Map(colecao.map((c) => [c.id, c]));
   PkhSim.definirEscalaReal(cal, minhasUnidades.filter((u) => u.pid != null && porPid.get(u.pid)?.stats && porPid.get(u.pid).level === u.nv)
@@ -70,7 +70,7 @@
     $('sobre').innerHTML = `Previsão feita com os seus <b>${fmt(n)}</b> replays (${fmt(cal.nObs)} golpes): dano, HP, ritmo e golpes de cada Pokémon saem deles. ${a}`;
   }
   textoSobre();
-  if (!acerto || Math.abs(acerto.base - partidas.length) >= 5) {
+  if (!acerto || acerto.modelo !== 2 || Math.abs(acerto.base - partidas.length) >= 5) {
     medindo = true;
     textoSobre();
     const trab = new Worker('sim-worker.js');
@@ -86,7 +86,7 @@
         const b = r.pares.reduce((s, [p, y]) => s + (1 / (1 + Math.exp(-k * lg(p))) - y) ** 2, 0) / Math.max(1, r.pares.length);
         if (b < melhor.b) melhor = { k, b };
       }
-      acerto = { partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, base: partidas.length, em: Date.now() };
+      acerto = { modelo: 2, partidas: r.partidas, certo: r.certo, acerto: r.acerto, k: melhor.k, base: partidas.length, em: Date.now() };
       chrome.storage.local.set({ pkhSimAcerto: acerto }).catch(() => {});
       textoSobre();
       rodar();
@@ -125,7 +125,7 @@
   }
   const formsLista = [...minhasFormacoes.values()];
   let formSel = params.get('f') && minhasFormacoes.has(params.get('f')) ? params.get('f') : formsLista[0]?.chave;
-  const fonteDe = (u) => ({ n: u.n, nv: u.nv, cs: u.cs, mhp: u.mhp, alc: u.alc, pid: u.pid, sp: urlSprite(u) });
+  const fonteDe = (u) => ({ n: u.n, nv: u.nv, cs: u.cs, mhp: u.mhp, alc: u.alc, pid: u.pid, pas: u.pas ?? null, sp: urlSprite(u) });
   let base = [];
   let meuTime = [];
   function usarFormacao(k) {
@@ -175,6 +175,42 @@
     return { n: nome, nv: nv ?? 1, tipos, shiny, stats: ok ? stats : null, tmElemental: z, tmFisico: fisico, aoe, speciesId: m?.[2] ? Number(m[2]) : null };
   }
 
+  // ---------- passivas e alcance
+  const PAS = PkhSim.passivasDe(cat);
+  const pct = (v) => `${Math.round(Math.abs(v) * 1000) / 10}%`.replace('.', ',');
+  const seg = (ms) => `${Math.round(ms / 100) / 10} s`.replace('.', ',');
+  function textoPassiva(p) {
+    const d = {
+      rocky_helmet: () => `Devolve ${pct(p.devolve)} do dano de cada golpe a quem bate nele.`,
+      rain_dance: () => `+${pct(p.dano)} de dano e recarga ${pct(p.recarga)} mais rápida para ele e os aliados de BST até ${PAS.bstMax}.`,
+      swarm: () => `+${pct(p.dano)} de dano, mais ${pct(p.porInseto)} por outro Inseto no time, até +${pct(p.teto)}.`,
+      intimidate: () => `O time toma ${pct(p.dano)} menos dano, se ele for o único Dragão do time.`,
+      iron_defense: () => `+${pct(p.defesa)} de DEF e SP.DEF.`,
+      burn: () => `O alvo perde ${pct(p.porSeg)} do HP máximo por segundo por ${seg(p.durMs)}.`,
+      poison: () => `O alvo perde ${pct(p.porSeg)} do HP máximo por segundo por ${seg(p.durMs)}.`,
+      freeze: () => `O alvo fica ${seg(p.durMs)} parado e toma ${pct(p.danoRecebido)} a mais de dano de golpe.`,
+      paralyze: () => `Recargas do alvo atrasam ${seg(p.atrasoMs)}; por ${seg(p.durMs)} ficam ${pct(p.recarga)} mais lentas e ${pct(p.falha)} dos ataques falham.`,
+      leech_seed: () => `Drena ${pct(p.porSeg)} do HP máximo do alvo por segundo por ${seg(p.durMs)} e cura quem plantou (até ${pct(p.curaMax)}).`,
+      dig: () => 'Desvia do próximo golpe de 600 de poder (o Z-Move não).',
+      confusion: () => 'O próximo golpe do alvo (até 600) acerta um aliado dele.',
+      fear: () => `Por ${seg(p.durMs)} o alvo recua sem atacar, e as recargas param.`,
+      rock_smash: () => `O alvo perde ${pct(p.defesa)} da DEF e SP.DEF por ${seg(p.durMs)}.`,
+      whirlwind: () => `Empurra o alvo para o fundo e tira ${pct(p.dano)} do HP máximo.`,
+      assurance: () => `Tira ${pct(p.dano)} do HP máximo do alvo mais ${pct(p.faltando)} do que falta a ele.`,
+      charm: () => `Puxa o inimigo mais longe para a frente e tira ${pct(p.dano)} do HP máximo.`,
+      recover: () => `Quando alguém do time (BST até ${PAS.bstMax}) cai a ${pct(p.gatilhoHp)} do HP, cura o mais ferido em ${pct(p.cura)}.`,
+    }[p.id];
+    const quando = p.gatilho === 'inicio' ? 'A luta toda' : p.gatilho === 'ciclo' ? 'No começo e a cada ciclo' : 'Cura';
+    return `${p.nome} (${quando}): ${d ? d() : ''}`;
+  }
+  function alcanceCat(f) {
+    const id = f.speciesId ?? cat.porNome[String(f.n).toLowerCase()];
+    const b = cat.porId[id]?.b;
+    if (!b) return null;
+    const folga = b[3] - Math.max(b[1], b[0]);
+    return folga <= 0 ? 1 : folga < 25 ? 2 : folga < 50 ? 3 : 4;
+  }
+
   // ---------- simulação
   let ultimo = null;
   let timer = null;
@@ -196,10 +232,13 @@
   const nomeTipo = (t) => NOMES_TIPO[t] ?? t;
   function htmlSlot(f, i, op) {
     const origem = f.novo ? '<span class="tag novo">testando</span>' : '';
-    const sub = [`Nv ${fmt(f.nv)}`, f.shiny ? '✨' : '', f.tmElemental ? `Z ${nomeTipo(f.tmElemental)}` : '', f.alc != null ? (f.alc <= 1 ? 'corpo a corpo' : `alcance ${f.alc}`) : ''].filter(Boolean).join(' · ');
+    const pas = PkhSim.passivaDe(f, cal, cat);
+    const alc = f.alc ?? alcanceCat(f);
+    const sub = [`Nv ${fmt(f.nv)}`, f.shiny ? '✨' : '', f.tmElemental ? `Z ${nomeTipo(f.tmElemental)}` : '', alc != null ? (alc <= 1 ? 'corpo a corpo' : `alcance ${alc}`) : ''].filter(Boolean).join(' · ');
+    const selo = pas ? `<span class="tag pas" title="${esc(textoPassiva(pas))}">${esc(pas.icone ?? '')} ${esc(pas.nome)}</span>` : '';
     return `<div class="slot${f.novo ? ' novo' : ''}">
       <div class="foto">${img(f.n, f.sp)}</div>
-      <div><b>${esc(f.n)}${origem}</b><small>${esc(sub)}</small></div>
+      <div><b>${esc(f.n)}${origem}</b><small>${esc(sub)}${selo}</small></div>
       ${op ? '' : `<div class="acoes"><button class="mini" data-trocar="${i}">Trocar</button>${meuTime.length > 1 ? `<button class="mini x" data-tirar="${i}" title="Tirar do time">✕</button>` : ''}</div>`}
     </div>`;
   }
@@ -241,11 +280,12 @@
     const real = o.partidas.reduce((s, x) => { s[x.resultado === 'vitoria' ? 0 : 1]++; return s; }, [0, 0]);
     const maisDano = [...atual.deles].sort((a, b) => b.danoMedio - a.danoMedio)[0];
     const mvp = [...atual.meu].sort((a, b) => b.danoMedio - a.danoMedio)[0];
-    const linhaUn = (u) => `<div class="un">${img(u.n, urlSprite(u))}<b>${esc(u.n)}</b><span class="n">${fmt(u.danoMedio)}<small>dano</small></span><span class="n ${u.vivoPct >= 0.5 ? 'verde' : 'verm'}">${Math.round(u.vivoPct * 100)}%<small>vivo</small></span></div>`;
+    const extra = (u) => [u.danoPasMedio >= 1 ? `${fmt(u.danoPasMedio)} da passiva` : '', u.curaMedia >= 1 ? `curou ${fmt(u.curaMedia)}` : ''].filter(Boolean).join(' · ');
+    const linhaUn = (u) => `<div class="un">${img(u.n, urlSprite(u))}<b>${esc(u.n)}${u.passiva ? ` <span class="pas-ic" title="${esc(textoPassiva(u.passiva))}">${esc(u.passiva.icone ?? '')}</span>` : ''}${extra(u) ? `<small class="pas-x">${esc(extra(u))}</small>` : ''}</b><span class="n">${fmt(u.danoMedio)}<small>dano</small></span><span class="n ${u.vivoPct >= 0.5 ? 'verde' : 'verm'}">${Math.round(u.vivoPct * 100)}%<small>vivo</small></span></div>`;
     // confrontos: quanto tempo cada um leva para derrubar o outro sozinho
     const mat = atual.meu.map((a) => atual.deles.map((b) => {
-      const ida = PkhSim.confronto(a, b);
-      const volta = PkhSim.confronto(b, a);
+      const ida = PkhSim.confronto(a, b, cat);
+      const volta = PkhSim.confronto(b, a, cat);
       return { ida, volta };
     }));
     const seg = (x) => (x.segundos == null ? '90s+' : x.segundos < 1 ? '<1s' : `${x.segundos < 10 ? x.segundos.toFixed(1) : Math.round(x.segundos)}s`);
@@ -281,9 +321,9 @@
             return `<td class="${cls}" title="Você derruba em ${seg(ida)}; ele derruba você em ${seg(volta)}">${seg(ida)}<small>ele: ${seg(volta)}</small></td>`;
           }).join('')}</tr>`).join('')}
         </table></div>
-        <div class="nota">Verde: o seu derruba bem antes de cair. Vermelho: o dele derruba o seu primeiro. Conta os golpes que cada um usa (a rajada do começo, os 600 e o Z-move com o cooldown deles) e o tipo.</div>
+        <div class="nota">Verde: o seu derruba bem antes de cair. Vermelho: o dele derruba o seu primeiro. Conta os golpes que cada um usa (a rajada do começo, os 600 e o Z-move com o cooldown deles), o tipo e as passivas dos dois.</div>
       </div>
-      <div class="nota">É uma previsão, não o jogo: o jogo roda a partida no servidor. O modelo usa o que os seus replays mostram (dano de cada golpe, HP, ritmo, golpes e casas) e simula a partida ${300} vezes. Ficam de fora as passivas (menos de 1% do dano nas suas partidas) e detalhes de quem mira quem. Pokémon que nunca lutou nos seus replays é estimado pelos stats.</div>`;
+      <div class="nota">É uma previsão, não o jogo: o jogo roda a partida no servidor. O modelo usa o que os seus replays mostram (dano de cada golpe, HP, ritmo, golpes e casas) e simula a partida ${300} vezes. As 18 passivas do PvP entram com os números do próprio jogo (Burn, Freeze, Recover…). Fica de fora o detalhe de quem mira quem. Pokémon que nunca lutou nos seus replays é estimado pelos stats.</div>`;
   }
 
   function pintar() {
@@ -383,7 +423,7 @@
   function colocar(f) {
     // alcance: o da espécie nos replays (senão corpo a corpo)
     const visto = partidas.flatMap((p) => p.units).find((u) => u.n === f.n);
-    const novo = { ...f, alc: visto?.alc ?? f.alc ?? 1, novo: true, mhp: undefined, forcarStats: !!f.stats };
+    const novo = { ...f, alc: visto?.alc ?? f.alc ?? alcanceCat(f) ?? 1, novo: true, mhp: undefined, forcarStats: !!f.stats };
     if (editando === 'novo') meuTime.push({ ...novo, cs: casaLivre() });
     else if (editando != null) meuTime[editando] = { ...novo, cs: meuTime[editando].cs };
     editando = null;

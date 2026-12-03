@@ -165,7 +165,7 @@ Testa o seu time contra o time de alguém que você já enfrentou, antes de mexe
 - **Seu time:** começa com a sua formação atual (ou outra salva). Em cada Pokémon, **Trocar** abre a sua coleção ou a opção **Colar ficha**: no jogo, abra qualquer Pokémon, use *Copiar para ChatGPT* e cole o texto. A extensão lê nível, stats, tipos, Z-move e AoE, e mostra a chance antes e depois da troca.
 - **Resultado:** chance de vitória, duração prevista, dano médio e quanto cada Pokémon fica vivo, e uma tabela de confrontos (quanto tempo cada um leva para derrubar o outro sozinho).
 
-A previsão vem só dos seus replays: dano de cada golpe, HP, ritmo de ataque, golpes e casas. A partida é simulada 300 vezes. No topo da página aparece quanto ele acerta nas suas próprias partidas (com os replays de teste, cerca de 2 em cada 3). É uma estimativa, não o jogo: passivas e detalhes de mira ficam de fora, e quanto mais replays, melhor.
+A previsão vem só dos seus replays: dano de cada golpe, HP, ritmo de ataque, golpes e casas. A partida é simulada 300 vezes. No topo da página aparece quanto ele acerta nas suas próprias partidas (com os replays de teste, cerca de 2 em cada 3). As 18 passivas do PvP (Rocky Helmet, Burn, Freeze, Recover…) entram na simulação com os números lidos do próprio jogo, e cada Pokémon mostra a sua (passe o mouse para ler o que faz). É uma estimativa, não o jogo: o detalhe de quem mira quem fica de fora, e quanto mais replays, melhor.
 
 ## Painel de configuração
 
