@@ -169,6 +169,9 @@ const PkhSim = (() => {
     const unidades = new Map(); // chave -> { n, nv, mhp, alc, ms, atq, vivo, golpes Map(tipo|pw -> n), lados }
     const aparicoes = new Map(); // chave de força -> [{ n, nv, mhp }]
     const meusFk = new Set(); // os seus Pokémon (a reta do HP é para estimar os adversários)
+    // Speed: o golpe de 600 (e o Z) volta em 60 s menos o desconto do Speed.
+    // O menor intervalo visto entre dois usos do mesmo golpe dá o desconto
+    const velo = new Map(); // chave de força -> menor intervalo (ms)
     for (const p of partidas) {
       if (!p?.units || p.id === excluir) continue;
       const porSlot = new Map(p.units.map((u) => [u.s, u]));
@@ -177,6 +180,7 @@ const PkhSim = (() => {
       for (const u0 of p.units) if (u0.pas) pasPorEspecie.set(u0.n, u0.pas);
       const primeiro = new Map();
       const ultimoT = new Map();
+      const usoGrande = new Map();
       for (let i = 0; i + 6 < p.hits.length; i += 7) {
         const [de, para, gi, ef100, stab, dano, t] = p.hits.slice(i, i + 7);
         const a = porSlot.get(de);
@@ -194,6 +198,13 @@ const PkhSim = (() => {
         obs.push([basicoHit ? `${ka}|b` : ka, kd, Math.log(dano / (g[2] * (ef100 / 100) * (stab ? STAB : 1) * mult)) - offA(a.nv) + offD(d.nv),
           basicoHit ? null : `${a.n}|${g[0]}`, ka, chaveForca(d), categoriaDe(catalogoDe(cat, a))]);
         if (!primeiro.has(de)) primeiro.set(de, t);
+        if (g[2] >= 600) {
+          const kg = `${de}|${g[0]}`;
+          const t0 = usoGrande.get(kg);
+          // golpe em área bate em vários no mesmo instante: só conta usos separados
+          if (t0 != null && t - t0 >= 40000) { const kf = chaveForca(a); velo.set(kf, Math.min(velo.get(kf) ?? Infinity, t - t0)); }
+          if (t0 == null || t - t0 >= 40000) usoGrande.set(kg, t);
+        }
         const u = unidades.get(ku) ?? novaUnidade(a);
         // intervalo entre ataques (cadência): 750 ms, 1000 ms…
         const ult = ultimoT.get(de);
@@ -425,7 +436,7 @@ const PkhSim = (() => {
     for (const k of A.keys()) if (k.endsWith('|o') && A.has(k.slice(0, -2))) difOutraLista.push(A.get(k) - A.get(k.slice(0, -2)));
     const difOutra = media(difOutraLista) ?? -0.3;
     for (const e of porEspecie.values()) e.difBasico = e.difBasico ? media(e.difBasico) : difBasico;
-    return { A, D, unidades, porEspecie, media0, ritmoGeral, chegadaGeral, nObs: obs.length, pasPorEspecie, difBasico, reta, catGolpe, difOutra, _bruto: brutoDe, _meus: meusFk };
+    return { A, D, velo, unidades, porEspecie, media0, ritmoGeral, chegadaGeral, nObs: obs.length, pasPorEspecie, difBasico, reta, catGolpe, difOutra, _bruto: brutoDe, _meus: meusFk };
   }
 
   // reforços fixos de uma partida (valem a luta toda): por slot, o
@@ -564,7 +575,13 @@ const PkhSim = (() => {
     const sb = ce?.b?.[5] ?? 80;
     const potSpeed = Math.min(7, sb <= 120 ? sb / 20 : 6 + (sb - 120) / 40);
     const ivSpd = Number(fonte.ivs?.speed ?? fonte.ivs?.spd ?? fonte.ivs?.spe ?? (Array.isArray(fonte.ivs) ? fonte.ivs[5] : null)) || 16;
-    const descSpeed = (potSpeed * (ivSpd / 32)) / 100;
+    let descSpeed = (potSpeed * (ivSpd / 32)) / 100;
+    // visto nos replays: o intervalo real entre dois usos do golpe de 600 / Z
+    const fkV = fonte.pid != null && cal.velo?.has(`#${fonte.pid}`) ? `#${fonte.pid}` : chaveUnidade(fonte.n, fonte.nv);
+    const visto = AJUSTE.velocidade && !fonte.ivs ? cal.velo?.get(fkV) : null;
+    // o desconto do jogo vai até 7%; fora disso o intervalo foi atrapalhado (golpe em área, paralisia)
+    const dv = visto != null && Number.isFinite(visto) ? 1 - visto / 60000 : null;
+    if (dv != null && dv >= -0.005 && dv <= 0.075) descSpeed = Math.min(0.07, Math.max(0, dv));
     const cdDe = (pw) => Math.round(cooldownDoPoder(pw) * (1 - descSpeed));
     let golpes = [];
     const nomes = esp?.nomes;
@@ -715,7 +732,7 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.3, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
+  const AJUSTE = { velocidade: false, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.3, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
   function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
