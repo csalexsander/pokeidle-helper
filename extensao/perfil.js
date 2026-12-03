@@ -43,11 +43,11 @@
   // ---------- dados
   let { pkhIndice: indice = [], pkhTorneios: torneiosSalvos = {} } = await chrome.storage.local.get(['pkhIndice', 'pkhTorneios']);
   // índices de versões antigas não têm os sprites: refaz uma vez
-  const velhos = indice.filter((m) => !m.versao);
+  const velhos = indice.filter((m) => (m.versao ?? 0) < 3);
   if (velhos.length) {
     const regs = await chrome.storage.local.get(velhos.map((m) => `pkhRp:${m.id}`));
     indice = indice.map((m) => {
-      const reg = !m.versao && regs[`pkhRp:${m.id}`];
+      const reg = (m.versao ?? 0) < 3 && regs[`pkhRp:${m.id}`];
       try { return reg ? pkhMetaDoReplay(reg) : m; } catch { return m; }
     });
     await chrome.storage.local.set({ pkhIndice: indice });
@@ -151,28 +151,90 @@
   function fregueses(lista) { return lista.filter((x) => x.v > x.d).sort((a, b) => (b.v - b.d) - (a.v - a.d) || b.v - a.v || b.ultimo - a.ultimo).slice(0, 6); }
   function counters(lista) { return lista.filter((x) => x.d > x.v).sort((a, b) => (b.d - b.v) - (a.d - a.v) || b.d - a.d || b.ultimo - a.ultimo).slice(0, 6); }
 
+  // Gráfico dos pontos no ranqueado: linha + um ponto por partida (verde/vermelho),
+  // grade com 3 valores, e a forma recente logo abaixo, alinhada com o gráfico.
   function graficoElo(lista) {
-    const pts = lista.filter((m) => m.categoria === 'ranqueado' && typeof m.pontos === 'number');
+    const pts = lista.filter((m) => m.categoria === 'ranqueado' && typeof m.pontos === 'number').slice(-60);
     if (pts.length < 2) return '<div class="vazio">O gráfico aparece com duas ou mais partidas ranqueadas salvas.</div>';
+    const W = Math.max(320, Math.round(($('conteudo').clientWidth || 1000) * 0.56) - 40);
+    const H = 210;
+    const esq = 44;
+    const dir = 46;
+    const topo = 12;
+    const base = 20;
     const ys = pts.map((m) => m.pontos);
-    const min = Math.min(...ys);
-    const max = Math.max(...ys);
-    const W = 500;
-    const H = 100;
-    const x = (i) => (i / (pts.length - 1)) * W;
-    const y = (v) => (max === min ? H / 2 : H - 6 - ((v - min) / (max - min)) * (H - 12));
-    const linha = pts.map((m, i) => `${x(i).toFixed(1)},${y(m.pontos).toFixed(1)}`).join(' ');
-    const subiu = ys[ys.length - 1] >= ys[0];
-    const cor = subiu ? 'var(--v)' : 'var(--d)';
+    let min = Math.min(...ys);
+    let max = Math.max(...ys);
+    const folga = Math.max(4, Math.round((max - min) * 0.12));
+    min -= folga;
+    max += folga;
+    const x = (i) => esq + (i / (pts.length - 1)) * (W - esq - dir);
+    const y = (v) => topo + (1 - (v - min) / (max - min)) * (H - topo - base);
+    const caminho = pts.map((m, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(m.pontos).toFixed(1)}`).join(' ');
+    const grade = [max - folga, (max + min) / 2, min + folga].map((v) => `
+      <line x1="${esq}" x2="${W - dir}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="gl"/>
+      <text x="${esq - 8}" y="${(y(v) + 3.5).toFixed(1)}" class="gt" text-anchor="end">${fmt(Math.round(v))}</text>`).join('');
+    const pontos = pts.map((m, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(m.pontos).toFixed(1)}" r="3" class="${m.resultado === 'vitoria' ? 'pv' : 'pd'}"/>`).join('');
+    const ult = pts.at(-1);
+    const subiu = ult.pontos >= pts[0].pontos;
     const data = (m) => new Date(quando(m)).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
+    const alvos = pts.map((m, i) => {
+      const larg = (W - esq - dir) / (pts.length - 1);
+      return `<rect x="${(x(i) - larg / 2).toFixed(1)}" y="0" width="${larg.toFixed(1)}" height="${H}" data-i="${i}" class="alvo"/>`;
+    }).join('');
+    graficoAtual = { pts, x, y };
     return `<div class="grafico">
-      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-        <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${subiu ? '#4fd27a' : '#ff6f6f'}" stop-opacity=".35"/><stop offset="1" stop-opacity="0"/></linearGradient></defs>
-        <polygon points="0,${H} ${linha} ${W},${H}" fill="url(#g)"/>
-        <polyline points="${linha}" fill="none" stroke="${cor}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+      <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+        <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8b6cf0" stop-opacity=".35"/><stop offset="1" stop-color="#8b6cf0" stop-opacity="0"/></linearGradient></defs>
+        ${grade}
+        <path d="${caminho} L${x(pts.length - 1).toFixed(1)} ${H - base} L${esq} ${H - base} Z" fill="url(#g)"/>
+        <path d="${caminho}" class="linha"/>
+        ${pontos}
+        <circle cx="${x(pts.length - 1).toFixed(1)}" cy="${y(ult.pontos).toFixed(1)}" r="5.5" class="atual"/>
+        <text x="${(x(pts.length - 1) + 9).toFixed(1)}" y="${(y(ult.pontos) + 4).toFixed(1)}" class="vt ${subiu ? 'sobe' : 'desce'}">${fmt(ult.pontos)}</text>
+        <text x="${esq}" y="${H - 4}" class="gt">${data(pts[0])}</text>
+        <text x="${W - dir}" y="${H - 4}" class="gt" text-anchor="end">${data(ult)}</text>
+        <line class="mira" x1="0" x2="0" y1="${topo}" y2="${H - base}" style="display:none"/>
+        ${alvos}
       </svg>
-      <div class="legenda"><span>${data(pts[0])} · ${fmt(ys[0])} pts</span><span>mín ${fmt(min)} · máx ${fmt(max)}</span><span>${data(pts[pts.length - 1])} · <b class="${subiu ? 'verde' : 'verm'}">${fmt(ys[ys.length - 1])} pts</b></span></div>
+      <div class="dica-graf" hidden></div>
     </div>`;
+  }
+  let graficoAtual = null;
+
+  // ---- formações: mesmo time nas mesmas casas
+  const CASAS = [];
+  [[12, 17], [11, 18], [11, 18], [13, 16], [13, 16]].forEach(([de, ate], fileira) => {
+    for (let cx = de; cx <= ate; cx++) CASAS.push({ fileira, col: cx - 11 });
+  });
+  function formacoes(lista) {
+    const mapa = new Map();
+    for (const m of lista) {
+      const time = pksDoLado(m.lados[m.meuG]).filter((p) => p.cs != null);
+      if (!time.length) continue;
+      const chaveF = time.map((p) => `${p.cs}:${p.n}`).sort().join('|');
+      const f = mapa.get(chaveF) ?? { chave: chaveF, time, n: 0, v: 0, d: 0, pts: 0, temPts: false, ultimo: 0 };
+      f.n++;
+      if (m.resultado === 'vitoria') f.v++;
+      if (m.resultado === 'derrota') f.d++;
+      if (typeof m.delta === 'number') { f.pts += m.delta; f.temPts = true; }
+      if (quando(m) >= f.ultimo) { f.ultimo = quando(m); f.time = time; }
+      mapa.set(chaveF, f);
+    }
+    return [...mapa.values()];
+  }
+  function htmlTabuleiro(time, grande) {
+    const porCasa = new Map(time.map((p) => [p.cs, p]));
+    const linhas = [0, 1, 2, 3, 4].map((fileira) => {
+      const casas = CASAS.map((k, i) => ({ ...k, i })).filter((k) => k.fileira === fileira);
+      return `<div class="fil">${Array.from({ length: 8 }, (_, col) => {
+        const k = casas.find((c) => c.col === col);
+        if (!k) return '<span class="cs fora"></span>';
+        const p = porCasa.get(k.i);
+        return `<span class="cs${p ? ' tem' : ''}"${p ? ` title="${esc(p.n)}${p.nv ? ` · Nv ${fmt(p.nv)}` : ''}"` : ''}>${p ? img(p.n, p.sp) : ''}</span>`;
+      }).join('')}</div>`;
+    }).join('');
+    return `<div class="tab${grande ? ' grande' : ''}"><div class="frente">frente</div>${linhas}</div>`;
   }
 
   const NOME_MODO_TORNEIO = { campeonato: 'Campeonato', showdown: 'Showdown', torneio: 'Torneio da comunidade' };
@@ -227,56 +289,87 @@
     const tudo = placar(lista);
     const seq = sequencias(lista);
     const adv = porAdversario(lista);
-    const ultimoRank = [...minhas].sort((a, b) => quando(b) - quando(a)).find((m) => m.categoria === 'ranqueado' && m.pontos != null);
-    const nick = [...minhas].sort((a, b) => quando(b) - quando(a)).find((m) => m.meuNick)?.meuNick;
+    const recentes = [...minhas].sort((a, b) => quando(b) - quando(a));
+    const ultimoRank = recentes.find((m) => m.categoria === 'ranqueado' && m.pontos != null);
+    const nick = recentes.find((m) => m.meuNick)?.meuNick;
     const favorito = adv.meus.slice().sort((a, b) => (b.v + b.d) - (a.v + a.d))[0];
 
     $('nick').textContent = nick ?? 'Perfil de PvP';
     document.title = `${nick ? `${nick} · ` : ''}Perfil de PvP`;
     $('avatar').innerHTML = favorito ? img(favorito.nome) : `<span class="ini">${esc(iniciais(nick ?? '?'))}</span>`;
     $('elo').innerHTML = ultimoRank
-      ? `<b>${esc(pkhRotuloElo(ultimoRank.pontos, ultimoRank.posicao))}</b>${fmt(ultimoRank.pontos)} pts${ultimoRank.posicao ? ` · #${fmt(ultimoRank.posicao)} no ranking` : ''}`
+      ? `<b>${esc(pkhRotuloElo(ultimoRank.pontos, ultimoRank.posicao))}</b>${fmt(ultimoRank.pontos)} pts${ultimoRank.posicao ? ` · #${fmt(ultimoRank.posicao)}` : ''}`
       : '<span>Jogue uma ranqueada para aparecer o seu elo</span>';
 
     if (!minhas.length) {
+      $('resumo').innerHTML = '';
       $('conteudo').innerHTML = `<div class="cartao"><div class="vazio">Nenhuma partida sua salva ainda. Com a gravação de replays ligada, cada PvP que você jogar entra aqui.</div></div>`;
       return;
     }
 
-    const saldo = lista.reduce((s, m) => s + (typeof m.delta === 'number' ? m.delta : 0), 0);
+    const saldo = lista.reduce((s2, m) => s2 + (typeof m.delta === 'number' ? m.delta : 0), 0);
     const temPts = lista.some((m) => typeof m.delta === 'number');
-    const forma = lista.slice(-30);
+    // resumo enxuto ao lado do nome
+    $('resumo').innerHTML = `
+      <div class="anel" style="--p:${tudo.wr ?? 0}"><i>${tudo.wr ?? '–'}${tudo.wr != null ? '%' : ''}</i></div>
+      <div class="dado"><b><span class="verde">${fmt(tudo.v)}V</span> <span class="verm">${fmt(tudo.d)}D</span></b><small>${fmt(lista.length)} partidas</small></div>
+      <div class="dado"><b class="${seq.tipo === 'vitoria' ? 'verde' : seq.tipo === 'derrota' ? 'verm' : ''}">${seq.atual ? `${seq.atual}${seq.tipo === 'vitoria' ? 'V' : 'D'} seguidas` : '–'}</b><small>melhor ${seq.melhor || 0}V · pior ${seq.pior || 0}D</small></div>
+      ${temPts ? `<div class="dado"><b class="${saldo >= 0 ? 'verde' : 'verm'}">${saldo > 0 ? '+' : ''}${fmt(saldo)} pts</b><small>saldo no ranqueado</small></div>` : ''}`;
 
+    const forma = lista.slice(-30);
     const porModo = Object.keys(PKH_CATEGORIAS).map((c) => [c, placar(lista.filter((m) => m.categoria === c))]).filter(([, p]) => p.n);
+    const forms = formacoes(lista);
+    const atual = formacoes(recentes.slice(0, 1))[0] ?? null;
+    const statAtual = atual ? forms.find((f) => f.chave === atual.chave) : null;
+    const listaForms = forms.sort((a, b) => b.n - a.n || b.ultimo - a.ultimo).slice(0, 8);
+    const linhaForm = (f) => {
+      const wr = f.v + f.d ? Math.round((f.v / (f.v + f.d)) * 100) : 0;
+      return `<div class="form${atual && f.chave === atual.chave ? ' atual' : ''}" data-form="${esc(f.time.map((p) => p.n).join(','))}" title="Ver essas partidas">
+        ${htmlTabuleiro(f.time)}
+        <div class="nomes">${f.time.slice().sort((a, b) => a.cs - b.cs).map((p) => esc(p.n)).join(' · ')}</div>
+        <div class="nums">
+          <span><b>${f.n}</b><small>partida${f.n > 1 ? 's' : ''}</small></span>
+          <span><b class="${wr >= 50 ? 'verde' : 'verm'}">${wr}%</b><small>vitórias</small></span>
+          <span><b class="${f.pts >= 0 ? 'verde' : 'verm'}">${f.temPts ? `${f.pts > 0 ? '+' : ''}${fmt(f.pts)}` : '–'}</b><small>pontos</small></span>
+        </div>
+      </div>`;
+    };
 
     $('conteudo').innerHTML = `
-      <div class="kpis">
-        <div class="kpi wr"><div class="anel" style="--p:${tudo.wr ?? 0}"><i>${tudo.wr ?? '–'}${tudo.wr != null ? '%' : ''}</i></div>
-          <div><span>Vitórias</span><b class="verde">${fmt(tudo.v)}</b><small>${fmt(tudo.d)} derrota${tudo.d === 1 ? '' : 's'}</small></div></div>
-        <div class="kpi"><span>Partidas</span><b>${fmt(lista.length)}</b><small>${porModo.length} modo${porModo.length === 1 ? '' : 's'}</small></div>
-        <div class="kpi"><span>Sequência</span><b class="${seq.tipo === 'vitoria' ? 'verde' : seq.tipo === 'derrota' ? 'verm' : ''}">${seq.atual ? `${seq.atual}${seq.tipo === 'vitoria' ? 'V' : 'D'}` : '–'}</b><small>atual</small></div>
-        <div class="kpi"><span>Melhor</span><b class="verde">${seq.melhor || '–'}</b><small>vitórias seguidas</small></div>
-        <div class="kpi"><span>Pior</span><b class="verm">${seq.pior || '–'}</b><small>derrotas seguidas</small></div>
-        <div class="kpi"><span>Pontos</span><b class="${saldo >= 0 ? 'verde' : 'verm'}">${temPts ? `${saldo > 0 ? '+' : ''}${fmt(saldo)}` : '–'}</b><small>saldo no ranqueado</small></div>
-      </div>
-
-      <div class="grade">
+      <div class="grade topo2">
         <div class="cartao">
-          <h2>Forma recente <em>últimas ${forma.length}</em></h2>
+          <h2>Pontos no ranqueado <em>últimas ${Math.min(60, lista.filter((m) => m.categoria === 'ranqueado').length)} ranqueadas</em></h2>
+          ${graficoElo(lista)}
+          <h2 class="sub2">Forma recente <em>últimas ${forma.length} · a mais nova à direita</em></h2>
           <div class="forma">${forma.map((m) => {
             const c = m.resultado === 'vitoria' ? 'v' : m.resultado === 'derrota' ? 'd' : 'n';
             const dt = new Date(quando(m)).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-            return `<i class="${c}" data-id="${esc(m.id)}" title="${c === 'v' ? 'Vitória' : c === 'd' ? 'Derrota' : 'Partida'} contra ${esc(m.oponente ?? '?')} · ${esc(nomeCat(m.categoria))} · ${dt}">${c === 'v' ? 'V' : c === 'd' ? 'D' : '·'}</i>`;
+            const pts = typeof m.delta === 'number' ? ` · ${m.delta > 0 ? '+' : ''}${m.delta} pts` : '';
+            return `<i class="${c}" data-id="${esc(m.id)}" title="${c === 'v' ? 'Vitória' : c === 'd' ? 'Derrota' : 'Partida'} contra ${esc(m.oponente ?? '?')} · ${esc(nomeCat(m.categoria))}${pts} · ${dt}"></i>`;
           }).join('')}</div>
-          <h2>Pontos no ranqueado</h2>
-          ${graficoElo(lista)}
+        </div>
+
+        <div class="cartao">
+          <h2>Time atual <em>da sua última partida</em></h2>
+          ${atual ? `<div class="atual-box">${htmlTabuleiro(atual.time, true)}
+            <div class="atual-info">
+              ${atual.time.slice().sort((a, b) => a.cs - b.cs).map((p) => `<div class="pkl">${img(p.n, p.sp)}<span>${esc(p.n)}</span><small>${p.nv ? `Nv ${fmt(p.nv)}` : ''}</small></div>`).join('')}
+              ${statAtual ? `<div class="mini-res">${statAtual.n} partida${statAtual.n > 1 ? 's' : ''} com ela · <b class="${statAtual.v >= statAtual.d ? 'verde' : 'verm'}">${statAtual.v + statAtual.d ? Math.round((statAtual.v / (statAtual.v + statAtual.d)) * 100) : 0}%</b></div>` : ''}
+            </div></div>` : '<div class="vazio">Sem formação nos replays salvos.</div>'}
+          <h2 class="sub2">Formações usadas <em>${forms.length} diferentes</em></h2>
+          <div class="forms">${listaForms.map(linhaForm).join('') || '<div class="vazio">—</div>'}</div>
         </div>
 
         <div class="cartao">
           <h2>Por modo</h2>
           ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
-          <h2 style="margin-top:18px">Seus Pokémon mais usados</h2>
+          <h2 class="sub2">Seus Pokémon mais usados</h2>
           ${htmlRank(adv.meus.slice().sort((a, b) => (b.v + b.d) - (a.v + a.d) || b.v - a.v).slice(0, 5), { tipo: 'uso', vazio: '—' })}
+        </div>
+
+        <div class="cartao">
+          <h2>🏆 Últimos torneios</h2>
+          ${htmlTorneios()}
         </div>
 
         <div class="cartao">
@@ -290,13 +383,34 @@
             <span class="seg" data-aba="count"><button data-v="jog" class="${abaCount === 'jog' ? 'on' : ''}">Jogadores</button><button data-v="pks" class="${abaCount === 'pks' ? 'on' : ''}">Pokémon</button></span></h2>
           ${htmlRank(counters(adv[abaCount]), { tipo: 'counter', jogador: abaCount === 'jog', vazio: 'Ninguém com mais derrotas do que vitórias nesse filtro. 👏' })}
         </div>
-
-        <div class="cartao largo">
-          <h2>🏆 Últimos torneios</h2>
-          ${htmlTorneios()}
-        </div>
       </div>`;
   }
+
+  // dica do gráfico ao passar o mouse
+  $('conteudo').addEventListener('mousemove', (e) => {
+    const alvo = e.target.closest?.('rect.alvo');
+    const caixa = document.querySelector('.dica-graf');
+    const mira = document.querySelector('.mira');
+    if (!caixa || !graficoAtual) return;
+    if (!alvo) { caixa.hidden = true; if (mira) mira.style.display = 'none'; return; }
+    const i = Number(alvo.dataset.i);
+    const m = graficoAtual.pts[i];
+    const dt = new Date(quando(m)).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    caixa.innerHTML = `<b class="${m.resultado === 'vitoria' ? 'verde' : 'verm'}">${m.resultado === 'vitoria' ? 'Vitória' : 'Derrota'}${typeof m.delta === 'number' ? ` ${m.delta > 0 ? '+' : ''}${m.delta}` : ''}</b> vs ${esc(m.oponente ?? '?')}<br><span>${fmt(m.pontos)} pts · ${dt}</span>`;
+    const svg = alvo.ownerSVGElement.getBoundingClientRect();
+    const graf = alvo.ownerSVGElement.parentElement.getBoundingClientRect();
+    const px = graficoAtual.x(i) * (svg.width / alvo.ownerSVGElement.viewBox.baseVal.width);
+    caixa.style.left = `${Math.min(Math.max(px + (svg.left - graf.left) - 70, 0), graf.width - 150)}px`;
+    caixa.style.top = `${graficoAtual.y(m.pontos) - 58}px`;
+    caixa.hidden = false;
+    if (mira) { mira.style.display = ''; mira.setAttribute('x1', graficoAtual.x(i)); mira.setAttribute('x2', graficoAtual.x(i)); }
+  });
+  $('conteudo').addEventListener('click', (e) => {
+    const ponto = e.target.closest?.('rect.alvo');
+    if (ponto && graficoAtual) { ir('player.html', { id: graficoAtual.pts[Number(ponto.dataset.i)].id }); }
+  });
+  let redesenho = null;
+  window.addEventListener('resize', () => { clearTimeout(redesenho); redesenho = setTimeout(pintar, 150); });
 
   $('conteudo').addEventListener('click', (e) => {
     const aba = e.target.closest('.seg[data-aba] button');
@@ -310,6 +424,8 @@
     if (op) return ir('replays.html', { oponente: op.dataset.oponente });
     const tor = e.target.closest('[data-torneio]');
     if (tor) return ir('torneio.html', { t: tor.dataset.torneio });
+    const form = e.target.closest('[data-form]');
+    if (form) return ir('replays.html', { pk: form.dataset.form, fechado: '1', lado: 'meu' });
     const partida = e.target.closest('.forma i[data-id]');
     if (partida) ir('player.html', { id: partida.dataset.id });
   });

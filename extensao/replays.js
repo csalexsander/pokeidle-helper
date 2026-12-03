@@ -32,12 +32,12 @@
   // Replays salvos por versões antigas não têm sprites no índice: refaz o
   // resumo deles uma vez, a partir do replay guardado.
   async function atualizarIndiceAntigo() {
-    const velhos = indice.filter((m) => !m.versao);
+    const velhos = indice.filter((m) => (m.versao ?? 0) < 3);
     if (!velhos.length) return;
     const regs = await chrome.storage.local.get(velhos.map((m) => `pkhRp:${m.id}`));
     let mudou = false;
     indice = indice.map((m) => {
-      const reg = !m.versao && regs[`pkhRp:${m.id}`];
+      const reg = (m.versao ?? 0) < 3 && regs[`pkhRp:${m.id}`];
       if (!reg) return m;
       try { mudou = true; return pkhMetaDoReplay(reg); } catch { return m; }
     });
@@ -521,5 +521,16 @@
   // vindo do perfil: replays.html?oponente=Nick já filtra
   const params = new URLSearchParams(location.search);
   if (params.get('embutido')) $('linkPerfil').href = 'perfil.html?embutido=1';
-  carregar().then(() => { if (params.get('oponente')) escolherJogador(params.get('oponente')); });
+  carregar().then(() => {
+    if (params.get('oponente')) escolherJogador(params.get('oponente'));
+    // vindo das formações do perfil: ?pk=A,B,C&fechado=1&lado=meu
+    const pks = (params.get('pk') ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, MAX_PK);
+    if (pks.length) {
+      pkSelecionados.push(...pks);
+      if (params.get('fechado')) $('pkFechado').checked = true;
+      if (params.get('lado')) $('pkLado').value = params.get('lado');
+      pintarChips();
+      pintar();
+    }
+  });
 })();

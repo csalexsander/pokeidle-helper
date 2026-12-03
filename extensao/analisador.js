@@ -15,6 +15,25 @@
 // "looktype" do replay: 6xxxx = normal, 7xxxx = shiny; formas regionais caem
 // no sprite da forma base.
 const PKH_URL_SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
+// Megas e primais têm sprite próprio no PokeAPI (ids 10xxx), achado pelo nome:
+// "Mega Charizard Y" -> charizard-mega-y, "Primal Kyogre" -> kyogre-primal.
+const PKH_MEGAS = {"venusaur-mega":10033,"charizard-mega-x":10034,"charizard-mega-y":10035,"blastoise-mega":10036,"alakazam-mega":10037,"gengar-mega":10038,"kangaskhan-mega":10039,"pinsir-mega":10040,"gyarados-mega":10041,"aerodactyl-mega":10042,"mewtwo-mega-x":10043,"mewtwo-mega-y":10044,"ampharos-mega":10045,"scizor-mega":10046,"heracross-mega":10047,"houndoom-mega":10048,"tyranitar-mega":10049,"blaziken-mega":10050,"gardevoir-mega":10051,"mawile-mega":10052,"aggron-mega":10053,"medicham-mega":10054,"manectric-mega":10055,"banette-mega":10056,"absol-mega":10057,"garchomp-mega":10058,"lucario-mega":10059,"abomasnow-mega":10060,"latias-mega":10062,"latios-mega":10063,"swampert-mega":10064,"sceptile-mega":10065,"sableye-mega":10066,"altaria-mega":10067,"gallade-mega":10068,"audino-mega":10069,"sharpedo-mega":10070,"slowbro-mega":10071,"steelix-mega":10072,"pidgeot-mega":10073,"glalie-mega":10074,"diancie-mega":10075,"metagross-mega":10076,"kyogre-primal":10077,"groudon-primal":10078,"rayquaza-mega":10079,"camerupt-mega":10087,"lopunny-mega":10088,"salamence-mega":10089,"beedrill-mega":10090,"clefable-mega":10278,"victreebel-mega":10279,"starmie-mega":10280,"dragonite-mega":10281,"meganium-mega":10282,"feraligatr-mega":10283,"skarmory-mega":10284,"froslass-mega":10285,"emboar-mega":10286,"excadrill-mega":10287,"scolipede-mega":10288,"scrafty-mega":10289,"eelektross-mega":10290,"chandelure-mega":10291,"chesnaught-mega":10292,"delphox-mega":10293,"greninja-mega":10294,"pyroar-mega":10295,"floette-mega":10296,"malamar-mega":10297,"barbaracle-mega":10298,"dragalge-mega":10299,"hawlucha-mega":10300,"zygarde-mega":10301,"drampa-mega":10302,"falinks-mega":10303,"raichu-mega-x":10304,"raichu-mega-y":10305,"chimecho-mega":10306,"absol-mega-z":10307,"staraptor-mega":10308,"garchomp-mega-z":10309,"lucario-mega-z":10310,"heatran-mega":10311,"darkrai-mega":10312,"golurk-mega":10313,"meowstic-male-mega":10314,"crabominable-mega":10315,"golisopod-mega":10316,"magearna-mega":10317,"zeraora-mega":10319,"scovillain-mega":10320,"glimmora-mega":10321,"baxcalibur-mega":10325};
+function pkhIdDaForma(nome) {
+  const p = String(nome ?? '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+  const i = p.findIndex((w) => w === 'mega' || w === 'primal');
+  if (i < 0) return null;
+  const forma = p[i];
+  const depois = p.slice(i + 1);
+  const letra = forma === 'mega' && /^[xyz]$/.test(depois.at(-1) ?? '') ? depois.pop() : null;
+  // a espécie é a última palavra antes da letra (descarta apelidos como "Brave", "Shiny")
+  for (let k = depois.length; k >= 1; k--) {
+    const especie = depois.slice(k - 1).join('-');
+    const id = PKH_MEGAS[`${especie}-${forma}${letra ? `-${letra}` : ''}`];
+    if (id) return id;
+  }
+  return null;
+}
+
 function pkhUrlSprite(a) {
   const lt = Number(a?.lt);
   let dex = null;
@@ -26,6 +45,8 @@ function pkhUrlSprite(a) {
   } else if (Number(a?.e) >= 1 && Number(a?.e) <= 1025) {
     dex = Number(a.e);
   }
+  const forma = pkhIdDaForma(a?.n);
+  if (forma) return `${PKH_URL_SPRITES}/${shiny ? 'shiny/' : ''}${forma}.png`;
   if (!dex || dex > 1025) return null;
   return `${PKH_URL_SPRITES}/${shiny ? 'shiny/' : ''}${dex}.png`;
 }
@@ -95,6 +116,7 @@ function pkhAnalisar(reg) {
       nome: a.n,
       nivel: a.nv,
       sprite: pkhUrlSprite(a),
+      casa: Number.isInteger(a.cs) ? a.cs : null,
       hpMax: a.mhp ?? a.hp ?? 0,
       hp: a.hp ?? a.mhp ?? 0,
       dono: a.dono ?? null,
@@ -321,9 +343,9 @@ function pkhMetaDoReplay(reg) {
       nicks: l.nicks,
       pokemons: l.pokemons.map((p) => `${p.nome} Nv ${p.nivel}`),
       // versão visual para a lista: sprite, nível e se caiu na partida
-      pks: l.pokemons.map((p) => ({ n: p.nome, nv: p.nivel, sp: p.sprite, caiu: p.morreuEm != null, dano: Math.round(p.danoCausado) })),
+      pks: l.pokemons.map((p) => ({ n: p.nome, nv: p.nivel, sp: p.sprite, cs: p.casa, caiu: p.morreuEm != null, dano: Math.round(p.danoCausado) })),
     })),
-    versao: 2,
+    versao: 3,
     meuG: a.meuG,
     torneio: reg.torneio ?? null,
   };
