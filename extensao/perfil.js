@@ -285,6 +285,11 @@
   let abaCount = 'jog';
 
   function pintar() {
+    pintarConteudo();
+    ajustarUltimas();
+  }
+
+  function pintarConteudo() {
     const lista = filtradas();
     const tudo = placar(lista);
     const seq = sequencias(lista);
@@ -349,6 +354,9 @@
           }).join('')}</div>
           <h2 class="sub2">Por modo</h2>
           ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
+          <h2 class="sub2">Últimas partidas</h2>
+          <div class="ultimas" id="ultimas">${lista.slice(-25).reverse().map(htmlPartida).join('')}</div>
+          <button class="ver-mais" data-ver-mais>Ver mais partidas →</button>
         </div>
 
         <div class="cartao">
@@ -385,6 +393,39 @@
         </div>
       </div>`;
   }
+
+  // uma linha de "Últimas partidas"
+  function htmlPartida(m) {
+    const c = m.resultado === 'vitoria' ? 'v' : m.resultado === 'derrota' ? 'd' : 'n';
+    const outro = m.lados?.[1 - m.meuG];
+    const time = pksDoLado(outro).slice(0, 5);
+    const ms = Date.now() - quando(m);
+    const ha = ms < 36e5 ? `há ${Math.max(1, Math.round(ms / 6e4))} min` : ms < 864e5 ? `há ${Math.round(ms / 36e5)} h` : new Date(quando(m)).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
+    const pts = typeof m.delta === 'number' ? `<b class="${m.delta >= 0 ? 'verde' : 'verm'}">${m.delta > 0 ? '+' : ''}${m.delta}</b>` : '<b class="mudo">–</b>';
+    return `<div class="up ${c}" data-id="${esc(m.id)}" title="Assistir">
+      <span class="r">${c === 'v' ? 'V' : c === 'd' ? 'D' : '·'}</span>
+      <span class="q"><b>${esc(m.oponente ?? '?')}</b><small>${esc(nomeCat(m.categoria))} · ${ha}</small></span>
+      <span class="t">${time.map((p) => `<span title="${esc(p.n)}">${img(p.n, p.sp)}</span>`).join('')}</span>
+      <span class="p">${pts}</span>
+    </div>`;
+  }
+
+  // a lista de últimas partidas vai até a altura do cartão da direita
+  function ajustarUltimas() {
+    const box = $('ultimas');
+    if (!box) return;
+    const esq = box.closest('.cartao');
+    const dir = esq.nextElementSibling;
+    if (!dir || getComputedStyle(esq.parentElement).gridTemplateColumns.split(' ').length < 2) {
+      while (box.children.length > 8) box.lastElementChild.remove();
+      return;
+    }
+    esq.style.alignSelf = 'start';
+    const alvo = dir.offsetHeight;
+    while (box.children.length > 1 && esq.offsetHeight > alvo) box.lastElementChild.remove();
+    esq.style.alignSelf = '';
+  }
+
 
   // dica do gráfico ao passar o mouse
   $('conteudo').addEventListener('mousemove', (e) => {
@@ -424,6 +465,9 @@
     if (op) return ir('replays.html', { oponente: op.dataset.oponente });
     const tor = e.target.closest('[data-torneio]');
     if (tor) return ir('torneio.html', { t: tor.dataset.torneio });
+    if (e.target.closest('[data-ver-mais]')) return ir('replays.html');
+    const up = e.target.closest('.up[data-id]');
+    if (up) return ir('player.html', { id: up.dataset.id });
     const form = e.target.closest('[data-form]');
     if (form) return ir('replays.html', { pk: form.dataset.form, fechado: '1', lado: 'meu' });
     const partida = e.target.closest('.forma i[data-id]');
