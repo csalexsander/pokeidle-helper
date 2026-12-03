@@ -37,26 +37,32 @@
     .aviso { font-size: 12px; color: var(--mudo); line-height: 1.5; }
     .aviso b { color: var(--texto); }
 
-    /* campanha */
-    .campanha { display: flex; gap: 0; overflow-x: auto; padding-bottom: 6px; }
-    .passo { position: relative; flex: 0 0 210px; padding: 0 10px 0 0; }
-    .passo::before { content: ''; position: absolute; top: 15px; left: 30px; right: 0; height: 2px; background: var(--linha); }
-    .passo:last-child::before { display: none; }
-    .bola { position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font: 900 13px/1 system-ui, sans-serif; color: #0b0812; }
-    .passo.v .bola { background: var(--v); } .passo.d .bola { background: var(--d); } .passo.n .bola { background: #6f6290; color: #fff; }
-    .passo.d.fim .bola { box-shadow: 0 0 0 4px #ff6f6f33; }
-    .passo .onde { margin-top: 10px; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mudo); }
-    .passo .onde.p { color: #e0a36a; } .passo .onde.f { color: var(--ouro); }
-    .passo .contra { margin-top: 4px; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .passo .contra small { color: var(--mudo); font-weight: 500; font-size: 11px; }
-    .passo .placar { font-size: 12px; color: var(--mudo); margin-top: 2px; }
-    .passo .placar b { color: var(--texto); }
-    .passo .acao { margin-top: 8px; }
+    /* campanha (lista) */
+    .lista { display: grid; gap: 4px; }
+    .part { display: grid; grid-template-columns: 22px 30px minmax(170px, 1.1fr) minmax(140px, 1fr) 90px 130px; gap: 14px; align-items: center;
+      padding: 9px 12px; border-radius: 12px; background: #ffffff05; border: 1px solid var(--linha); border-left: 4px solid #6f6290; }
+    .part.v { border-left-color: var(--v); background: linear-gradient(90deg, #4fd27a14, transparent 40%), #ffffff05; }
+    .part.d { border-left-color: var(--d); background: linear-gradient(90deg, #ff6f6f14, transparent 40%), #ffffff05; }
+    .part .num { font-size: 11px; color: #6f6290; text-align: right; font-variant-numeric: tabular-nums; }
+    .part .res { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font: 900 13px/1 system-ui, sans-serif; color: #0b0812; background: #6f6290; }
+    .part.v .res { background: var(--v); } .part.d .res { background: var(--d); }
+    .part .rodada b { display: block; font-size: 13px; }
+    .part .rodada b.p { color: #e0a36a; } .part .rodada b.f { color: var(--ouro); }
+    .part .rodada small, .part .contra small { display: block; font-size: 11px; color: var(--mudo); }
+    .part .contra { font-size: 14px; font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .part .contra::before { content: 'vs '; color: var(--mudo); font-weight: 500; font-size: 12px; }
+    .part .placar { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--mudo); text-align: center; }
+    .part .placar b { color: var(--texto); font-weight: 900; }
+    .part .placar i { font-style: normal; margin: 0 5px; opacity: .6; }
+    .part .placar .wo { font-size: 11px; font-weight: 800; color: #e0a36a; }
+    .part .placar .ajogar { font-size: 11px; }
+    .part .acao { text-align: right; }
+    .marco { font-size: 12px; font-weight: 700; padding: 4px 12px 8px 62px; }
+    .marco.p { color: #e0a36a; } .marco.fim { color: var(--d); } .marco.ouro { color: var(--ouro); } .marco.prata { color: #d9e2ff; }
     .btn-mini { font-size: 11px; padding: 4px 10px; border-radius: 8px; }
     .btn-mini.sec { background: transparent; border: 1px solid var(--borda); color: var(--texto); }
     .btn-mini[disabled] { opacity: .6; cursor: default; }
-    .passo .queda { margin-top: 8px; font-size: 11px; color: #e0a36a; }
-    .passo .queda.fim { color: var(--d); font-weight: 700; }
+    @media (max-width: 760px) { .part { grid-template-columns: 28px 1fr auto; } .part .num, .part .rodada small { display: none; } .part .contra { grid-column: 2; } .part .acao { grid-column: 1 / -1; text-align: left; } }
 
     /* chave */
     .seg { display: inline-flex; background: #0003; border-radius: 9px; padding: 2px; }
@@ -86,6 +92,7 @@
     .jogo .rod button { font-size: 10px; padding: 2px 8px; border-radius: 6px; }
     .jogo .rod { min-height: 22px; }
     .jogo .rod .wo { font-size: 9px; font-weight: 800; color: #e0a36a; align-self: center; }
+    .coluna .mais { margin-top: 2px; }
     .nada { color: var(--mudo); font-size: 12px; padding: 6px 2px; }
   </style>
 </head>

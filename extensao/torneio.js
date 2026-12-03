@@ -190,45 +190,48 @@
       .sort((x, y) => tempo(x.p) - tempo(y.p));
     if (!minhas.length) return `<div class="cartao"><h2>Sua campanha</h2><div class="aviso">Sua primeira partida ainda não foi definida.</div></div>`;
     let derrotas = 0;
-    const passos = minhas.map((x) => {
+    const linhas = [];
+    minhas.forEach((x, n) => {
       const euA = x.a.seed === minhaSeed;
       const op = euA ? x.b : x.a;
       const rot = rotulo(x.p);
       let cls = 'n';
       let letra = '…';
-      let queda = '';
+      let depois = '';
       if (x.r) {
         const venci = x.r.v === minhaSeed;
         cls = venci ? 'v' : 'd';
         letra = venci ? 'V' : 'D';
         if (!venci) {
           derrotas++;
-          if (x.p.lado === 'V') queda = '<div class="queda">↓ caiu para a chave de perdedores</div>';
-          else if (x.p.lado === 'F') queda = '<div class="queda fim">Vice-campeão</div>';
+          if (x.p.lado === 'V') depois = '<div class="marco p">↓ Caiu para a chave de perdedores</div>';
+          else if (x.p.lado === 'F') depois = '<div class="marco prata">🥈 Vice-campeão</div>';
           else {
             const f = faixaDaQueda(x.p);
-            queda = `<div class="queda fim">Eliminado${f ? ` · ${f[0] === f[1] ? `${f[0]}º` : `≈ ${f[0]}º–${f[1]}º`}` : ''}</div>`;
+            depois = `<div class="marco fim">✕ Eliminado${f ? ` · ${f[0] === f[1] ? `${f[0]}º lugar` : `≈ ${f[0]}º–${f[1]}º lugar`}` : ''}</div>`;
           }
-        } else if (x.p.lado === 'F') queda = '<div class="queda" style="color:var(--ouro);font-weight:800">🏆 Campeão</div>';
+        } else if (x.p.lado === 'F') depois = '<div class="marco ouro">🏆 Campeão</div>';
       }
       const meu = euA ? x.r?.pa : x.r?.pb;
       const deles = euA ? x.r?.pb : x.r?.pa;
-      const placar = x.r ? (x.r.wo ? 'W.O.' : meu != null && deles != null ? `<b>${meu}</b> × ${deles}` : '') : 'a jogar';
-      const contra = op.seed != null ? `${esc(nick(op.seed))} <small>seed ${op.seed}</small>` : '<small>a definir</small>';
-      return `<div class="passo ${cls}${queda.includes('fim') ? ' fim' : ''}">
-        <div class="bola">${letra}</div>
-        <div class="onde ${rot.c}">${esc(rot.t)}</div>
-        <div class="contra">vs ${contra}</div>
-        <div class="placar">${placar}${rot.s ? ` · ${esc(rot.s)}` : ''}</div>
-        <div class="acao">${botaoReplay(x.p.id, x.r)}</div>
-        ${queda}
-      </div>`;
-    }).join('');
+      const placar = x.r ? (x.r.wo ? '<span class="wo">W.O.</span>' : meu != null && deles != null ? `<b>${meu}</b><i>×</i>${deles}` : '') : '<span class="ajogar">a jogar</span>';
+      const contra = op.seed != null ? `${esc(nick(op.seed))}<small>seed ${op.seed}</small>` : '<small>a definir</small>';
+      linhas.push(`<div class="part ${cls}">
+        <span class="num">${n + 1}</span>
+        <span class="res">${letra}</span>
+        <span class="rodada"><b class="${rot.c}">${esc(rot.t)}</b><small>${esc(rot.s)}</small></span>
+        <span class="contra">${contra}</span>
+        <span class="placar">${placar}</span>
+        <span class="acao">${botaoReplay(x.p.id, x.r)}</span>
+      </div>${depois}`);
+    });
     const v = minhas.filter((x) => x.r?.v === minhaSeed).length;
-    return `<div class="cartao"><h2>Sua campanha <em>${v}V · ${derrotas}D · na ordem em que você jogou</em></h2><div class="campanha">${passos}</div></div>`;
+    return `<div class="cartao"><h2>Sua campanha <em>${v}V · ${derrotas}D · na ordem em que você jogou</em></h2><div class="lista">${linhas.join('')}</div></div>`;
   }
 
   let aba = 'V';
+  const POR_COLUNA = 48;
+  const limites = new Map();
   let corte = minhaSeed != null ? 'meu' : '32';
 
   function htmlJogo(x) {
@@ -264,19 +267,22 @@
       const t = Math.log2(n);
       inicio = aba === 'V' ? chave.k - t + 1 : aba === 'P' ? 2 * (chave.k - t) : 0;
     }
-    let total = 0;
+    // chaves grandes (milhares de jogadores): cada coluna mostra um pedaço por
+    // vez, com "mostrar mais", para a página não travar
     const colunas = [];
     rodadas.forEach((rodada, i) => {
       if (i < inicio) return;
-      let jogos = rodada.filter((p) => !p.bye).map(info);
-      if (corte === 'meu') jogos = jogos.filter((x) => cruzei.has(x.a.seed) || cruzei.has(x.b.seed));
+      let jogos = rodada.filter((p) => !p.bye);
+      if (corte === 'meu') jogos = jogos.map(info).filter((x) => cruzei.has(x.a.seed) || cruzei.has(x.b.seed));
       if (!jogos.length) return;
-      total += jogos.length;
-      if (total > 700) return;
+      const chaveCol = `${aba}${i}`;
+      const limite = limites.get(chaveCol) ?? POR_COLUNA;
+      const visiveis = jogos.slice(0, limite).map((x) => (x.p ? x : info(x)));
+      const resto = jogos.length - visiveis.length;
       const rot = rotulo(rodada[0]);
-      colunas.push(`<div class="coluna"><h3>${esc(rot.t)}<small>${esc(rot.s)}${corte === 'meu' ? '' : ` · ${jogos.length} jogo${jogos.length > 1 ? 's' : ''}`}</small></h3>${jogos.map(htmlJogo).join('')}</div>`);
+      colunas.push(`<div class="coluna"><h3>${esc(rot.t)}<small>${esc(rot.s)}${corte === 'meu' ? '' : ` · ${fmt(jogos.length)} jogo${jogos.length > 1 ? 's' : ''}`}</small></h3>${visiveis.map(htmlJogo).join('')}${resto > 0 ? `<button class="btn-mini sec mais" data-mais="${chaveCol}">Mostrar mais (${fmt(resto)} restantes)</button>` : ''}</div>`);
     });
-    const grande = total > 700 ? '<div class="nada">Chave grande demais para mostrar inteira: escolha um corte menor.</div>' : '';
+    const grande = '';
     const opcoes = [['meu', 'Meu caminho'], ['8', 'Top 8'], ['16', 'Top 16'], ['32', 'Top 32'], ['64', 'Top 64'], ['128', 'Top 128'], ['tudo', 'Tudo']]
       .filter(([v]) => (v === 'meu' ? minhaSeed != null : v === 'tudo' || Number(v) < chave.tamanho));
     return `<div class="cartao">
@@ -318,9 +324,9 @@
       $('conteudo').innerHTML = '<div class="cartao"><div class="aviso">Torneio não encontrado.</div></div>';
       return;
     }
-    const rolagem = [...document.querySelectorAll('.chaves, .campanha')].map((el) => el.scrollLeft);
+    const rolagem = [...document.querySelectorAll('.chaves')].map((el) => el.scrollLeft);
     $('conteudo').innerHTML = htmlTopo() + htmlCampanha() + htmlChave();
-    [...document.querySelectorAll('.chaves, .campanha')].forEach((el, i) => { el.scrollLeft = rolagem[i] ?? 0; });
+    [...document.querySelectorAll('.chaves')].forEach((el, i) => { el.scrollLeft = rolagem[i] ?? 0; });
   }
 
   // ------------------------------------------------------------------ ações
@@ -350,14 +356,16 @@
 
   $('conteudo').addEventListener('click', (e) => {
     const a = e.target.closest('#abas button');
-    if (a) { aba = a.dataset.a; pintar(); return; }
+    if (a) { aba = a.dataset.a; limites.clear(); pintar(); return; }
+    const mais = e.target.closest('[data-mais]');
+    if (mais) { limites.set(mais.dataset.mais, (limites.get(mais.dataset.mais) ?? POR_COLUNA) + 200); pintar(); return; }
     const ass = e.target.closest('[data-assistir]');
     if (ass) { ir('player.html', { id: prefixoReplay + ass.dataset.assistir }); return; }
     const bus = e.target.closest('[data-buscar]');
     if (bus) buscar(bus.dataset.buscar);
   });
   $('conteudo').addEventListener('change', (e) => {
-    if (e.target.id === 'corte') { corte = e.target.value; pintar(); }
+    if (e.target.id === 'corte') { corte = e.target.value; limites.clear(); pintar(); }
   });
 
   chrome.storage.onChanged?.addListener(async (mud, area) => {
