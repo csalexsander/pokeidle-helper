@@ -93,9 +93,17 @@ Abra pelo popup, pela engrenagem ⚙ do painel ou pela lista de replays.
 - Elo, pontos, posição, % de vitórias, sequência e saldo.
 - **Gráfico do ranqueado:** um ponto por partida. Losangos marcam mudanças no time, com a % de vitórias antes e depois.
 - Desempenho por modo e últimas partidas.
-- **Time atual e formações:** as mais usadas, com partidas, vitórias e pontos. Cada formação tem a própria página, com o desempenho de cada Pokémon, as partidas e os oponentes.
+- **Time atual e formações:** as mais usadas, com partidas, vitórias e pontos.
 - Pokémon mais usados, **maiores fregueses** e **maiores counters** (jogadores ou Pokémon).
 - Filtro por período e por modo.
+
+### Formações
+
+<p align="center"><img src="docs/14-formacoes.png" width="820" alt="Formações ordenadas por % de vitórias"></p>
+
+- Cada formação que você usou, com as casas de cada Pokémon, partidas, % de vitórias e pontos.
+- Ordene por mais usadas, **maior % de vitórias**, pontos ou mais recentes; filtre por período e modo.
+- A página de cada formação mostra o desempenho de cada Pokémon, as partidas e os oponentes, e tem **Simular com essa formação**.
 
 ### Torneios
 
