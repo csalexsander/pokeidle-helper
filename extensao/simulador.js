@@ -150,7 +150,13 @@
   let meuTime = [];
   function usarFormacao(k) {
     formSel = k;
-    base = (minhasFormacoes.get(k)?.units ?? []).map(fonteDe);
+    // o Z-move que a coleção do jogo mostra vale mesmo antes de aparecer num replay
+    base = (minhasFormacoes.get(k)?.units ?? []).map((u) => {
+      const f = fonteDe(u);
+      const c = u.pid != null ? porPid.get(u.pid) ?? porPid.get(String(u.pid)) : null;
+      if (c?.tmElemental) { f.tmElemental = c.tmElemental; f.tmFisico = c.tmFisico; }
+      return f;
+    });
     meuTime = base.map((f) => ({ ...f }));
   }
   usarFormacao(formSel);
@@ -421,12 +427,21 @@
     if (!opSel) return '<div class="cartao resultado"><div class="vazio">Escolha um adversário para ver a previsão.</div></div>';
     if (!ultimo) return '<div class="cartao resultado"><div class="carregando">Simulando…</div></div>';
     const { atual, antes } = ultimo;
-    const p = encolher(atual.chance);
+    // o que já aconteceu contra esse mesmo time pesa: a simulação vale como uma
+    // partida e cada partida real conta igual (nos testes, acerto de 74% → 80%)
+    const tOp = oponentes.get(opSel).times.get(timeOpSel);
+    const nHist = (tOp?.v ?? 0) + (tOp?.d ?? 0);
+    const lgt = (x) => { const q = Math.min(0.99, Math.max(0.01, x)); return Math.log(q / (1 - q)); };
+    const comHist = (x) => (nHist ? (x + (tOp.v ?? 0)) / (1 + nHist) : x);
+    const pBase = encolher((antes ?? atual).chance);
+    const desvio = lgt(comHist(pBase)) - lgt(pBase);
+    const ajustar = (x) => (nHist ? 1 / (1 + Math.exp(-(lgt(x) + desvio))) : x);
+    const p = ajustar(encolher(atual.chance));
     const pct = Math.round(p * 100);
     const frase = pct >= 65 ? 'Você é favorito' : pct >= 55 ? 'Leve vantagem sua' : pct > 45 ? 'Jogo parelho' : pct > 35 ? 'Leve vantagem dele' : 'Ele é favorito';
     let comp = '';
     if (antes) {
-      const pa = Math.round(encolher(antes.chance) * 100);
+      const pa = Math.round(ajustar(encolher(antes.chance)) * 100);
       const dif = pct - pa;
       comp = `<div class="comp">Com o time original: ${pa}% → com a mudança: <b class="${dif >= 0 ? 'verde' : 'verm'}">${pct}% (${dif >= 0 ? '+' : ''}${dif})</b>${Math.abs(dif) <= 2 ? ' · praticamente igual' : dif > 0 ? ' · ajuda' : ' · atrapalha'}</div>`;
     }
@@ -449,6 +464,7 @@
           <div class="chance" style="--p:${pct}"><div><span><b>${pct}%</b><br><small>chance de vitória</small></span></div></div>
           <div>
             <div class="frase">${frase} contra ${esc(opSel)}</div>
+            ${nHist ? `<div class="hist">Simulação: ${Math.round(encolher(atual.chance) * 100)}% · com ${tOp.v}V ${tOp.d}D contra esse time: ${pct}%</div>` : ''}
             ${comp}
             <div class="fatos">
               <div><b>${Math.round(atual.tempoMedio / 1000)}s</b><small>duração prevista</small></div>

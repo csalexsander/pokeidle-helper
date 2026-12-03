@@ -593,7 +593,7 @@ const PkhSim = (() => {
       for (const pw of faltam.slice(0, PADRAO.length - comuns.length)) golpes.push({ t: tipos[0] ?? 'NORMAL', pw, cd: cdDe(pw), nome: `${pw} ${tipos[0]}` });
     }
     const z = 'tmElemental' in fonte ? (fonte.tmElemental ?? null) : (u?.z ?? null);
-    if (z) golpes.push({ t: z, pw: 1800, cd: 60000, z: true, nome: 'Z' });
+    if (z) golpes.push({ t: z, pw: 1800, cd: 60000 * (1 - descSpeed), z: true, nome: 'Z' }); // o Speed também encurta o Z
     // Investida: poder 30, física, no primeiro tipo, a cada 2 s (menos 10 ms por IV de SPD)
     const basicoCd = u?.basicoCd ?? esp?.basicoCd ?? (fonte.ivs ? Math.max(400, 2000 - 10 * ivSpd) : 2000);
     golpes.push({ t: tipos[0] ?? 'NORMAL', pw: 30, cd: basicoCd, basico: true, nome: 'Investida' });
@@ -715,7 +715,7 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.3, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
+  const AJUSTE = { ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.3, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
   function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
@@ -1060,16 +1060,28 @@ const PkhSim = (() => {
 
   // ladoImpar: qual lado (0 = meu, 1 = dele) age primeiro nos passos ímpares;
   // numa partida já jogada é o "lado 1" do replay; para uma futura, sorteado
-  function simular(meusFontes, delesFontes, cal, cat, { vezes = 200, semente = 7, ladoImpar = null } = {}) {
+  // meuLado: em que metade do campo o seu time fica (0 = embaixo, 1 = em cima,
+  // como no replay). O andar e a ordem de ação não são simétricos, então numa
+  // partida futura (lado desconhecido) metade das rodadas sai de cada lado.
+  function simular(meusFontes, delesFontes, cal, cat, { vezes = 200, semente = 7, ladoImpar = null, meuLado = AJUSTE.ladoReal ? null : 0 } = {}) {
     const meu = meusFontes.map((f) => montar(f, 0, cal, cat));
     const deles = delesFontes.map((f) => montar(f, 1, cal, cat));
+    // o mesmo time na outra metade do campo
+    const virado = AJUSTE.ladoReal && meuLado !== 0 ? [deles.map((u) => ({ ...u, lado: 0 })), meu.map((u) => ({ ...u, lado: 1 }))] : null;
     const rnd = rngSemente(semente);
     const PAS = passivasDe(cat);
     let vit = 0;
     const tempo = [];
     const porUnidade = [...meu, ...deles].map(() => ({ dano: 0, vivo: 0, recebido: 0, danoPas: 0, cura: 0 }));
     for (let i = 0; i < vezes; i++) {
-      const r = rodada(meu, deles, rnd, { PAS, ladoImpar });
+      const lado = meuLado ?? (i % 2);
+      let r;
+      if (lado === 1 && virado) {
+        r = rodada(virado[0], virado[1], rnd, { PAS, ladoImpar: AJUSTE.ladoReal ? 1 : ladoImpar });
+        r = { ...r, venci: 1 - r.venci, todos: [...r.todos.slice(deles.length), ...r.todos.slice(0, deles.length)] };
+      } else {
+        r = rodada(meu, deles, rnd, { PAS, ladoImpar: AJUSTE.ladoReal ? 1 : ladoImpar });
+      }
       vit += r.venci;
       tempo.push(r.t);
       r.todos.forEach((u, j) => {
@@ -1136,7 +1148,7 @@ const PkhSim = (() => {
       const ids = new Set(teste.map((p) => p.id));
       const cal = calibrar(partidas.filter((p) => !ids.has(p.id)), { cat });
       for (const p of teste) {
-        const r = simular(timeDaPartida(p, p.meuG), timeDaPartida(p, 1 - p.meuG), cal, cat, { vezes, semente: 11, ladoImpar: p.meuG === 1 ? 0 : 1 });
+        const r = simular(timeDaPartida(p, p.meuG), timeDaPartida(p, 1 - p.meuG), cal, cat, { vezes, semente: 11, ladoImpar: p.meuG === 1 ? 0 : 1, meuLado: p.meuG });
         const real = p.resultado === 'vitoria' ? 1 : 0;
         if ((r.chance >= 0.5 ? 1 : 0) === real) certo++;
         brier += (r.chance - real) ** 2;
@@ -1186,7 +1198,7 @@ const PkhSim = (() => {
     return melhor;
   }
   // versão do modelo: muda quando a calibração guardada deixa de servir
-  const VERSAO = 6;
+  const VERSAO = 7;
 
   return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
