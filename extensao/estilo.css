@@ -79,3 +79,16 @@ button:disabled { opacity: .5; cursor: default; }
 .form .nums b { font-size: 14px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .form .nums small { font-size: 9px; color: var(--mudo); text-transform: uppercase; letter-spacing: .05em; }
 @media (max-width: 560px) { .form { grid-template-columns: auto 1fr; } .form .nums { grid-column: 1 / -1; justify-content: flex-start; text-align: left; } }
+
+.tab.xl { padding: 14px; gap: 6px; border-radius: 14px; }
+.tab.xl .frente { display: block; text-align: center; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #6f6290; margin-bottom: 4px; }
+.tab.xl .fil { grid-template-columns: repeat(8, 46px); gap: 6px; }
+.tab.xl .cs { width: 46px; height: 46px; border-radius: 10px; }
+.tab.xl .cs.tem { background: radial-gradient(circle at 50% 60%, #8b6cf066, #8b6cf022); box-shadow: 0 0 0 1px #8b6cf088 inset; }
+.tab.xl .cs img { width: 64px; height: 64px; position: relative; z-index: 1; filter: drop-shadow(0 3px 0 #0007); }
+.tab.xl .cs .ini { font-size: 11px; }
+@media (max-width: 620px) {
+  .tab.xl .fil { grid-template-columns: repeat(8, 34px); gap: 4px; }
+  .tab.xl .cs { width: 34px; height: 34px; }
+  .tab.xl .cs img { width: 48px; height: 48px; }
+}

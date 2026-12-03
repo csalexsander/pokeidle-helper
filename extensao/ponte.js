@@ -217,7 +217,10 @@
       pkhSalvarConfig(config).catch((err) => console.warn('[PokeIdle Helper] não salvou a configuração', err));
       enviarConfig();
     } else if (d.tipo === 'abrirReplays') abrirReplays(d.pagina === 'perfil' ? 'perfil.html' : 'replays.html');
-    else if (d.tipo === 'torneio') fila = fila.then(() => salvarTorneio(d.registro, d.detalhes)).catch((err) => console.warn('[PokeIdle Helper] não salvou o torneio', err));
+    else if (d.tipo === 'colecao' && Array.isArray(d.lista)) {
+      const pkhMeusPokemons = { atualizadoEm: new Date().toISOString(), porId: Object.fromEntries(d.lista.map((p) => [p.id, p])) };
+      chrome.storage.local.set({ pkhMeusPokemons }).catch(() => {});
+    } else if (d.tipo === 'torneio') fila = fila.then(() => salvarTorneio(d.registro, d.detalhes)).catch((err) => console.warn('[PokeIdle Helper] não salvou o torneio', err));
     else if (d.tipo === 'replay') {
       fila = fila.then(() => salvarReplay(d.registro)).then((meta) => {
         if (meta && config?.replays.avisar) paraPagina('replaySalvo', { meta });

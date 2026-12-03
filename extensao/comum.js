@@ -50,3 +50,10 @@ function pkhTabuleiroHtml(time, tamanho, img, esc) {
   }).join('');
   return `<div class="tab ${tamanho}"><div class="frente">frente</div>${linhas}</div>`;
 }
+
+const PKH_COR_TIPO = {
+  NORMAL: '#9fa19f', FIRE: '#e62829', WATER: '#2980ef', GRASS: '#3fa129', ELECTRIC: '#d9a600',
+  ICE: '#2fb8dc', FIGHTING: '#ff8000', POISON: '#9141cb', GROUND: '#915121', FLYING: '#6f9fd8',
+  PSYCHIC: '#ef4179', BUG: '#91a119', ROCK: '#9a9370', GHOST: '#704170', DRAGON: '#5060e1',
+  DARK: '#624d4e', STEEL: '#60a1b8', FAIRY: '#e060e0',
+};

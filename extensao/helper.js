@@ -357,6 +357,28 @@
     if (esp && tipos.length) esp.tipos = tipos;
   }
 
+  // Foto da sua coleção (tipos, TM elemental/Z-move, AoE, shiny…) para as
+  // páginas da extensão mostrarem detalhes dos seus Pokémon nas formações.
+  // Manda no máximo a cada 30 s e só quando algo mudou.
+  let ultimaColecao = '';
+  let envioColecao = null;
+  function agendarColecao() {
+    if (envioColecao) return;
+    envioColecao = setTimeout(() => {
+      envioColecao = null;
+      const lista = (estado.eu?.pokemons ?? []).filter((p) => p?.id != null).map((p) => ({
+        id: p.id, nome: p.nome ?? null, level: p.level ?? null, shiny: !!p.shiny, tipos: p.tipos ?? null,
+        tmElemental: p.tmElemental ?? p.tm_elemental ?? null, tmAoe: !!(p.tmAoe ?? p.tm_aoe), tmFisico: p.tmFisico ?? null,
+        poder: p.poder ?? null, nota: p.nota ?? null, refino: p.refino ?? null, passiva: p.passiva ?? null,
+      }));
+      if (!lista.length) return;
+      const txt = JSON.stringify(lista);
+      if (txt === ultimaColecao) return;
+      ultimaColecao = txt;
+      window.postMessage({ pkh: 'main', tipo: 'colecao', lista }, location.origin);
+    }, ultimaColecao ? 30000 : 3000);
+  }
+
   function processar(m) {
     if (!m || typeof m !== 'object') return;
     switch (m.t) {
@@ -366,12 +388,14 @@
         if (Array.isArray(m.hunts)) estado.hunts = new Map(m.hunts.map((h) => [h.slug, h]));
         estado.eu = mesclarEstado({ ...(m.estado ?? {}), cheio: true });
         zonaDoEstado();
+        agendarColecao();
         atualizarCombate();
         agendar();
         break;
       case 'estado':
         estado.eu = mesclarEstado(m.estado);
         zonaDoEstado();
+        if (m.estado?.pokemons || m.estado?.pkMud || m.estado?.pkFora) agendarColecao();
         if (m.estado && 'selvagem' in m.estado) atualizarCombate();
         agendar();
         break;

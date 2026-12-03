@@ -32,12 +32,12 @@
   // Replays salvos por versões antigas não têm sprites no índice: refaz o
   // resumo deles uma vez, a partir do replay guardado.
   async function atualizarIndiceAntigo() {
-    const velhos = indice.filter((m) => (m.versao ?? 0) < 4);
+    const velhos = indice.filter((m) => (m.versao ?? 0) < 5);
     if (!velhos.length) return;
     const regs = await chrome.storage.local.get(velhos.map((m) => `pkhRp:${m.id}`));
     let mudou = false;
     indice = indice.map((m) => {
-      const reg = (m.versao ?? 0) < 4 && regs[`pkhRp:${m.id}`];
+      const reg = (m.versao ?? 0) < 5 && regs[`pkhRp:${m.id}`];
       if (!reg) return m;
       try { mudou = true; return pkhMetaDoReplay(reg); } catch { return m; }
     });

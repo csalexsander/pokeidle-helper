@@ -118,6 +118,8 @@ function pkhAnalisar(reg) {
       sprite: pkhUrlSprite(a),
       casa: Number.isInteger(a.cs) ? a.cs : null,
       pid: a.pid ?? a.id ?? null, // identifica o Pokémon (troca de um Charizard por outro)
+      alcance: a.alc ?? null, // 1 = corpo a corpo; 2+ = à distância
+      shiny: !!a.sh || (Number(a.lt) >= 70000 && Number(a.lt) < 80000),
       hpMax: a.mhp ?? a.hp ?? 0,
       hp: a.hp ?? a.mhp ?? 0,
       dono: a.dono ?? null,
@@ -347,9 +349,10 @@ function pkhMetaDoReplay(reg) {
       pks: l.pokemons.map((p) => ({
         n: p.nome, nv: p.nivel, sp: p.sprite, cs: p.casa, caiu: p.morreuEm != null, dano: Math.round(p.danoCausado),
         pid: p.pid ?? undefined, pas: p.habilidade ?? undefined, hp: p.hpMax || undefined,
+        alc: p.alcance ?? undefined, sh: p.shiny || undefined,
       })),
     })),
-    versao: 4,
+    versao: 5,
     meuG: a.meuG,
     torneio: reg.torneio ?? null,
   };

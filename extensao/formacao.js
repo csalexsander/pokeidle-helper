@@ -1,4 +1,4 @@
-/* global PKH_CATEGORIAS, pkhQuando, pkhFormacoes, pkhPksDoLado, pkhTabuleiroHtml, pkhFmtTempo */
+/* global PKH_CATEGORIAS, PKH_PASSIVAS, PKH_NOME_TIPO, PKH_COR_TIPO, pkhQuando, pkhFormacoes, pkhPksDoLado, pkhTabuleiroHtml, pkhFmtTempo */
 // Página de uma formação: o tabuleiro, os números e as partidas jogadas com
 // exatamente esse time nessas casas, cada uma com o replay.
 (async () => {
@@ -37,7 +37,50 @@
   }, true);
 
   let indice = [];
+  let colecao = {};
   let filtro = '';
+
+  // Detalhes de cada Pokémon da formação: o que o replay guarda (alcance,
+  // shiny, habilidade, mega pelo nome) + a sua coleção no jogo (tipos,
+  // Z-move/TM elemental, AoE, poder) + como ele foi nas partidas dessa formação.
+  function cartaoPokemon(p, partidas) {
+    const daColecao = (p.pid != null && colecao[p.pid])
+      || Object.values(colecao).find((c) => c.nome === p.n && c.level === p.nv) || null;
+    const meus = partidas.map((m) => pkhPksDoLado(m.lados?.[m.meuG]).find((x) => x.n === p.n && x.cs === p.cs)).filter(Boolean);
+    const danoMedio = meus.length ? Math.round(meus.reduce((s2, x) => s2 + (x.dano ?? 0), 0) / meus.length) : null;
+    const vivo = meus.length ? Math.round((meus.filter((x) => !x.caiu).length / meus.length) * 100) : null;
+    // MVP: quem mais causou dano no time em cada partida
+    const mvp = partidas.filter((m) => {
+      const time = pkhPksDoLado(m.lados?.[m.meuG]);
+      const top = time.reduce((a, b) => ((b.dano ?? 0) > (a?.dano ?? -1) ? b : a), null);
+      return top && top.n === p.n && top.cs === p.cs;
+    }).length;
+    const ehMega = /\b(mega|primal)\b/i.test(p.n);
+    const shiny = p.sh || daColecao?.shiny;
+    const alc = p.alc;
+    const selos = [
+      shiny ? '<span class="s shiny">✨ Shiny</span>' : '',
+      ehMega ? '<span class="s mega">Mega</span>' : '',
+      alc != null ? `<span class="s alc">${alc <= 1 ? '⚔️ Corpo a corpo' : `🏹 Distância ${alc}`}</span>` : '',
+      daColecao?.tmAoe ? '<span class="s aoe">AoE</span>' : '',
+      daColecao?.tmElemental ? `<span class="s z" style="--c:${PKH_COR_TIPO[daColecao.tmElemental] ?? '#8b6cf0'}">Z-move ${esc(PKH_NOME_TIPO[daColecao.tmElemental] ?? daColecao.tmElemental)}${daColecao.tmFisico != null ? ` · ${daColecao.tmFisico ? 'físico' : 'especial'}` : ''}</span>` : '',
+      p.pas ? `<span class="s hab" title="${esc(PKH_PASSIVAS[p.pas]?.desc ?? '')}">${esc(PKH_PASSIVAS[p.pas]?.icone ?? '✦')} ${esc(PKH_PASSIVAS[p.pas]?.nome ?? p.pas)}</span>` : '',
+    ].filter(Boolean).join('');
+    const tipos = (daColecao?.tipos ?? []).map((t) => `<span class="tipo" style="--c:${PKH_COR_TIPO[t] ?? '#666'}">${esc(PKH_NOME_TIPO[t] ?? t)}</span>`).join('');
+    return `<div class="pkc">
+      <div class="foto">${img(p.n, p.sp)}</div>
+      <div class="info">
+        <div class="nome"><b>${esc(p.n)}</b><span>Nv ${fmt(p.nv ?? 0)}</span></div>
+        <div class="selos">${tipos}${selos}</div>
+      </div>
+      <div class="desemp">
+        <div><b>${danoMedio != null ? fmt(danoMedio) : '–'}</b><small>dano/partida</small></div>
+        <div><b class="${(vivo ?? 0) >= 50 ? 'verde' : 'verm'}">${vivo ?? '–'}${vivo != null ? '%' : ''}</b><small>terminou vivo</small></div>
+        <div><b>${mvp}</b><small>vezes MVP</small></div>
+        ${daColecao?.poder ? `<div><b>${fmt(daColecao.poder)}</b><small>poder</small></div>` : ''}
+      </div>
+    </div>`;
+  }
 
   const daFormacao = (m) => m.meuG != null && pkhFormacoes([m])[0]?.chave === chaveF;
 
@@ -83,18 +126,20 @@
     const lista = todas.filter((m) => !filtro || m.resultado === filtro);
 
     $('conteudo').innerHTML = `
-      <section class="topo">
-        ${pkhTabuleiroHtml(f.time, 'grande', img, esc)}
+      <section class="cab">
         <div>
           <h1>Formação ${ehAtual ? '<span class="selo">Time atual</span>' : ''}</h1>
           <div class="sub">${f.primeiro === f.ultimo ? `usada em ${data(f.ultimo)}` : `usada de ${data(f.primeiro)} a ${data(f.ultimo)}`} · ${modos.map((c) => esc(nomeCat(c))).join(', ')}</div>
-          <div class="pks">${f.time.slice().sort((a, b) => a.cs - b.cs).map((p) => `<div class="pk" title="${esc(p.n)}">${img(p.n, p.sp)}<span><b>${esc(p.n)}</b><small>${p.nv ? `Nv ${fmt(p.nv)}` : ''}</small></span></div>`).join('')}</div>
-          <div class="nums">
+        </div>
+        <div class="nums">
             <div><b>${fmt(f.n)}</b><small>partidas</small></div>
             <div><b class="${(f.wr ?? 0) >= 50 ? 'verde' : 'verm'}">${f.wr ?? '–'}${f.wr != null ? '%' : ''}</b><small>${f.v}V · ${f.d}D</small></div>
             <div><b class="${f.pts >= 0 ? 'verde' : 'verm'}">${f.temPts ? `${f.pts > 0 ? '+' : ''}${fmt(f.pts)}` : '–'}</b><small>pontos</small></div>
-          </div>
         </div>
+      </section>
+      <section class="topo">
+        <div class="tabbox">${pkhTabuleiroHtml(f.time, 'xl', img, esc)}</div>
+        <div class="pkcs">${f.time.slice().sort((a, b) => a.cs - b.cs).map((p) => cartaoPokemon(p, todas)).join('')}</div>
       </section>
 
       <div class="cartao">
@@ -119,6 +164,7 @@
   });
 
   ({ pkhIndice: indice = [] } = await chrome.storage.local.get('pkhIndice'));
+  colecao = (await chrome.storage.local.get('pkhMeusPokemons')).pkhMeusPokemons?.porId ?? {};
   chrome.storage.onChanged?.addListener((mud, area) => {
     if (area === 'local' && mud.pkhIndice) { indice = mud.pkhIndice.newValue ?? []; pintar(); }
   });
