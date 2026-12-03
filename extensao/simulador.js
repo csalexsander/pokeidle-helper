@@ -121,12 +121,12 @@
     trabalho({ calibrar: false, medir: true }).then((r) => {
       acerto = r.acerto;
       chrome.storage.local.set({ pkhSimAcerto: acerto }).catch(() => {});
-    }).catch(() => {}).finally(() => { medindo = false; textoSobre(); rodar(); });
+    }).catch(() => {}).finally(() => { medindo = false; textoSobre(); pintar(); });
   }
   textoSobre();
   // o segundo plano terminou uma medida nova: usa
   chrome.storage.onChanged.addListener((mud, area) => {
-    if (area === 'local' && mud.pkhSimAcerto?.newValue) { acerto = mud.pkhSimAcerto.newValue; textoSobre(); rodar(); }
+    if (area === 'local' && mud.pkhSimAcerto?.newValue) { acerto = mud.pkhSimAcerto.newValue; textoSobre(); pintar(); }
   });
 
   // ---------- oponentes e os times deles
@@ -198,7 +198,6 @@
   let vezes = Math.min(5000, Math.max(50, lerNum('pkhSimVezes', 300)));
   let maxTreinadores = Math.max(1, lerNum('pkhSimMaxTr', 20));
   let todos = null; // { linhas, feitos, total, rodando, vezes }
-  let pararTodos = false;
 
   // ---------- ficha do "Copiar para ChatGPT" do jogo
   function lerFicha(texto) {
@@ -344,21 +343,118 @@
   }
 
   // ---------- simulação
+  // só roda quando você clica em Simular; o trabalho vai para workers em
+  // pedaços, com barra de progresso, e a página não trava
+  const PEDACO = 100;
+  const N_TRAB = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+  let pool = null;
+  let lote = null; // { feitos, total, inicio, parar }
   let ultimo = null;
-  let timer = null;
-  function rodar() {
-    clearTimeout(timer);
-    if (modo === 'todos') { if (todos?.rodando) pararTodos = true; todos = null; pintar(); return; }
-    if (vezes > 600 && ultimo) { ultimo = null; pintar(); }
-    timer = setTimeout(() => {
-      if (!opSel || !timeOpSel || !meuTime.length) { pintar(); return; }
-      const deles = oponentes.get(opSel).times.get(timeOpSel).units.map(fonteDe);
-      const atual = PkhSim.simular(meuTime, deles, cal, cat, { vezes, semente: 5 });
-      const mudou = assinatura(meuTime) !== assinatura(base);
-      const antes = mudou && base.length ? PkhSim.simular(base, deles, cal, cat, { vezes, semente: 5 }) : null;
-      ultimo = { atual, antes, vezes };
-      pintar();
-    }, 60);
+  const chaveMeu = () => JSON.stringify([vezes, meuTime.map(({ sp, orig, ed, novo, editado, ...f }) => f)]);
+  const chaveSim = () => JSON.stringify([opSel, timeOpSel]) + chaveMeu();
+  function abrirPool() {
+    if (pool) return pool;
+    try {
+      const calPlano = PkhSim.paraGuardar(cal);
+      pool = Array.from({ length: N_TRAB }, () => {
+        const w = new Worker('sim-lote.js');
+        w.postMessage({ tipo: 'iniciar', cal: calPlano, cat });
+        return w;
+      });
+    } catch { pool = []; }
+    return pool;
+  }
+  function fecharPool() { pool?.forEach((w) => w.terminate()); pool = null; }
+  // roda a lista de pedaços; aoTerminar(job, resultado) a cada um
+  function executar(jobs, aoTerminar, l) {
+    return new Promise((ok) => {
+      const ws = abrirPool();
+      let prox = 0;
+      let rodando = 0;
+      let acabou = false;
+      const fim = (v) => { if (!acabou) { acabou = true; ok(v); } };
+      const conta = (j, r) => { l.feitos += j.vezes; aoTerminar(j, r); atualizarProg(); };
+      if (!ws.length) {
+        // sem worker: na própria página, um pedaço por vez
+        (async () => {
+          for (const j of jobs) {
+            if (l.parar) return fim(false);
+            conta(j, PkhSim.simular(j.meu, j.deles, cal, cat, { vezes: j.vezes, semente: j.semente }));
+            await new Promise((r) => setTimeout(r, 0));
+          }
+          fim(true);
+        })();
+        return;
+      }
+      l.cancelar = () => { fecharPool(); fim(false); };
+      const mandar = (w) => {
+        if (l.parar) { l.cancelar(); return; }
+        if (prox >= jobs.length) { if (!rodando) fim(true); return; }
+        const id = prox++;
+        rodando++;
+        w.onmessage = ({ data }) => {
+          rodando--;
+          if (data.erro) { console.warn('[simulador]', data.erro); fecharPool(); fim(false); return; }
+          conta(jobs[id], data.r);
+          mandar(w);
+        };
+        w.onerror = (e) => { console.warn('[simulador]', e.message); fecharPool(); fim(false); };
+        const j = jobs[id];
+        w.postMessage({ tipo: 'simular', id, meu: j.meu, deles: j.deles, vezes: j.vezes, semente: j.semente });
+      };
+      ws.forEach(mandar);
+    });
+  }
+  const limpo = (time) => time.map(({ orig, ed, ...f }) => f);
+  const pedacos = (meu, deles, n, extra) => Array.from({ length: Math.ceil(n / PEDACO) }, (_, k) => ({ meu, deles, vezes: Math.min(PEDACO, n - k * PEDACO), semente: 5 + k, ...extra }));
+  // junta os pedaços como se fosse uma simulação só
+  function juntar(partes) {
+    const n = partes.reduce((s, [v]) => s + v, 0);
+    const [, r0] = partes[0];
+    const med = (f) => partes.reduce((s, [v, r]) => s + f(r) * v, 0) / n;
+    const unidades = r0.unidades.map((u, j) => ({
+      ...u,
+      danoMedio: med((r) => r.unidades[j].danoMedio), vivoPct: med((r) => r.unidades[j].vivoPct), recebidoMedio: med((r) => r.unidades[j].recebidoMedio),
+      danoPasMedio: med((r) => r.unidades[j].danoPasMedio), curaMedia: med((r) => r.unidades[j].curaMedia),
+    }));
+    return { chance: med((r) => r.chance), tempoMedio: med((r) => r.tempoMedio), unidades, meu: unidades.filter((u) => u.lado === 0), deles: unidades.filter((u) => u.lado === 1) };
+  }
+  function novoLote(total) { pararLote(); lote = { feitos: 0, total, inicio: performance.now(), parar: false }; return lote; }
+  function pararLote() { if (lote) { lote.parar = true; lote.cancelar?.(); } lote = null; }
+  const tempoTxt = (ms) => { const s = Math.ceil(ms / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, '0')}s`; };
+  function htmlProg() {
+    if (!lote) return '';
+    const f = lote.feitos / Math.max(1, lote.total);
+    const gasto = performance.now() - lote.inicio;
+    const resta = lote.feitos ? (gasto / lote.feitos) * (lote.total - lote.feitos) : null;
+    return `<div class="lote">
+      <div class="lote-l"><b>${Math.round(f * 100)}%</b><span>${fmt(lote.feitos)} de ${fmt(lote.total)} partidas simuladas</span><span class="lote-t">${resta != null && gasto > 800 ? `falta ~${tempoTxt(resta)}` : 'calculando o tempo…'}</span><button class="mini x" id="pararLote">Parar</button></div>
+      <div class="prog"><i style="width:${(f * 100).toFixed(1)}%"></i></div>
+    </div>`;
+  }
+  let ultimoProg = 0;
+  function atualizarProg() {
+    const agora = performance.now();
+    if (agora - ultimoProg < 150 && lote && lote.feitos < lote.total) return;
+    ultimoProg = agora;
+    const h = htmlProg();
+    for (const el of document.querySelectorAll('.lote')) el.outerHTML = h;
+    if (todos?.rodando && agora - (todos.pintadoEm ?? 0) > 2000) { todos.pintadoEm = agora; pintarLista(); }
+  }
+  async function rodar() {
+    if (!opSel || !timeOpSel || !meuTime.length) return;
+    const deles = oponentes.get(opSel).times.get(timeOpSel).units.map(fonteDe);
+    const mudou = assinatura(meuTime) !== assinatura(base);
+    const jobs = [...pedacos(limpo(meuTime), deles, vezes, { g: 'atual' }), ...(mudou && base.length ? pedacos(limpo(base), deles, vezes, { g: 'antes' }) : [])];
+    const l = novoLote(jobs.reduce((s, j) => s + j.vezes, 0));
+    const chave = chaveSim();
+    const partes = { atual: [], antes: [] };
+    pintar();
+    const ok = await executar(jobs, (j, r) => partes[j.g].push([j.vezes, r]), l);
+    if (!ok || lote !== l) return;
+    lote = null;
+    ultimo = { atual: juntar(partes.atual), antes: partes.antes.length ? juntar(partes.antes) : null, vezes, chave };
+    pintar();
   }
 
   // ---------- todos os treinadores
@@ -383,28 +479,39 @@
     return n ? (p * 4 + t.v) / (4 + n) : p;
   };
   async function simularTodos() {
-    if (todos?.rodando) { pararTodos = true; return; }
+    if (todos?.rodando) { pararLote(); todos.rodando = false; pintar(); return; }
     const alvo = listaOp.filter((o) => o.nick !== '?').slice(0, maxTreinadores);
-    pararTodos = false;
-    const run = { linhas: [], feitos: 0, total: alvo.length, rodando: true, vezes };
-    todos = run;
-    pintar();
+    const meu = limpo(meuTime);
+    const jobs = [];
+    const fortes = new Map();
     for (const o of alvo) {
-      if (pararTodos || todos !== run) break;
       const forte = timeMaisForte(o);
-      if (forte) {
-        const r = PkhSim.simular(meuTime, forte.units.map(fonteDe), cal, cat, { vezes, semente: 5 });
-        run.linhas.push({ o, forte, bruta: r.chance, chance: chanceFinal(r.chance, forte.t), vit: Math.round(r.chance * run.vezes) });
-      }
-      run.feitos++;
-      if (todos === run) pintarTodos();
-      await new Promise((ok) => setTimeout(ok, 0));
+      if (!forte) continue;
+      fortes.set(o.nick, { o, forte, partes: [], falta: 0 });
+      for (const j of pedacos(meu, forte.units.map(fonteDe), vezes, { nick: o.nick })) { jobs.push(j); fortes.get(o.nick).falta++; }
     }
+    const run = { linhas: [], feitos: 0, total: fortes.size, rodando: true, vezes, chave: chaveMeu() };
+    todos = run;
+    const l = novoLote(jobs.reduce((s, j) => s + j.vezes, 0));
+    pintar();
+    const ok = await executar(jobs, (j, r) => {
+      const x = fortes.get(j.nick);
+      x.partes.push([j.vezes, r]);
+      if (--x.falta === 0) {
+        const chance = x.partes.reduce((s, [v, rr]) => s + rr.chance * v, 0) / vezes;
+        run.linhas.push({ o: x.o, forte: x.forte, bruta: chance, chance: chanceFinal(chance, x.forte.t), vit: Math.round(chance * vezes) });
+        x.partes = null;
+        run.feitos++;
+      }
+    }, l);
+    if (todos !== run) return;
     run.rodando = false;
-    if (todos === run) pintar();
+    run.parou = !ok;
+    if (lote === l) lote = null;
+    pintar();
   }
   function htmlTodos() {
-    if (!todos) return `<div class="cartao resultado"><div class="vazio">Escolha quantos treinadores e clique em <b>Simular todos</b>.</div></div>`;
+    if (!todos) return `<div class="cartao resultado todos-r"><div class="vazio">Escolha quantos treinadores e clique em <b>Simular todos</b>.</div></div>`;
     const ls = [...todos.linhas].sort((a, b) => a.chance - b.chance);
     const ganha = ls.filter((l) => l.chance >= 0.5).length;
     const media = ls.length ? ls.reduce((s, l) => s + l.chance, 0) / ls.length : 0;
@@ -424,24 +531,26 @@
       <div class="placar">
         <div class="chance" style="--p:${pct}"><div><span><b>${pct}%</b><br><small>chance média</small></span></div></div>
         <div>
-          <div class="frase">${todos.rodando ? `Simulando ${todos.feitos} de ${todos.total}…` : `Você ganha de ${ganha} de ${ls.length} treinador${ls.length === 1 ? '' : 'es'}`}</div>
+          <div class="frase">${todos.rodando ? `Simulando ${todos.feitos} de ${todos.total} treinadores…` : `Você ganha de ${ganha} de ${ls.length} treinador${ls.length === 1 ? '' : 'es'}${todos.parou ? ' <small class="mudo">(parou antes do fim)</small>' : ''}`}</div>
           <div class="fatos">
             <div><b>${fmt(todos.vezes)}</b><small>simulações por treinador</small></div>
             <div><b>${fmt(ls.reduce((s, l) => s + l.vit, 0))} de ${fmt(ls.length * todos.vezes)}</b><small>vitórias simuladas</small></div>
             <div><b>${ls.reduce((s, l) => s + l.forte.t.v, 0)}V ${ls.reduce((s, l) => s + l.forte.t.d, 0)}D</b><small>seu histórico contra esses times</small></div>
           </div>
-          ${todos.rodando ? `<div class="prog"><i style="width:${Math.round((todos.feitos / Math.max(1, todos.total)) * 100)}%"></i></div>` : ''}
+          ${todos.rodando ? htmlProg() : ''}
         </div>
       </div>
       <h2 style="margin-top:16px">Mais difíceis primeiro <em>clique para abrir só ele</em></h2>
-      <div class="tr-lista">${ls.map(linha).join('')}</div>
+      ${desatualizadoTodos() ? '<div class="aviso-v">O seu time mudou depois dessa simulação. Clique em <b>Simular todos</b> para atualizar.</div>' : ''}
+      <div class="tr-lista" id="trLista">${ls.map(linha).join('')}</div>
     </div>`;
   }
-  function pintarTodos() {
+  const desatualizadoTodos = () => todos && !todos.rodando && todos.chave !== chaveMeu();
+  // durante a simulação só a lista é redesenhada, e no máximo a cada 2 s
+  function pintarLista() {
     const el = document.querySelector('.todos-r');
-    if (el) el.outerHTML = htmlTodos(); else pintar();
-    const bt = $('simTodos');
-    if (bt) bt.textContent = todos?.rodando ? 'Parar' : '▶ Simular todos';
+    if (!el) return;
+    el.outerHTML = htmlTodos();
   }
 
   // ---------- desenho
@@ -513,12 +622,12 @@
         if (k < 0) return '<span class="cs fora"></span>';
         const pk = porCasa.get(k);
         const sel = meu && pk && selPk === pk.i;
-        const attrs = meu ? ` data-casa="${k}"${pk ? ` data-pk="${pk.i}" draggable="true"` : ''}` : '';
+        const attrs = meu ? ` data-casa="${k}"${pk ? ` data-pk="${pk.i}"` : ''}` : '';
         return `<span class="cs${pk ? ' tem' : ''}${sel ? ' sel' : ''}${meu ? ' minha' : ''}"${attrs} title="${pk ? `${esc(pk.u.n)} · Nv ${fmt(pk.u.nv)}` : ''}">${pk ? img(pk.u.n, pk.u.sp ?? urlSprite(pk.u)) : ''}</span>`;
       }).join('')}</div>`).join('');
     };
     return `<div class="cartao campo-c">
-      <h2>Campo <em>${selPk != null ? `escolha a casa do ${esc(meuTime[selPk]?.n ?? '')}` : 'toque num Pokémon seu e depois na casa nova'}</em></h2>
+      <h2>Campo <em>${selPk != null ? `escolha a casa do ${esc(meuTime[selPk]?.n ?? '')}` : 'arraste um Pokémon seu ou toque nele e depois na casa nova'}</em></h2>
       <div class="campo-g">
         <div class="arena">
           <div class="lado-t op">${lado(timeOp, false)}</div>
@@ -526,16 +635,20 @@
           <div class="lado-t eu">${lado(meuTime, true)}</div>
         </div>
         ${modo === 'um' ? `<div class="assistir">
-          <button id="assistir"${opSel ? '' : ' disabled'}>▶ Assistir uma simulação</button>
-          <p>Uma das partidas simuladas, no player: veja quem anda, quem bate em quem e quem cai primeiro.</p>
-        </div>` : '<div class="assistir"><p>Mude as casas aqui e simule todos de novo.</p></div>'}
+          <button class="bt-sim" data-sim${opSel && meuTime.length ? '' : ' disabled'}>${lote ? 'Parar' : '▶ Simular com esse campo'}</button>
+          <button id="assistir" class="sec"${opSel ? '' : ' disabled'}>Assistir uma partida</button>
+          <p>Arraste ou toque para mudar as casas. Nada é simulado até você clicar. Assistir abre uma partida no player: quem anda, quem bate em quem e quem cai primeiro.</p>
+        </div>` : `<div class="assistir"><button class="bt-sim" data-sim${meuTime.length ? '' : ' disabled'}>${todos?.rodando ? 'Parar' : '▶ Simular todos com esse campo'}</button><p>Arraste ou toque para mudar as casas. Nada é simulado até você clicar.</p></div>`}
       </div>
     </div>`;
   }
 
   function htmlResultado() {
     if (!opSel) return '<div class="cartao resultado"><div class="vazio">Escolha um adversário para ver a previsão.</div></div>';
-    if (!ultimo) return '<div class="cartao resultado"><div class="carregando">Simulando…</div></div>';
+    if (lote) return `<div class="cartao resultado"><div class="frase" style="margin-bottom:6px">Simulando contra ${esc(opSel)}…</div>${htmlProg()}</div>`;
+    const outroOp = ultimo && !ultimo.chave.startsWith(JSON.stringify([opSel, timeOpSel]));
+    if (!ultimo || outroOp) return `<div class="cartao resultado"><div class="pedir"><span>Monte o time e clique para ver a chance contra <b>${esc(opSel)}</b>.</span><button class="bt-sim" data-sim>▶ Simular</button></div></div>`;
+    const velho = ultimo.chave !== chaveSim();
     const { atual, antes } = ultimo;
     // o que já aconteceu contra esse mesmo time pesa: a simulação vale como 4
     // partidas e cada partida real conta 1
@@ -570,7 +683,8 @@
     }));
     const seg = (x) => (x.segundos == null ? '90s+' : x.segundos < 1 ? '<1s' : `${x.segundos < 10 ? x.segundos.toFixed(1) : Math.round(x.segundos)}s`);
     return `
-      <div class="cartao resultado">
+      ${velho ? '<div class="aviso-v"><span>O time mudou depois dessa simulação.</span><button class="bt-sim" data-sim>▶ Simular de novo</button></div>' : ''}
+      <div class="cartao resultado${velho ? ' velho' : ''}">
         <div class="placar">
           <div class="chance" style="--p:${pct}"><div><span><b>${pct}%</b><br><small>chance de vitória</small></span></div></div>
           <div>
@@ -605,7 +719,7 @@
         </table></div>
         <div class="nota">Verde: o seu derruba antes de cair. Vermelho: o dele derruba primeiro.</div>
       </div>
-      <div class="nota">É uma previsão: ${300} partidas simuladas com o que os seus replays mostram e as regras do jogo.</div>`;
+      <div class="nota">É uma previsão: ${fmt(ultimo.vezes)} partidas simuladas com o que os seus replays mostram e as regras do jogo.</div>`;
   }
 
   function pintar() {
@@ -618,14 +732,15 @@
           <h2>Todos os treinadores <em>o último time de cada um, no nível mais alto já visto</em></h2>
           <div class="todos-ctl">
             <label>Até <input class="campo" type="number" id="maxTr" min="1" max="${nOps}" value="${Math.min(maxTreinadores, nOps)}"> de ${nOps} treinadores</label>
-            <button id="simTodos"${meuTime.length ? '' : ' disabled'}>${todos?.rodando ? 'Parar' : '▶ Simular todos'}</button>
+            <button id="simTodos" class="bt-sim" data-sim${meuTime.length ? '' : ' disabled'}>${todos?.rodando ? 'Parar' : '▶ Simular todos'}</button>
           </div>
-          <p class="dica">Quem você mais enfrentou entra primeiro.</p>
+          ${todos?.rodando ? htmlProg() : '<p class="dica">Quem você mais enfrentou entra primeiro.</p>'}
         </div>` : '';
     $('conteudo').innerHTML = `
       <div class="barra-modo">
         <div class="seg"><button data-modo="um" class="${modo === 'um' ? 'on' : ''}">Um adversário</button><button data-modo="todos" class="${modo === 'todos' ? 'on' : ''}">Todos</button></div>
         <label>Simulações <input class="campo" type="number" id="vezes" min="50" max="5000" step="50" value="${vezes}"></label>
+        ${modo === 'um' ? `<button class="bt-sim" data-sim${opSel && meuTime.length ? '' : ' disabled'}>${lote ? 'Parar' : '▶ Simular'}</button>` : ''}
       </div>
       <div class="lados">
         <div class="cartao">
@@ -653,9 +768,7 @@
     if (e.target.id === 'vezes') {
       vezes = Math.min(5000, Math.max(50, Math.round(Number(e.target.value) || 300)));
       gravarNum('pkhSimVezes', vezes);
-      ultimo = null;
       pintar();
-      rodar();
       return;
     }
     if (e.target.id === 'maxTr') {
@@ -663,7 +776,7 @@
       gravarNum('pkhSimMaxTr', maxTreinadores);
       return;
     }
-    if (e.target.id === 'formSel') { usarFormacao(e.target.value); editando = null; editPk = null; selPk = null; rodar(); pintar(); return; }
+    if (e.target.id === 'formSel') { usarFormacao(e.target.value); editando = null; editPk = null; selPk = null; pintar(); return; }
     if (editPk != null && e.target.closest('.edicao')) {
       const f = meuTime[editPk];
       const o = f.orig ?? f;
@@ -674,9 +787,7 @@
       if (e.target.id === 'edMega') ed.mega = e.target.value || null;
       if (e.target.dataset.refino) ed.refino[e.target.dataset.refino] = Math.max(0, Math.floor(Number(e.target.value) || 0));
       meuTime[editPk] = { ...aplicarEdicao(o, ed), cs: f.cs };
-      ultimo = null;
       pintar();
-      rodar();
     }
   });
   $('conteudo').addEventListener('input', (e) => {
@@ -716,24 +827,23 @@
     if (!op) return;
     e.preventDefault();
     escolherOponente(op.dataset.op);
-    ultimo = null;
     pintar();
-    rodar();
   });
   $('conteudo').addEventListener('click', (e) => {
     const b = (sel) => e.target.closest(sel);
-    if (b('[data-time]')) { timeOpSel = b('[data-time]').dataset.time; ultimo = null; pintar(); rodar(); return; }
+    if (b('[data-time]')) { timeOpSel = b('[data-time]').dataset.time; pintar(); return; }
     if (b('[data-modo]')) {
       const m = b('[data-modo]').dataset.modo;
-      if (m !== modo) { if (todos?.rodando) pararTodos = true; modo = m; todos = null; pintar(); if (modo === 'um') rodar(); }
+      if (m !== modo) { pararLote(); modo = m; todos = null; pintar(); }
       return;
     }
-    if (b('#simTodos')) { simularTodos(); return; }
-    if (b('[data-irop]')) { const n = b('[data-irop]').dataset.irop; modo = 'um'; todos = null; escolherOponente(n); pintar(); rodar(); scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (b('[data-sim]')) { if (modo === 'todos') simularTodos(); else if (lote) { pararLote(); pintar(); } else rodar(); return; }
+    if (b('#pararLote')) { pararLote(); if (todos?.rodando) { todos.rodando = false; todos.parou = true; } pintar(); return; }
+    if (b('[data-irop]')) { const n = b('[data-irop]').dataset.irop; pararLote(); modo = 'um'; todos = null; escolherOponente(n); pintar(); rodar(); scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (b('[data-trocar]')) { editando = Number(b('[data-trocar]').dataset.trocar); editPk = null; pintar(); return; }
     if (b('[data-editar]')) { const i = Number(b('[data-editar]').dataset.editar); editPk = editPk === i ? null : i; editando = null; pintar(); return; }
     if (b('#edFechar')) { editPk = null; pintar(); return; }
-    if (b('#edDesfazer')) { const f = meuTime[editPk]; meuTime[editPk] = { ...(f.orig ?? f), cs: f.cs }; ultimo = null; pintar(); rodar(); return; }
+    if (b('#edDesfazer')) { const f = meuTime[editPk]; meuTime[editPk] = { ...(f.orig ?? f), cs: f.cs }; pintar(); return; }
     if (b('#assistir')) { assistir(); return; }
     if (b('.cs.minha')) {
       const el = b('.cs.minha');
@@ -743,7 +853,7 @@
       mover(selPk, casa);
       return;
     }
-    if (b('[data-tirar]')) { editPk = null; selPk = null; meuTime.splice(Number(b('[data-tirar]').dataset.tirar), 1); meuTime.forEach((f) => { f.novo = f.novo || false; }); editando = null; pintar(); rodar(); return; }
+    if (b('[data-tirar]')) { editPk = null; selPk = null; meuTime.splice(Number(b('[data-tirar]').dataset.tirar), 1); meuTime.forEach((f) => { f.novo = f.novo || false; }); editando = null; pintar(); return; }
     if (b('#addPk')) { editando = 'novo'; pintar(); return; }
     if (b('#cancelarTroca')) { editando = null; pintar(); return; }
     if (b('.troca .abas [data-aba]')) { abaTroca = b('[data-aba]').dataset.aba; pintar(); return; }
@@ -766,25 +876,66 @@
     if (outro >= 0 && outro !== i) meuTime[outro] = { ...meuTime[outro], cs: f.cs };
     meuTime[i] = { ...f, cs: casa };
     selPk = null;
-    ultimo = null;
     pintar();
-    rodar();
   }
-  // arrastar e soltar no campo
-  $('conteudo').addEventListener('dragstart', (e) => {
-    const el = e.target.closest?.('.cs.minha[data-pk]');
-    if (!el) return;
-    e.dataTransfer.setData('text/plain', el.dataset.pk);
-    e.dataTransfer.effectAllowed = 'move';
+  // arrastar no campo (mouse e toque): solta na casa mais perto do ponteiro,
+  // não precisa acertar o quadrado exato
+  let arrasto = null;
+  let suprimirClique = false;
+  function casaMaisPerto(x, y) {
+    let melhor = null;
+    let dm = Infinity;
+    let tam = 40;
+    for (const el of document.querySelectorAll('.lado-t.eu .cs.minha')) {
+      const r = el.getBoundingClientRect();
+      tam = r.width;
+      const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+      if (d < dm) { dm = d; melhor = el; }
+    }
+    return dm <= tam * 1.6 ? melhor : null;
+  }
+  $('conteudo').addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.('.lado-t.eu .cs.minha[data-pk]');
+    if (!el || e.button > 0) return;
+    arrasto = { i: Number(el.dataset.pk), x0: e.clientX, y0: e.clientY, el, fantasma: null, alvo: null, id: e.pointerId };
   });
-  $('conteudo').addEventListener('dragover', (e) => { if (e.target.closest?.('.cs.minha')) e.preventDefault(); });
-  $('conteudo').addEventListener('drop', (e) => {
-    const el = e.target.closest?.('.cs.minha');
-    if (!el) return;
+  window.addEventListener('pointermove', (e) => {
+    if (!arrasto || e.pointerId !== arrasto.id) return;
+    if (!arrasto.fantasma) {
+      if (Math.hypot(e.clientX - arrasto.x0, e.clientY - arrasto.y0) < 6) return;
+      const f = document.createElement('div');
+      f.className = 'fantasma';
+      f.innerHTML = arrasto.el.innerHTML;
+      document.body.appendChild(f);
+      arrasto.fantasma = f;
+      arrasto.el.classList.add('saindo');
+      document.body.classList.add('arrastando');
+    }
     e.preventDefault();
-    const i = Number(e.dataTransfer.getData('text/plain'));
-    if (Number.isInteger(i)) mover(i, Number(el.dataset.casa));
-  });
+    arrasto.fantasma.style.transform = `translate(${e.clientX - 25}px, ${e.clientY - 25}px)`;
+    const alvo = casaMaisPerto(e.clientX, e.clientY);
+    if (alvo !== arrasto.alvo) {
+      arrasto.alvo?.classList.remove('alvo');
+      alvo?.classList.add('alvo');
+      arrasto.alvo = alvo;
+    }
+  }, { passive: false });
+  const soltar = (e) => {
+    if (!arrasto || e.pointerId !== arrasto.id) return;
+    const a = arrasto;
+    arrasto = null;
+    document.body.classList.remove('arrastando');
+    if (!a.fantasma) return; // foi só um toque: o clique cuida
+    a.fantasma.remove();
+    a.el.classList.remove('saindo');
+    a.alvo?.classList.remove('alvo');
+    suprimirClique = true;
+    setTimeout(() => { suprimirClique = false; }, 0);
+    if (e.type === 'pointerup' && a.alvo && Number(a.alvo.dataset.casa) !== meuTime[a.i]?.cs) mover(a.i, Number(a.alvo.dataset.casa));
+  };
+  window.addEventListener('pointerup', soltar);
+  window.addEventListener('pointercancel', soltar);
+  $('conteudo').addEventListener('click', (e) => { if (suprimirClique) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 
   // ---------- assistir uma partida simulada no player
   const dlg = document.createElement('dialog');
@@ -835,11 +986,8 @@
     if (editando === 'novo') meuTime.push({ ...novo, cs: casaLivre() });
     else if (editando != null) meuTime[editando] = { ...novo, cs: meuTime[editando].cs };
     editando = null;
-    ultimo = null;
     pintar();
-    rodar();
   }
 
   pintar();
-  rodar();
 })();

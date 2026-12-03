@@ -146,6 +146,26 @@
     .lado-t.op .cs img { transform: scaleX(-1); }
     .lado-t .cs .ini { font-size: 9px; font-weight: 800; color: #fff; pointer-events: none; }
     .assistir button { font-size: 14px; padding: 10px 16px; border-radius: 10px; font-weight: 700; }
+    .assistir { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+    .assistir p { margin-top: 2px; }
+    .bt-sim { font-weight: 700; border-radius: 10px; padding: 9px 16px; }
+    .barra-modo .bt-sim { margin-left: auto; }
+    .pedir { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; color: var(--mudo); font-size: 14px; }
+    .aviso-v { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin: 0 0 10px; border-radius: 12px; background: #ffd84d14; border: 1px solid #ffd84d40; color: #ffe9a3; font-size: 13px; }
+    .resultado.velho { opacity: .55; }
+    .lote { margin-top: 6px; }
+    .lote-l { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--mudo); }
+    .lote-l b { font-size: 20px; color: var(--texto); font-variant-numeric: tabular-nums; }
+    .lote-l .lote-t { margin-left: auto; }
+    .lote .prog { height: 8px; margin-top: 8px; }
+    .lote .prog i { transition: width .15s linear; }
+    .lado-t.eu .cs.tem { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .lado-t.eu .cs.saindo { opacity: .35; }
+    .lado-t.eu .cs.alvo { box-shadow: 0 0 0 2px #ffd84d inset !important; background: #ffd84d26 !important; }
+    body.arrastando, body.arrastando * { cursor: grabbing !important; }
+    .fantasma { position: fixed; left: 0; top: 0; width: 50px; height: 50px; display: grid; place-items: center; pointer-events: none; z-index: 1000; filter: drop-shadow(0 6px 10px #000a); }
+    .fantasma img { width: 50px; height: 50px; image-rendering: pixelated; }
+    .fantasma .ini { font-size: 11px; font-weight: 800; color: #fff; }
     .assistir p { font-size: 12px; color: var(--mudo); margin-top: 8px; max-width: 34ch; line-height: 1.5; }
 
     dialog.ao-vivo { width: min(1240px, 96vw); height: min(900px, 94vh); padding: 0; border: 1px solid var(--borda); border-radius: 16px; background: var(--fundo); color: var(--texto); overflow: hidden; }
@@ -182,6 +202,8 @@
       .lados { grid-template-columns: 1fr; }
       .campo-g { grid-template-columns: 1fr; justify-items: center; text-align: center; }
       .assistir p { margin-inline: auto; }
+      .assistir { align-items: center; }
+      .lote-l .lote-t { margin-left: 0; }
       .vs { justify-self: center; }
       .duas { grid-template-columns: 1fr; }
     }
