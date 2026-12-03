@@ -152,7 +152,7 @@ Dá para filtrar tudo por período (7 dias, 30 dias ou desde sempre) e por modo.
 Clique num torneio para abrir a página dele:
 
 - **Sua campanha:** as suas partidas na ordem em que aconteceram, com o adversário (e a seed dele), o placar, se foi vitória ou derrota, quando você caiu para a chave de perdedores e em que rodada foi eliminado (com a colocação aproximada). Fica claro onde você ganhou e perdeu, mesmo caindo cedo;
-- **Chave:** vencedores, perdedores e finais em colunas. Comece por **Meu caminho** (as suas partidas e as de quem você enfrentou) ou escolha Top 8, 16, 32… ou a chave toda. As suas partidas ficam destacadas. Em torneios grandes cada coluna mostra 48 partidas por vez (**Mostrar mais** traz o resto), então a página não trava nem com milhares de jogadores;
+- **Chave:** vencedores, perdedores e finais em colunas. Comece por **Meu caminho**: só as suas partidas, vencedores e perdedores juntos na ordem em que aconteceram, sem precisar arrastar nada, e embaixo de cada uma a partida de onde o adversário veio. Ou escolha Top 8, 16, 32… ou a chave toda, em colunas. Em torneios grandes cada coluna mostra 48 partidas por vez (**Mostrar mais** traz o resto), então a página não trava nem com milhares de jogadores;
 - **Replays:** partida com replay salvo tem **▶ Assistir**. As que o jogo tem replay mas você ainda não salvou têm **⬇ Buscar replay**: com o jogo aberto, a extensão faz o mesmo pedido que o botão "Assistir" da chave do jogo, e o replay é salvo.
 
 O jogo só manda os dados de um torneio quando você abre a tela dele. Por isso, para um torneio aparecer (ou o resultado atualizar), abra no jogo a tela daquele campeonato, showdown ou torneio depois que ele terminar.

@@ -93,6 +93,15 @@
     .jogo .rod { min-height: 22px; }
     .jogo .rod .wo { font-size: 9px; font-weight: 800; color: #e0a36a; align-self: center; }
     .coluna .mais { margin-top: 2px; }
+    .caminho { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px 14px; }
+    .etapa { display: flex; flex-direction: column; gap: 8px; }
+    .etapa h3 { display: flex; align-items: baseline; gap: 7px; font-size: 12px; font-weight: 800; }
+    .etapa h3 .n { width: 20px; height: 20px; border-radius: 6px; background: #ffffff10; display: inline-grid; place-items: center; font-size: 10px; color: var(--mudo); align-self: center; }
+    .etapa h3 .p { color: #e0a36a; } .etapa h3 .f { color: var(--ouro); }
+    .etapa h3 small { font-size: 10px; color: #6f6290; font-weight: 600; }
+    .etapa .veio { font-size: 10px; color: var(--mudo); margin-top: 2px; }
+    .etapa .veio em { font-style: normal; color: #cfc4ea; }
+    .etapa .veio + .jogo { opacity: .75; transform: scale(.97); transform-origin: top left; }
     .nada { color: var(--mudo); font-size: 12px; padding: 6px 2px; }
   </style>
 </head>

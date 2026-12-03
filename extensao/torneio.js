@@ -180,14 +180,38 @@
     return `<button class="${cls} sec" data-buscar="${esc(id)}" title="Pede o replay ao jogo (precisa estar aberto)">⬇ Buscar replay</button>`;
   }
 
+  function minhasPartidas(seed = minhaSeed) {
+    if (!chave) return [];
+    return [...chave.partidas.values()].map(info)
+      .filter((x) => !x.p.bye && (x.a.seed === seed || x.b.seed === seed))
+      .sort((x, y) => tempo(x.p) - tempo(y.p));
+  }
+
+  // "Meu caminho": só as suas partidas, vencedores e perdedores juntos na
+  // ordem em que aconteceram, cada uma com a partida de onde o adversário veio.
+  function htmlCaminho() {
+    const minhas = minhasPartidas();
+    if (!minhas.length) return '<div class="nada">Sua primeira partida ainda não foi definida.</div>';
+    return `<div class="caminho">${minhas.map((x, i) => {
+      const op = x.a.seed === minhaSeed ? x.b.seed : x.a.seed;
+      const rot = rotulo(x.p);
+      let veio = '';
+      if (op != null) {
+        const antes = minhasPartidas(op).filter((y) => tempo(y.p) < tempo(x.p) && y.p.id !== x.p.id && y.a.seed !== minhaSeed && y.b.seed !== minhaSeed).pop();
+        veio = antes
+          ? `<div class="veio">${esc(nick(op))} chegou por: <em>${esc(rotulo(antes.p).t)}</em></div>${htmlJogo(antes)}`
+          : `<div class="veio">${esc(nick(op))} estreou aqui</div>`;
+      }
+      return `<div class="etapa"><h3><span class="n">${i + 1}</span><span class="${rot.c}">${esc(rot.t)}</span><small>${esc(rot.s)}</small></h3>${htmlJogo(x)}${veio}</div>`;
+    }).join('')}</div>`;
+  }
+
   function htmlCampanha() {
     if (minhaSeed == null) return '';
     if (!chave || !det?.partidas) {
       return `<div class="cartao"><h2>Sua campanha</h2><div class="aviso">Ainda não temos a chave desse torneio. <b>Abra a tela dele no jogo</b> (com a extensão ligada) e as partidas aparecem aqui.</div></div>`;
     }
-    const minhas = [...chave.partidas.values()].map(info)
-      .filter((x) => !x.p.bye && (x.a.seed === minhaSeed || x.b.seed === minhaSeed))
-      .sort((x, y) => tempo(x.p) - tempo(y.p));
+    const minhas = minhasPartidas();
     if (!minhas.length) return `<div class="cartao"><h2>Sua campanha</h2><div class="aviso">Sua primeira partida ainda não foi definida.</div></div>`;
     let derrotas = 0;
     const linhas = [];
@@ -251,6 +275,15 @@
   function htmlChave() {
     if (!chave) return '';
     if (!det?.partidas) return '';
+    const opcoesCorte = () => [['meu', 'Meu caminho'], ['8', 'Top 8'], ['16', 'Top 16'], ['32', 'Top 32'], ['64', 'Top 64'], ['128', 'Top 128'], ['tudo', 'Tudo']]
+      .filter(([v]) => (v === 'meu' ? minhaSeed != null : v === 'tudo' || Number(v) < chave.tamanho));
+    const seletor = `<select class="corte" id="corte">${opcoesCorte().map(([v, t]) => `<option value="${v}"${v === corte ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+    if (corte === 'meu') {
+      return `<div class="cartao">
+        <h2>Chave <em>${fmt(chave.participantes)} jogadores · só o seu caminho, vencedores e perdedores juntos</em><span class="dir">${seletor}</span></h2>
+        ${htmlCaminho()}
+      </div>`;
+    }
     const rodadas = aba === 'V' ? chave.vencedores : aba === 'P' ? chave.perdedores : [chave.perdedores.at(-1), chave.final].filter(Boolean);
     // quem cruzou o seu caminho (para o modo "meu caminho")
     const cruzei = new Set([minhaSeed]);
@@ -283,15 +316,12 @@
       colunas.push(`<div class="coluna"><h3>${esc(rot.t)}<small>${esc(rot.s)}${corte === 'meu' ? '' : ` · ${fmt(jogos.length)} jogo${jogos.length > 1 ? 's' : ''}`}</small></h3>${visiveis.map(htmlJogo).join('')}${resto > 0 ? `<button class="btn-mini sec mais" data-mais="${chaveCol}">Mostrar mais (${fmt(resto)} restantes)</button>` : ''}</div>`);
     });
     const grande = '';
-    const opcoes = [['meu', 'Meu caminho'], ['8', 'Top 8'], ['16', 'Top 16'], ['32', 'Top 32'], ['64', 'Top 64'], ['128', 'Top 128'], ['tudo', 'Tudo']]
-      .filter(([v]) => (v === 'meu' ? minhaSeed != null : v === 'tudo' || Number(v) < chave.tamanho));
     return `<div class="cartao">
       <h2>Chave <em>${fmt(chave.participantes)} jogadores · dupla eliminação</em>
         <span class="dir">
           <span class="seg" id="abas"><button data-a="V" class="${aba === 'V' ? 'on' : ''}">Vencedores</button><button data-a="P" class="${aba === 'P' ? 'on' : ''}">Perdedores</button><button data-a="F" class="${aba === 'F' ? 'on' : ''}">Finais</button></span>
-          <select class="corte" id="corte">${opcoes.map(([v, t]) => `<option value="${v}"${v === corte ? ' selected' : ''}>${t}</option>`).join('')}</select>
+          ${seletor}
         </span></h2>
-      ${corte === 'meu' ? '<div class="aviso" style="margin:-4px 0 12px">Suas partidas e as de quem você enfrentou (como cada um chegou até você).</div>' : ''}
       <div class="chaves">${colunas.join('') || '<div class="nada">Nenhuma partida aqui.</div>'}</div>${grande}
     </div>`;
   }
