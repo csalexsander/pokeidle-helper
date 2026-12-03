@@ -140,7 +140,7 @@ Ao clicar em **Copiar para IA**, vai junto um pedido pedindo à IA que explique 
 Uma página com o seu desempenho no PvP, montada a partir dos replays salvos. Abra pelo ícone da extensão (**Perfil de PvP**), pela engrenagem ⚙ do painel no jogo, ou pelo botão **Perfil** na lista de replays.
 
 - **Topo:** seu nick, elo, pontos e posição no ranking, e ao lado o resumo: % de vitórias, vitórias e derrotas, sequência atual (com a melhor e a pior) e saldo de pontos;
-- **Pontos no ranqueado:** gráfico com um ponto por partida (verde = vitória, vermelho = derrota). Passe o mouse para ver o adversário e os pontos, clique para assistir. Embaixo, o desempenho por modo e as últimas partidas (até a altura do cartão ao lado, com **Ver mais partidas** no fim);
+- **Pontos no ranqueado:** gráfico com um ponto por partida (verde = vitória, vermelho = derrota). Passe o mouse para ver o adversário e os pontos, clique para assistir. Os losangos ◆ no topo marcam quando você mudou o time (Pokémon que entrou, saiu ou mudou de casa); passe o mouse para ver a mudança e a % de vitórias e os pontos antes e depois dela, para saber se a subida foi a troca ou sorte. Embaixo, o desempenho por modo e as últimas partidas (até a altura do cartão ao lado, com **Ver mais partidas** no fim);
 - **Time atual:** a formação da sua última partida no tabuleiro, e as 5 **formações mais usadas** (mesmo time nas mesmas casas) com partidas, % de vitórias e pontos ganhos com cada uma. **Ver todas as formações** abre uma página com todas, que dá para ordenar por uso, % de vitórias, pontos ou mais recente. Clique numa formação para ver as partidas dela;
 - **Seus Pokémon mais usados;**
 - **🍖 Maiores fregueses:** os jogadores (ou Pokémon) contra quem você tem a maior % de vitórias;
