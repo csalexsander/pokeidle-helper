@@ -732,7 +732,7 @@ const PkhSim = (() => {
   // um pouco a cada partida deixa a chance honesta (sem 0% e 100% falsos)
   const RUIDO = 0.14; // padrão; o usado fica em AJUSTE.ruido
   // ritmo do motor do jogo: passo de 250 ms, uma casa a cada 500 ms
-  const AJUSTE = { alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: false, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.3, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
+  const AJUSTE = { caminho: 'campo', alvoAndar: 'manh', alvoFica: false, andar0: -250, velocidade: true, ladoReal: true, dt: 250, passo: 500, inicio: 'cadencia', pesoPrior: 40, ruido: 0.25, catGolpe: true, minObsCat: 8, extrasPrior: true, atrasoInicio: 'sorteio', porPid: true, retaSoAdversarios: false };
   function gauss(rnd) { return Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd()); }
   function rodada(meu, deles, rnd, { ladoImpar = null, t0 = 0, limite = 180000, registrar = false, gravar = false, ruido = AJUSTE.ruido, PAS = passivasDe(null), dt = AJUSTE.dt, passo = AJUSTE.passo, inicio = AJUSTE.inicio } = {}) {
     const todos = [...meu, ...deles].map((u, idx) => ({
@@ -830,7 +830,41 @@ const PkhSim = (() => {
     // anda uma casa por vez, sem diagonal, só nas casas do tabuleiro, contornando
     // quem está no caminho: menor caminho até uma casa livre de onde alcança o alvo
     // (vizinhos na ordem: primeiro o eixo com mais distância; empate, na vertical)
+    // caminho do jogo (95% dos passos dos replays): distância de cada casa até
+    // uma casa livre de onde alcança o alvo; anda para o vizinho mais perto,
+    // olhando os vizinhos sempre na mesma ordem: cima, direita, baixo, esquerda
+    const ORDEM_VIZ = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    function passoCampo(u, alvo) {
+      const ocup = new Set(todos.filter((o) => o.hp > 0 && o !== u).map((o) => `${o.pos.x},${o.pos.y}`));
+      const dist = new Map();
+      const fila = [];
+      for (const k of NO_TABULEIRO) {
+        if (ocup.has(k)) continue;
+        const [x, y] = k.split(',').map(Number);
+        if (Math.max(Math.abs(alvo.pos.x - x), Math.abs(alvo.pos.y - y)) <= u.alc) { dist.set(k, 0); fila.push([x, y]); }
+      }
+      for (let i = 0; i < fila.length; i++) {
+        const [x, y] = fila[i];
+        const d = dist.get(`${x},${y}`);
+        for (const [mx, my] of ORDEM_VIZ) {
+          const k = `${x + mx},${y + my}`;
+          if (dist.has(k) || !NO_TABULEIRO.has(k) || ocup.has(k)) continue;
+          dist.set(k, d + 1);
+          fila.push([x + mx, y + my]);
+        }
+      }
+      let melhor = null;
+      let dm = Infinity;
+      for (const [mx, my] of ORDEM_VIZ) {
+        const k = `${u.pos.x + mx},${u.pos.y + my}`;
+        const d = dist.get(k);
+        if (d != null && d < dm) { dm = d; melhor = { x: u.pos.x + mx, y: u.pos.y + my }; }
+      }
+      if (melhor) u.pos = melhor;
+      else passoDireto(u, alvo);
+    }
     function passoPara(u, alvo) {
+      if (AJUSTE.caminho === 'campo') { passoCampo(u, alvo); return; }
       const dx = alvo.pos.x - u.pos.x;
       const dy = alvo.pos.y - u.pos.y;
       const dirs = Math.abs(dx) > Math.abs(dy)
@@ -980,7 +1014,7 @@ const PkhSim = (() => {
           continue;
         }
         // quem é imune a todos os tipos dele não vira alvo
-        const inimigos = (u.lado === 0 ? vivos(1) : vivos(0)).filter((e) => u.tipos.some((tp) => efetividade(tp, e.tipos) > 0));
+        const inimigos = (u.lado === 0 ? vivos(1) : vivos(0)).filter((e) => !u.tipos.length || u.tipos.some((tp) => efetividade(tp, e.tipos) > 0));
         const alvo = maisPerto(u, inimigos);
         if (!alvo) continue;
         u.alvoAtual = alvo;
@@ -1229,7 +1263,7 @@ const PkhSim = (() => {
     return melhor;
   }
   // versão do modelo: muda quando a calibração guardada deixa de servir
-  const VERSAO = 8;
+  const VERSAO = 9;
 
   return { VERSAO, gravarPartida, paraGuardar, deGuardado, ajustarCorrecao, calibrar, montar, simular, confronto, timeDaPartida, medirAcerto, efetividade, posDaCasa, definirEscalaReal, chaveUnidade, passivasDe, passivaDe, _rodada: rodada, _AJUSTE: AJUSTE, _reforcos: reforcosDaPartida, _rngSemente: rngSemente };
 })();
