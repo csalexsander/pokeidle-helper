@@ -139,10 +139,10 @@ Ao clicar em **Copiar para IA**, vai junto um pedido pedindo à IA que explique 
 
 Uma página com o seu desempenho no PvP, montada a partir dos replays salvos. Abra pelo ícone da extensão (**Perfil de PvP**), pela engrenagem ⚙ do painel no jogo, ou pelo botão **Perfil** na lista de replays.
 
-- **Topo:** seu nick, elo atual, pontos e posição no ranking;
-- **Números:** % de vitórias, partidas, sequência atual, melhor sequência de vitórias, pior de derrotas e saldo de pontos no ranqueado;
-- **Forma recente:** as últimas 30 partidas (clique numa para assistir) e o gráfico dos seus pontos no ranqueado;
-- **Por modo:** vitórias e derrotas em cada tipo de partida, e os seus Pokémon mais usados;
+- **Topo:** seu nick, elo, pontos e posição no ranking, e ao lado o resumo: % de vitórias, vitórias e derrotas, sequência atual (com a melhor e a pior) e saldo de pontos;
+- **Pontos no ranqueado:** gráfico com um ponto por partida (verde = vitória, vermelho = derrota). Passe o mouse para ver o adversário e os pontos, clique para assistir. Embaixo, a forma recente (últimas 30) e o desempenho por modo;
+- **Time atual:** a formação da sua última partida no tabuleiro, e a lista das **formações usadas** (mesmo time nas mesmas casas) com partidas, % de vitórias e pontos ganhos com cada uma. Clique numa formação para ver as partidas dela;
+- **Seus Pokémon mais usados;**
 - **🍖 Maiores fregueses:** os jogadores (ou Pokémon) contra quem você tem o melhor saldo (mais vitórias do que derrotas);
 - **🛡️ Maiores counters:** os jogadores (ou Pokémon) contra quem você tem o pior saldo (mais derrotas do que vitórias). Ninguém aparece nas duas listas. Clique num jogador para ver as partidas contra ele;
 - **🏆 Últimos torneios:** campeonatos, showdowns e torneios da comunidade em que você se inscreveu, com o seu resultado (campeão, vice, 3º, colocação ou em andamento), quantos jogadores tinha e quem foi o campeão.

@@ -157,7 +157,7 @@
     const pts = lista.filter((m) => m.categoria === 'ranqueado' && typeof m.pontos === 'number').slice(-60);
     if (pts.length < 2) return '<div class="vazio">O gráfico aparece com duas ou mais partidas ranqueadas salvas.</div>';
     const W = Math.max(320, Math.round(($('conteudo').clientWidth || 1000) * 0.56) - 40);
-    const H = 210;
+    const H = 240;
     const esq = 44;
     const dir = 46;
     const topo = 12;
