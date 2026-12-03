@@ -424,6 +424,7 @@
     const d = ev.data;
     if (!d || d.pkh !== 'ponte') return;
     if (d.tipo === 'config') aplicarConfig(d.config, d.qtd);
+    else if (d.tipo === 'pedirFita') pedirFita(d.pedido ?? {});
     else if (d.tipo === 'replaySalvo') avisar(`🎞️ Replay salvo${d.meta?.oponente ? ` · contra ${d.meta.oponente}` : ''}`);
   });
   window.postMessage({ pkh: 'main', tipo: 'pedirConfig' }, location.origin);
@@ -471,9 +472,22 @@
     const lugarPodio = podio && eu.seed != null ? [podio.campeao, podio.vice, podio.terceiro].indexOf(eu.seed) + 1 : 0;
     const minha = eu.seed != null && Array.isArray(ch?.classificacao) ? ch.classificacao.find((x) => x?.seed === eu.seed) ?? null : null;
     const pos = Number(minha?.posicao ?? minha?.colocacao ?? minha?.lugar ?? minha?.pos) || null;
+    // chave completa: o jogo monta a chave (dupla eliminação) só com o número de
+    // participantes; os resultados vêm em "partidas" e os nomes em "inscritos".
+    const detalhes = {
+      participantes: Number(ch?.participantes) || null,
+      podio: podio ?? null,
+      inscritos: Array.isArray(m.inscritos) && m.inscritos.length ? m.inscritos.filter((i) => i?.seed != null).map((i) => [i.seed, i.nick ?? null]) : null,
+      partidas: Array.isArray(m.partidas) ? m.partidas.filter((x) => x?.id).map((x) => ({
+        id: x.id, v: x.vencedor ?? null, p: x.perdedor ?? null, a: x.a ?? null, b: x.b ?? null,
+        pa: x.placar?.a ?? null, pb: x.placar?.b ?? null, wo: x.estado === 'wo' || undefined, rep: x.temReplay || undefined,
+      })) : null,
+      replaysAbertos: c.replaysAbertos ?? null,
+    };
     window.postMessage({
       pkh: 'main',
       tipo: 'torneio',
+      detalhes,
       registro: {
         chave: `${modo}:${c.id}`,
         modo,
@@ -490,6 +504,16 @@
         vistoEm: new Date().toISOString(),
       },
     }, location.origin);
+  }
+
+  // A página do torneio (extensão) pede o replay de uma partida. É o mesmo
+  // pedido que o jogo faz quando você clica em "Assistir" na chave.
+  const TIPO_FITA = { campeonato: 'campeonato.fita', showdown: 'showdown.fita', torneio: 'comunidade.fita' };
+  function pedirFita({ modo, id, partida, nome, numero }) {
+    if (!TIPO_FITA[modo] || !id || !partida || socketDoJogo?.readyState !== 1) return false;
+    torneioAberto = { modo, id, nome: nome ?? null, numero: numero ?? null };
+    socketDoJogo.send(JSON.stringify({ t: TIPO_FITA[modo], id, partida }));
+    return true;
   }
 
   function capturarReplays(m) {
@@ -533,6 +557,7 @@
 
   // ---------------------------------------------------------------- WebSocket (só escuta)
   const WSOriginal = window.WebSocket;
+  let socketDoJogo = null;
   function aoMensagem(ev) {
     if (typeof ev.data !== 'string' || ev.data.length < 8) return;
     const doHelper = /"t":"(welcome|estado|campo|batalha)/.test(ev.data.slice(0, 40));
@@ -548,7 +573,10 @@
   function WebSocketEspiao(url, protocolos) {
     const ws = protocolos === undefined ? new WSOriginal(url) : new WSOriginal(url, protocolos);
     try {
-      if (new URL(url, location.href).host === location.host) ws.addEventListener('message', aoMensagem);
+      if (new URL(url, location.href).host === location.host) {
+        ws.addEventListener('message', aoMensagem);
+        socketDoJogo = ws;
+      }
     } catch { /* url estranha: ignora */ }
     return ws;
   }

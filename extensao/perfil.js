@@ -212,8 +212,8 @@
         t.campeao && t.lugar !== 1 ? `campeão: ${esc(t.campeao)}` : '',
       ].filter(Boolean).join('<span>·</span>');
       const rec = t.v + t.d ? `<small>${t.v}V · ${t.d}D nos replays</small>` : '';
-      return `<div class="torneio">${medalha}<div class="info"><b>${esc(nome)}</b><div>${detalhes}</div></div><div class="res">${res}${rec}</div></div>`;
-    }).join('') + '<div class="dica">O resultado é atualizado quando você abre a tela do torneio no jogo.</div>';
+      return `<div class="torneio clica" data-torneio="${esc(t.chave)}" title="Ver partidas e chave">${medalha}<div class="info"><b>${esc(nome)}</b><div>${detalhes}</div></div><div class="res">${res}${rec}</div></div>`;
+    }).join('') + '<div class="dica">Clique num torneio para ver as suas partidas e a chave. O resultado é atualizado quando você abre a tela do torneio no jogo.</div>';
   }
 
   let abaFreg = 'jog';
@@ -305,6 +305,8 @@
     }
     const op = e.target.closest('[data-oponente]');
     if (op) return ir('replays.html', { oponente: op.dataset.oponente });
+    const tor = e.target.closest('[data-torneio]');
+    if (tor) return ir('torneio.html', { t: tor.dataset.torneio });
     const partida = e.target.closest('.forma i[data-id]');
     if (partida) ir('player.html', { id: partida.dataset.id });
   });

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Torneio · PokeIdle Helper</title>
+  <link rel="icon" href="icones/icone-32.png">
+  <link rel="stylesheet" href="estilo.css">
+  <style>
+    :root { --v: #4fd27a; --d: #ff6f6f; --ouro: #ffd84d; --eu: #8b6cf0; --linha: #2c2240; color-scheme: dark; }
+    select option { background: #1f1730; color: #ece6f7; }
+    body { padding: 0 24px 60px; background:
+      radial-gradient(1200px 500px at 15% -10%, #2a1d48 0%, transparent 60%),
+      radial-gradient(900px 400px at 95% -20%, #1d2a48 0%, transparent 55%), var(--fundo); min-height: 100vh; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    a.voltar { display: inline-block; margin-top: 18px; color: var(--mudo); text-decoration: none; font-size: 12px; }
+    a.voltar:hover { color: var(--texto); }
+
+    /* topo */
+    header.topo { display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; padding: 14px 0 22px; }
+    .medalha { width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; font-size: 34px; background: #ffffff08; }
+    .medalha.ouro { background: linear-gradient(145deg, #ffd84d40, #ffd84d10); box-shadow: 0 0 0 1px #ffd84d66 inset; }
+    .medalha.prata { background: linear-gradient(145deg, #d9e2ff35, #d9e2ff0c); box-shadow: 0 0 0 1px #d9e2ff55 inset; }
+    .medalha.bronze { background: linear-gradient(145deg, #e09a5a40, #e09a5a10); box-shadow: 0 0 0 1px #e09a5a66 inset; }
+    .medalha.num { font-size: 22px; font-weight: 900; color: #cfc4ea; }
+    h1 { font-size: 26px; font-weight: 900; letter-spacing: -.02em; }
+    .sub { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; font-size: 12px; color: var(--mudo); }
+    .tag { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 6px; background: #6b4fa333; color: #cfc4ea; }
+    .resultado { text-align: right; }
+    .resultado b { display: block; font-size: 20px; font-weight: 900; }
+    .resultado small { color: var(--mudo); font-size: 12px; }
+    .ouro-t { color: var(--ouro); } .prata-t { color: #d9e2ff; } .bronze-t { color: #e09a5a; } .verde { color: var(--v); } .verm { color: var(--d); }
+
+    .cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 16px; padding: 16px 18px; margin-bottom: 14px; }
+    .cartao h2 { font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .cartao h2 em { font-style: normal; font-size: 11px; color: var(--mudo); font-weight: 500; }
+    .cartao h2 .dir { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    .aviso { font-size: 12px; color: var(--mudo); line-height: 1.5; }
+    .aviso b { color: var(--texto); }
+
+    /* campanha */
+    .campanha { display: flex; gap: 0; overflow-x: auto; padding-bottom: 6px; }
+    .passo { position: relative; flex: 0 0 210px; padding: 0 10px 0 0; }
+    .passo::before { content: ''; position: absolute; top: 15px; left: 30px; right: 0; height: 2px; background: var(--linha); }
+    .passo:last-child::before { display: none; }
+    .bola { position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font: 900 13px/1 system-ui, sans-serif; color: #0b0812; }
+    .passo.v .bola { background: var(--v); } .passo.d .bola { background: var(--d); } .passo.n .bola { background: #6f6290; color: #fff; }
+    .passo.d.fim .bola { box-shadow: 0 0 0 4px #ff6f6f33; }
+    .passo .onde { margin-top: 10px; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mudo); }
+    .passo .onde.p { color: #e0a36a; } .passo .onde.f { color: var(--ouro); }
+    .passo .contra { margin-top: 4px; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .passo .contra small { color: var(--mudo); font-weight: 500; font-size: 11px; }
+    .passo .placar { font-size: 12px; color: var(--mudo); margin-top: 2px; }
+    .passo .placar b { color: var(--texto); }
+    .passo .acao { margin-top: 8px; }
+    .btn-mini { font-size: 11px; padding: 4px 10px; border-radius: 8px; }
+    .btn-mini.sec { background: transparent; border: 1px solid var(--borda); color: var(--texto); }
+    .btn-mini[disabled] { opacity: .6; cursor: default; }
+    .passo .queda { margin-top: 8px; font-size: 11px; color: #e0a36a; }
+    .passo .queda.fim { color: var(--d); font-weight: 700; }
+
+    /* chave */
+    .seg { display: inline-flex; background: #0003; border-radius: 9px; padding: 2px; }
+    .seg button { background: transparent; color: var(--mudo); padding: 4px 11px; border-radius: 7px; font-size: 11px; font-weight: 700; }
+    .seg button:hover { filter: none; color: var(--texto); }
+    .seg button.on { background: #ffffff14; color: var(--texto); }
+    select.corte { appearance: none; background: #0003 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238f80b3' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center; color: var(--texto); border: 1px solid var(--linha); border-radius: 9px; padding: 5px 26px 5px 10px; font: inherit; font-size: 11px; }
+    .chaves { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; align-items: flex-start; }
+    .coluna { flex: 0 0 220px; display: flex; flex-direction: column; gap: 8px; }
+    .coluna h3 { font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--mudo); padding: 0 2px 4px; border-bottom: 1px solid var(--linha); margin-bottom: 2px; }
+    .coluna h3 small { display: block; font-weight: 600; letter-spacing: 0; text-transform: none; color: #6f6290; margin-top: 2px; }
+    .jogo { border: 1px solid var(--linha); border-radius: 10px; background: #ffffff05; overflow: hidden; position: relative; }
+    .jogo.meu { border-color: var(--eu); box-shadow: 0 0 0 1px var(--eu) inset; }
+    .jogo .id { font-size: 9px; color: #5d5178; margin-right: auto; align-self: center; }
+    .lado { display: grid; grid-template-columns: 26px 1fr auto; gap: 6px; align-items: center; padding: 5px 8px; font-size: 12px; min-height: 26px; }
+    .lado + .lado { border-top: 1px solid var(--linha); }
+    .lado .sd { font-size: 10px; color: #6f6290; text-align: right; font-variant-numeric: tabular-nums; }
+    .lado .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lado .pt { font-weight: 800; font-variant-numeric: tabular-nums; }
+    .lado.ganhou .nm { font-weight: 800; }
+    .lado.ganhou .pt { color: var(--v); }
+    .lado.perdeu { opacity: .55; }
+    .lado.eu { background: #8b6cf022; }
+    .lado.eu .nm::after { content: ' (você)'; color: #b9a6ff; font-weight: 600; font-size: 10px; }
+    .lado.vazio .nm { color: #5d5178; font-style: italic; }
+    .jogo .rod { display: flex; gap: 6px; justify-content: flex-end; padding: 3px 6px; border-top: 1px solid var(--linha); background: #0002; }
+    .jogo .rod button { font-size: 10px; padding: 2px 8px; border-radius: 6px; }
+    .jogo .rod { min-height: 22px; }
+    .jogo .rod .wo { font-size: 9px; font-weight: 800; color: #e0a36a; align-self: center; }
+    .nada { color: var(--mudo); font-size: 12px; padding: 6px 2px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="voltar" id="voltar" href="perfil.html">← Perfil</a>
+    <div id="conteudo"></div>
+  </div>
+  <script src="config.js"></script>
+  <script src="torneio.js"></script>
+</body>
+</html>
