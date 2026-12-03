@@ -2,10 +2,14 @@ name: Release
 
 # Sobe a versão no manifest.json e faz push na main: se ainda não existe
 # release dessa versão, o Actions monta o .zip e publica.
+#
+# Sem actions/checkout: o repositório usa SHA-256 e o checkout não consegue
+# buscar esse tipo de commit. O git clone puro funciona, e sem nenhuma action
+# em JavaScript não há aviso de versão do Node.
 on:
   push:
     branches: [main]
-    paths: ['extensao/manifest.json']
+    paths: ['extensao/manifest.json', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -14,22 +18,21 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Baixar o código
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
       - name: Versão
         id: v
         run: echo "tag=v$(jq -r .version extensao/manifest.json)" >> "$GITHUB_OUTPUT"
       - name: Já existe?
         id: existe
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "${{ steps.v.outputs.tag }}" >/dev/null 2>&1; then echo "sim=1" >> "$GITHUB_OUTPUT"; fi
+          if gh release view "${{ steps.v.outputs.tag }}" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "sim=1" >> "$GITHUB_OUTPUT"; fi
       - name: Montar o .zip
         if: steps.existe.outputs.sim != '1'
         run: cd extensao && zip -rq ../pokeidle-helper.zip . -x '.*'
       - name: Publicar
         if: steps.existe.outputs.sim != '1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ steps.v.outputs.tag }}" pokeidle-helper.zip --target "$GITHUB_SHA" --title "${{ steps.v.outputs.tag }}" --generate-notes
+        run: gh release create "${{ steps.v.outputs.tag }}" pokeidle-helper.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_REF_NAME" --title "${{ steps.v.outputs.tag }}" --generate-notes
