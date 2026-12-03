@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Formações · PokeIdle Helper</title>
+  <link rel="icon" href="icones/icone-32.png">
+  <link rel="stylesheet" href="estilo.css">
+  <style>
+    :root { --v: #4fd27a; --d: #ff6f6f; --linha: #2c2240; color-scheme: dark; }
+    select option { background: #1f1730; color: #ece6f7; }
+    body { padding: 0 24px 60px; background:
+      radial-gradient(1200px 500px at 15% -10%, #2a1d48 0%, transparent 60%),
+      radial-gradient(900px 400px at 95% -20%, #1d2a48 0%, transparent 55%), var(--fundo); min-height: 100vh; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    a.voltar { display: inline-block; margin-top: 18px; color: var(--mudo); text-decoration: none; font-size: 12px; }
+    a.voltar:hover { color: var(--texto); }
+    header.topo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 0 18px; }
+    h1 { font-size: 24px; font-weight: 900; letter-spacing: -.02em; }
+    h1 em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--mudo); margin-left: 8px; letter-spacing: 0; }
+    .esp { flex: 1; }
+    .filtros { display: flex; gap: 8px; flex-wrap: wrap; }
+    .filtros select { appearance: none; background: #0003 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238f80b3' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--texto); border: 1px solid var(--linha); border-radius: 10px; padding: 7px 28px 7px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+
+    .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; }
+    .card { background: var(--cartao); border: 1px solid var(--linha); border-radius: 16px; padding: 14px; display: grid; gap: 12px; cursor: pointer; transition: border-color .12s, transform .12s; }
+    .card:hover { border-color: #4a3a6c; transform: translateY(-1px); }
+    .card.atual { border-color: #8b6cf088; box-shadow: 0 0 0 1px #8b6cf044 inset; }
+    .card .cima { display: flex; gap: 14px; align-items: center; }
+    .card .pks { display: grid; gap: 2px; min-width: 0; flex: 1; }
+    .card .pk { display: grid; grid-template-columns: 24px 1fr; gap: 6px; align-items: center; font-size: 12px; font-weight: 700; line-height: 1.15; }
+    .card .pk img { width: 30px; height: 30px; margin: -4px; image-rendering: pixelated; }
+    .card .pk .ini { font-size: 8px; color: var(--mudo); }
+    .card .pk span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card .pk small { display: block; font-size: 10px; color: var(--mudo); font-weight: 500; }
+    .selo { font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; border-radius: 6px; background: #8b6cf033; color: #cfc4ea; justify-self: start; }
+    .card .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 10px; border-top: 1px solid var(--linha); }
+    .card .nums div { display: grid; gap: 2px; }
+    .card .nums b { font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .card .nums small { font-size: 10px; color: var(--mudo); text-transform: uppercase; letter-spacing: .05em; }
+    .card .barra { height: 5px; border-radius: 3px; background: #ff6f6f55; overflow: hidden; }
+    .card .barra i { display: block; height: 100%; background: var(--v); }
+    .card .rodape { display: flex; justify-content: space-between; font-size: 11px; color: var(--mudo); }
+    .verde { color: var(--v); } .verm { color: var(--d); }
+    .vazio { color: var(--mudo); font-size: 13px; padding: 30px 0; text-align: center; }
+    @media (max-width: 560px) {
+      body { padding: 0 12px 40px; }
+      .grade { grid-template-columns: 1fr; }
+      .card .cima { flex-direction: column; align-items: stretch; }
+      .card .cima .tab { align-self: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="voltar" id="voltar" href="perfil.html">← Perfil</a>
+    <header class="topo">
+      <h1>Formações<em id="contagem"></em></h1>
+      <span class="esp"></span>
+      <div class="filtros">
+        <select id="fOrdem" title="Ordenar">
+          <option value="n">Mais usadas</option>
+          <option value="wr">Maior % de vitórias</option>
+          <option value="pts">Mais pontos ganhos</option>
+          <option value="recente">Usadas por último</option>
+        </select>
+        <select id="fPeriodo" title="Período">
+          <option value="">Desde sempre</option>
+          <option value="30">Últimos 30 dias</option>
+          <option value="7">Últimos 7 dias</option>
+        </select>
+        <select id="fModo" title="Modo"><option value="">Todos os modos</option></select>
+      </div>
+    </header>
+    <div class="grade" id="grade"></div>
+  </div>
+  <script src="config.js"></script>
+  <script src="comum.js"></script>
+  <script src="formacoes.js"></script>
+</body>
+</html>

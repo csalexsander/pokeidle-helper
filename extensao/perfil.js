@@ -1,4 +1,4 @@
-/* global PKH_CATEGORIAS, pkhMetaDoReplay, pkhRotuloElo */
+/* global PKH_CATEGORIAS, pkhMetaDoReplay, pkhRotuloElo, pkhFormacoes, pkhTabuleiroHtml */
 (async () => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -135,28 +135,31 @@
     return `<div class="rank">${itens.map((x, i) => {
       const wr = Math.round((x.v / (x.v + x.d)) * 100);
       const rosto = jogador ? rostoDoJogador(x) : x.nome;
-      const saldo = x.v - x.d;
-      const destaque = tipo === 'uso' ? `${x.v}V · ${x.d}D` : tipo === 'freguês' ? `<b class="verde">+${saldo}</b> · ${x.v}V ${x.d}D` : `<b class="verm">${saldo}</b> · ${x.v}V ${x.d}D`;
+      const destaque = tipo === 'uso' ? `${x.v}V · ${x.d}D` : tipo === 'freguês' ? `<b class="verde">${wr}%</b> · ${x.v}V ${x.d}D` : `<b class="verm">${wr}%</b> · ${x.v}V ${x.d}D`;
       return `<div class="linha${jogador ? ' clica' : ''}" ${jogador ? `data-oponente="${esc(x.nome)}" title="Ver as partidas contra ${esc(x.nome)}"` : ''}>
         <span class="pos">${i + 1}</span>
         <span class="rosto">${rosto ? img(rosto) : `<span class="ini">${esc(iniciais(x.nome))}</span>`}</span>
         <span class="nome"><b>${esc(x.nome)}</b><span class="mini"><i style="width:${wr}%"></i></span></span>
-        <span class="placar">${destaque}<small>${wr}% de vitórias</small></span>
+        <span class="placar">${destaque}<small>${x.v + x.d} partida${x.v + x.d > 1 ? 's' : ''}${tipo === 'uso' ? ` · ${wr}%` : ''}</small></span>
       </div>`;
     }).join('')}</div>`;
   }
 
-  // freguês: você ganha mais do que perde; counter: você perde mais do que ganha.
-  // Assim o mesmo jogador/Pokémon nunca aparece nas duas listas.
-  function fregueses(lista) { return lista.filter((x) => x.v > x.d).sort((a, b) => (b.v - b.d) - (a.v - a.d) || b.v - a.v || b.ultimo - a.ultimo).slice(0, 6); }
-  function counters(lista) { return lista.filter((x) => x.d > x.v).sort((a, b) => (b.d - b.v) - (a.d - a.v) || b.d - a.d || b.ultimo - a.ultimo).slice(0, 6); }
+  // Mínimo de partidas para entrar nos rankings: 3% do total (pelo menos 2),
+  // para quem você enfrentou uma vez só não aparecer com 0% ou 100%.
+  const minimoDeJogos = (total) => Math.max(2, Math.ceil(total * 0.03));
+  const taxa = (x) => x.v / (x.v + x.d);
+  // freguês: maior % de vitórias (acima de 50%); counter: menor % (abaixo de 50%).
+  // Empate na taxa: quem tem mais partidas vem antes. Ninguém aparece nas duas.
+  function fregueses(lista, min) { return lista.filter((x) => x.v + x.d >= min && x.v > x.d).sort((a, b) => taxa(b) - taxa(a) || (b.v + b.d) - (a.v + a.d) || b.ultimo - a.ultimo).slice(0, 6); }
+  function counters(lista, min) { return lista.filter((x) => x.v + x.d >= min && x.d > x.v).sort((a, b) => taxa(a) - taxa(b) || (b.v + b.d) - (a.v + a.d) || b.ultimo - a.ultimo).slice(0, 6); }
 
   // Gráfico dos pontos no ranqueado: linha + um ponto por partida (verde/vermelho),
   // grade com 3 valores.
-  function graficoElo(lista) {
+  function graficoElo(lista, largura) {
     const pts = lista.filter((m) => m.categoria === 'ranqueado' && typeof m.pontos === 'number').slice(-60);
     if (pts.length < 2) return '<div class="vazio">O gráfico aparece com duas ou mais partidas ranqueadas salvas.</div>';
-    const W = Math.max(320, Math.round(($('conteudo').clientWidth || 1000) * 0.56) - 40);
+    const W = Math.max(260, Math.floor(largura || 600));
     const H = 240;
     const esq = 44;
     const dir = 46;
@@ -202,40 +205,9 @@
   }
   let graficoAtual = null;
 
-  // ---- formações: mesmo time nas mesmas casas
-  const CASAS = [];
-  [[12, 17], [11, 18], [11, 18], [13, 16], [13, 16]].forEach(([de, ate], fileira) => {
-    for (let cx = de; cx <= ate; cx++) CASAS.push({ fileira, col: cx - 11 });
-  });
-  function formacoes(lista) {
-    const mapa = new Map();
-    for (const m of lista) {
-      const time = pksDoLado(m.lados[m.meuG]).filter((p) => p.cs != null);
-      if (!time.length) continue;
-      const chaveF = time.map((p) => `${p.cs}:${p.n}`).sort().join('|');
-      const f = mapa.get(chaveF) ?? { chave: chaveF, time, n: 0, v: 0, d: 0, pts: 0, temPts: false, ultimo: 0 };
-      f.n++;
-      if (m.resultado === 'vitoria') f.v++;
-      if (m.resultado === 'derrota') f.d++;
-      if (typeof m.delta === 'number') { f.pts += m.delta; f.temPts = true; }
-      if (quando(m) >= f.ultimo) { f.ultimo = quando(m); f.time = time; }
-      mapa.set(chaveF, f);
-    }
-    return [...mapa.values()];
-  }
-  function htmlTabuleiro(time, grande) {
-    const porCasa = new Map(time.map((p) => [p.cs, p]));
-    const linhas = [0, 1, 2, 3, 4].map((fileira) => {
-      const casas = CASAS.map((k, i) => ({ ...k, i })).filter((k) => k.fileira === fileira);
-      return `<div class="fil">${Array.from({ length: 8 }, (_, col) => {
-        const k = casas.find((c) => c.col === col);
-        if (!k) return '<span class="cs fora"></span>';
-        const p = porCasa.get(k.i);
-        return `<span class="cs${p ? ' tem' : ''}"${p ? ` title="${esc(p.n)}${p.nv ? ` · Nv ${fmt(p.nv)}` : ''}"` : ''}>${p ? img(p.n, p.sp) : ''}</span>`;
-      }).join('')}</div>`;
-    }).join('');
-    return `<div class="tab${grande ? ' grande' : ''}"><div class="frente">frente</div>${linhas}</div>`;
-  }
+  // ---- formações (comum.js)
+  const formacoes = pkhFormacoes;
+  const htmlTabuleiro = (time, grande) => pkhTabuleiroHtml(time, grande ? 'grande' : 'mini', img, esc);
 
   const NOME_MODO_TORNEIO = { campeonato: 'Campeonato', showdown: 'Showdown', torneio: 'Torneio da comunidade' };
   function htmlTorneios() {
@@ -286,7 +258,18 @@
 
   function pintar() {
     pintarConteudo();
+    redesenharGrafico();
     ajustarUltimas();
+  }
+  // o gráfico é desenhado na largura real do cartão (responsivo)
+  function redesenharGrafico() {
+    const box = $('graficoBox');
+    if (!box) return;
+    const w = box.clientWidth;
+    if (w && Math.abs(w - (box.dataset.w ?? 0)) > 2) {
+      box.dataset.w = w;
+      box.innerHTML = graficoElo(filtradas(), w);
+    }
   }
 
   function pintarConteudo() {
@@ -312,6 +295,7 @@
       return;
     }
 
+    const minJ = minimoDeJogos(tudo.n);
     const saldo = lista.reduce((s2, m) => s2 + (typeof m.delta === 'number' ? m.delta : 0), 0);
     const temPts = lista.some((m) => typeof m.delta === 'number');
     // resumo enxuto ao lado do nome
@@ -343,7 +327,7 @@
       <div class="grade topo2">
         <div class="cartao">
           <h2>Pontos no ranqueado <em>últimas ${Math.min(60, lista.filter((m) => m.categoria === 'ranqueado').length)} ranqueadas</em></h2>
-          ${graficoElo(lista)}
+          <div id="graficoBox">${graficoElo(lista, 600)}</div>
           <h2 class="sub2">Por modo</h2>
           ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
           <h2 class="sub2">Últimas partidas</h2>
@@ -360,6 +344,7 @@
             </div></div>` : '<div class="vazio">Sem formação nos replays salvos.</div>'}
           <h2 class="sub2">Formações usadas <em>${forms.length} diferentes</em></h2>
           <div class="forms">${listaForms.map(linhaForm).join('') || '<div class="vazio">—</div>'}</div>
+          ${forms.length > listaForms.length ? `<button class="ver-mais ver-forms" data-ver-forms>Ver todas as ${forms.length} formações →</button>` : ''}
         </div>
 
         <div class="cartao">
@@ -373,15 +358,15 @@
         </div>
 
         <div class="cartao">
-          <h2>🍖 Maiores fregueses <em>você ganha mais do que perde</em>
+          <h2>🍖 Maiores fregueses <em>maior % de vitórias · mín. ${minJ} partidas</em>
             <span class="seg" data-aba="freg"><button data-v="jog" class="${abaFreg === 'jog' ? 'on' : ''}">Jogadores</button><button data-v="pks" class="${abaFreg === 'pks' ? 'on' : ''}">Pokémon</button></span></h2>
-          ${htmlRank(fregueses(adv[abaFreg]), { tipo: 'freguês', jogador: abaFreg === 'jog', vazio: 'Ninguém com mais vitórias do que derrotas nesse filtro.' })}
+          ${htmlRank(fregueses(adv[abaFreg], minJ), { tipo: 'freguês', jogador: abaFreg === 'jog', vazio: `Ninguém acima de 50% com ${minJ}+ partidas nesse filtro.` })}
         </div>
 
         <div class="cartao">
-          <h2>🛡️ Maiores counters <em>você perde mais do que ganha</em>
+          <h2>🛡️ Maiores counters <em>menor % de vitórias · mín. ${minJ} partidas</em>
             <span class="seg" data-aba="count"><button data-v="jog" class="${abaCount === 'jog' ? 'on' : ''}">Jogadores</button><button data-v="pks" class="${abaCount === 'pks' ? 'on' : ''}">Pokémon</button></span></h2>
-          ${htmlRank(counters(adv[abaCount]), { tipo: 'counter', jogador: abaCount === 'jog', vazio: 'Ninguém com mais derrotas do que vitórias nesse filtro. 👏' })}
+          ${htmlRank(counters(adv[abaCount], minJ), { tipo: 'counter', jogador: abaCount === 'jog', vazio: `Ninguém abaixo de 50% com ${minJ}+ partidas nesse filtro. 👏` })}
         </div>
       </div>`;
   }
@@ -406,6 +391,9 @@
   function ajustarUltimas() {
     const box = $('ultimas');
     if (!box) return;
+    // volta a lista inteira antes de medir (a janela pode ter crescido)
+    if (box.dataset.todas == null) box.dataset.todas = box.innerHTML;
+    else box.innerHTML = box.dataset.todas;
     const esq = box.closest('.cartao');
     const dir = esq.nextElementSibling;
     if (!dir || getComputedStyle(esq.parentElement).gridTemplateColumns.split(' ').length < 2) {
@@ -446,7 +434,10 @@
     if (ponto && graficoAtual) { ir('player.html', { id: graficoAtual.pts[Number(ponto.dataset.i)].id }); }
   });
   let redesenho = null;
-  window.addEventListener('resize', () => { clearTimeout(redesenho); redesenho = setTimeout(pintar, 150); });
+  window.addEventListener('resize', () => {
+    clearTimeout(redesenho);
+    redesenho = setTimeout(() => { redesenharGrafico(); ajustarUltimas(); }, 120);
+  });
 
   $('conteudo').addEventListener('click', (e) => {
     const aba = e.target.closest('.seg[data-aba] button');
@@ -461,6 +452,7 @@
     const tor = e.target.closest('[data-torneio]');
     if (tor) return ir('torneio.html', { t: tor.dataset.torneio });
     if (e.target.closest('[data-ver-mais]')) return ir('replays.html');
+    if (e.target.closest('[data-ver-forms]')) return ir('formacoes.html', { ...($('fPeriodo').value ? { periodo: $('fPeriodo').value } : {}), ...($('fModo').value ? { modo: $('fModo').value } : {}) });
     const up = e.target.closest('.up[data-id]');
     if (up) return ir('player.html', { id: up.dataset.id });
     const form = e.target.closest('[data-form]');

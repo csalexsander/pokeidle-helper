@@ -141,10 +141,10 @@ Uma página com o seu desempenho no PvP, montada a partir dos replays salvos. Ab
 
 - **Topo:** seu nick, elo, pontos e posição no ranking, e ao lado o resumo: % de vitórias, vitórias e derrotas, sequência atual (com a melhor e a pior) e saldo de pontos;
 - **Pontos no ranqueado:** gráfico com um ponto por partida (verde = vitória, vermelho = derrota). Passe o mouse para ver o adversário e os pontos, clique para assistir. Embaixo, o desempenho por modo e as últimas partidas (até a altura do cartão ao lado, com **Ver mais partidas** no fim);
-- **Time atual:** a formação da sua última partida no tabuleiro, e a lista das **formações usadas** (mesmo time nas mesmas casas) com partidas, % de vitórias e pontos ganhos com cada uma. Clique numa formação para ver as partidas dela;
+- **Time atual:** a formação da sua última partida no tabuleiro, e as 5 **formações mais usadas** (mesmo time nas mesmas casas) com partidas, % de vitórias e pontos ganhos com cada uma. **Ver todas as formações** abre uma página com todas, que dá para ordenar por uso, % de vitórias, pontos ou mais recente. Clique numa formação para ver as partidas dela;
 - **Seus Pokémon mais usados;**
-- **🍖 Maiores fregueses:** os jogadores (ou Pokémon) contra quem você tem o melhor saldo (mais vitórias do que derrotas);
-- **🛡️ Maiores counters:** os jogadores (ou Pokémon) contra quem você tem o pior saldo (mais derrotas do que vitórias). Ninguém aparece nas duas listas. Clique num jogador para ver as partidas contra ele;
+- **🍖 Maiores fregueses:** os jogadores (ou Pokémon) contra quem você tem a maior % de vitórias;
+- **🛡️ Maiores counters:** os jogadores (ou Pokémon) contra quem você tem a menor % de vitórias. Nas duas listas só entra quem você enfrentou um mínimo de vezes (3% das suas partidas, pelo menos 2), para uma derrota isolada não virar "0%". Ninguém aparece nas duas listas. Clique num jogador para ver as partidas contra ele;
 - **🏆 Últimos torneios:** campeonatos, showdowns e torneios da comunidade em que você se inscreveu, com o seu resultado (campeão, vice, 3º, colocação ou em andamento), quantos jogadores tinha e quem foi o campeão.
 
 Dá para filtrar tudo por período (7 dias, 30 dias ou desde sempre) e por modo.
