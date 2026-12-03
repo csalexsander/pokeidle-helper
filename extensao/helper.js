@@ -286,7 +286,7 @@
     let nome = hunt?.nome ?? null;
     if (!nome && andarTorre) nome = `Torre · andar ${andarTorre}`;
     if (!nome) nome = String(m.slug ?? '').replace(/[_-]+/g, ' ');
-    estado.zona = { slug: m.slug, nome, especies: new Map(), semFarm: !!(m.centro || m.casa) };
+    estado.zona = { slug: m.slug, nome, especies: new Map(), semFarm: !!(m.centro || m.casa), torre: !!andarTorre };
     estado.mobs.clear();
     // espécies da hunt: já dá para mostrar antes de qualquer mob aparecer
     for (const e of hunt?.especies ?? []) {
@@ -693,6 +693,17 @@
     const danoDele = danoBase(ele.nivel, pwDe(`sel:${chaveNome(adv.nome)}`, calib.pwSel), ele.atk, eu.def) * 1.5 * recebeMedio * estado.multDanoSelvagem * calib.sel;
 
     const golpesPraMatar = danoMeu > 0 ? Math.max(1, Math.ceil(hpAdv / danoMeu)) : Infinity;
+    if (estado.zona?.torre) {
+      // Torre: sem poção. Conta o HP de agora, e o que sobra passa para o próximo.
+      // Enquanto você dá os seus golpes (um a cada 0,9 s), ele bate a cada 1,4 s.
+      const hpAgora = pk.hp != null ? Math.max(0, Number(pk.hp)) : meuHp;
+      const golpesQueAguenta = danoDele > 0 ? Math.max(0, Math.floor(hpAgora / danoDele)) : Infinity;
+      const levaPorLuta = Number.isFinite(golpesPraMatar) ? Math.max(1, Math.ceil((golpesPraMatar * 0.9) / 1.4)) : Infinity;
+      const custo = levaPorLuta * danoDele;
+      const inimigos = !Number.isFinite(golpesPraMatar) ? 0 : custo > 0 ? Math.floor(hpAgora / custo) : Infinity;
+      const margem = Number.isFinite(levaPorLuta) ? golpesQueAguenta / levaPorLuta : 0;
+      return { ofensivo, recebe, golpesPraMatar, golpesQueAguenta, margem, inimigos, torre: true, hpPct: meuHp ? hpAgora / meuHp : null, vence: inimigos >= 1, folgado: inimigos >= 3 };
+    }
     const golpesQueAguenta = danoDele > 0 ? Math.max(0, Math.floor(meuHp / danoDele)) : Infinity;
     const margem = golpesQueAguenta / golpesPraMatar;
     return { ofensivo, recebe, golpesPraMatar, golpesQueAguenta, margem, vence: margem >= 1, folgado: margem >= MARGEM_SEGURA };
@@ -707,11 +718,14 @@
     const somaPeso = alvos.reduce((s, a) => s + a.peso, 0) || 1;
     const velocidade = porAlvo.reduce((s, x) => s + (x.alvo.peso / somaPeso) / x.golpesPraMatar, 0);
     const piorMargem = Math.min(...porAlvo.map((x) => x.margem));
-    return { pk, vivo, porAlvo, principal, vence: vivo && vence, velocidade, piorMargem };
+    const inimigos = principal?.torre ? Math.min(...porAlvo.map((x) => x.inimigos)) : null;
+    return { pk, vivo, porAlvo, principal, vence: vivo && vence, velocidade, piorMargem, inimigos };
   }
 
   const ordenar = (a, b) =>
     (b.vivo - a.vivo) || (b.vence - a.vence)
+    // na torre: quem dá conta de mais adversários seguidos sem poção (até 5 já basta)
+    || (a.inimigos != null && b.inimigos != null ? Math.min(5, b.inimigos) - Math.min(5, a.inimigos) : 0)
     || (a.vence ? b.velocidade - a.velocidade : (b.piorMargem - a.piorMargem) || (b.velocidade - a.velocidade))
     || ((Number(b.pk.level) || 0) - (Number(a.pk.level) || 0));
 
@@ -952,9 +966,16 @@
     </div>`;
   }
 
-  const resumoDuelo = (x) => (Number.isFinite(x.golpesPraMatar)
-    ? `derruba em ~${golpes(x.golpesPraMatar)} golpe${x.golpesPraMatar === 1 ? '' : 's'} · aguenta ~${golpes(x.golpesQueAguenta)}`
-    : `não causa dano · aguenta ~${golpes(x.golpesQueAguenta)}`);
+  const qtdInimigos = (n) => (!Number.isFinite(n) ? 'todos' : n > 99 ? '99+' : String(n));
+  const resumoDuelo = (x) => {
+    if (!Number.isFinite(x.golpesPraMatar)) return `não causa dano · aguenta ~${golpes(x.golpesQueAguenta)}`;
+    const base = `derruba em ~${golpes(x.golpesPraMatar)} golpe${x.golpesPraMatar === 1 ? '' : 's'}`;
+    if (x.torre) {
+      const hp = x.hpPct != null ? ` (HP ${Math.round(x.hpPct * 100)}%)` : '';
+      return `${base} · sem poção, dá conta de ~${qtdInimigos(x.inimigos)} assim${hp}`;
+    }
+    return `${base} · aguenta ~${golpes(x.golpesQueAguenta)}`;
+  };
 
   function htmlRecomendado(melhor, ativo, alvoNome) {
     if (!melhor) return '';
@@ -962,8 +983,10 @@
     const emCampo = ativo && melhor.pk.id === ativo.pk.id;
     const alerta = !melhor.vence;
     let acao;
-    if (alerta) acao = '<div class="acao">⚠️ Ninguém da party aguenta esse adversário. Considere outra zona ou treinar mais.</div>';
-    else if (!x.folgado) acao = emCampo ? '<div class="acao ok">✓ Já está em campo · luta apertada, de olho nas poções</div>' : `<div class="acao">↻ Troque o ${esc(ativo?.pk.nome ?? 'atual')} por ele · luta apertada</div>`;
+    if (alerta) acao = x.torre
+      ? '<div class="acao">⚠️ Ninguém da party vence esse adversário com o HP de agora. Na Torre não tem poção: quem cai não volta.</div>'
+      : '<div class="acao">⚠️ Ninguém da party aguenta esse adversário. Considere outra zona ou treinar mais.</div>';
+    else if (!x.folgado) acao = emCampo ? `<div class="acao ok">✓ Já está em campo · luta apertada${x.torre ? ', e na Torre não tem poção' : ', de olho nas poções'}</div>` : `<div class="acao">↻ Troque o ${esc(ativo?.pk.nome ?? 'atual')} por ele · luta apertada</div>`;
     else if (emCampo) acao = '<div class="acao ok">✓ Já está em campo</div>';
     else acao = `<div class="acao">↻ Troque o ${esc(ativo?.pk.nome ?? 'atual')} por ele</div>`;
     const tipoTxt = x.ofensivo > 1 ? `vantagem de tipo ${fmtMult(x.ofensivo)}` : x.ofensivo < 1 ? `tipo desfavorável ${fmtMult(x.ofensivo)}` : 'tipo neutro';
@@ -981,6 +1004,7 @@
     let det;
     if (!a.vivo) det = '<span class="mudo">desmaiado</span>';
     else if (!a.vence) det = '<span class="ruim">✗ não aguenta</span>';
+    else if (x.torre) det = `<span class="${x.folgado ? 'bom' : 'mudo'}">${x.folgado ? '✓' : 'apertado'}</span> ~${qtdInimigos(x.inimigos)} sem poção`;
     else if (x.folgado) det = `<span class="bom">✓</span> ~${golpes(x.golpesPraMatar)} golpes`;
     else det = `<span class="mudo">apertado</span> ~${golpes(x.golpesPraMatar)} golpes`;
     return `<div class="pk${a.vivo ? '' : ' morto'}" title="bate ${fmtMult(x.ofensivo)} · leva ${fmtMult(x.recebe)} · derruba em ~${golpes(x.golpesPraMatar)} · aguenta ~${golpes(x.golpesQueAguenta)}">

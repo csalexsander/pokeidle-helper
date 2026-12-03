@@ -30,6 +30,8 @@ A recomendação **não olha só o tipo**. Para cada Pokémon da party ela simul
 
 > Exemplo: contra um Charizard Nv 100, um Geodude Nv 1 tem vantagem de tipo 4×, mas não aguenta um golpe. Por isso a recomendação é o Abomasnow Nv 1000, mesmo com tipo neutro (segunda imagem acima).
 
+**Na Torre** não tem poção, e quem cai não volta. Por isso, lá a conta usa o **HP de agora** de cada Pokémon e mostra **de quantos adversários seguidos ele dá conta sem curar** ("sem poção, dá conta de ~N"). A recomendação prefere quem aguenta mais adversários em sequência.
+
 As estimativas **se calibram sozinhas**. A cada golpe de verdade, a extensão compara o dano estimado com o real e se corrige. Depois de alguns combates na zona, os números ficam bem próximos do que acontece no jogo.
 
 ### 2. Os Pokémon da zona
