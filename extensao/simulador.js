@@ -160,6 +160,16 @@
     minhasFormacoes.get(k).n++;
   }
   const formsLista = [...minhasFormacoes.values()];
+  // resultado real de cada posição (mesmos Pokémon nas mesmas casas, qualquer nível)
+  const chavePos = (us) => us.map((u) => `${u.n}@${u.cs}`).sort().join('|');
+  const realPorPos = new Map();
+  for (const p of partidas) {
+    if (p.meuG == null || !daConta(p)) continue;
+    const k = chavePos(p.units.filter((u) => u.g === p.meuG));
+    const r = realPorPos.get(k) ?? realPorPos.set(k, { v: 0, d: 0 }).get(k);
+    if (p.resultado === 'vitoria') r.v++;
+    if (p.resultado === 'derrota') r.d++;
+  }
   let formSel = params.get('f') && minhasFormacoes.has(params.get('f')) ? params.get('f') : formsLista[0]?.chave;
   const fonteDe = (u) => ({ n: u.n, nv: u.nv, cs: u.cs, mhp: u.mhp, alc: u.alc, pid: u.pid, sh: u.sh ? 1 : 0, pas: u.pas ?? null, sp: urlSprite(u) });
   let base = [];
@@ -594,21 +604,27 @@
     const lista = b.melhores.filter((x) => x.chance >= b.atual.chance - 0.005);
     const melhor = lista[0];
     const ganho = melhor ? melhor.chance - b.atual.chance : 0;
+    const real = (cs) => {
+      const r = realPorPos.get(chavePos(time(cs)));
+      const n = r ? r.v + r.d : 0;
+      return n ? `<span class="mudo pq">real: ${r.v}V ${r.d}D${n >= 5 ? ` · ${Math.round((r.v / n) * 100)}%` : ''}</span>` : '<span class="mudo pq">nunca jogada</span>';
+    };
     const cartao = (x, i) => {
       const d = x.chance - b.atual.chance;
       return `<div class="form-c${i === 0 && d > 0.005 ? ' top' : ''}">
         ${pkhTabuleiroHtml(time(x.cs), 'medio', img, esc)}
         <div class="form-n"><b>${pct(x.chance)}</b><span class="${d > 0.005 ? 'verde' : d < -0.005 ? 'verm' : 'mudo'}">${d >= 0 ? '+' : ''}${Math.round(d * 100)} pts</span></div>
+        ${real(x.cs)}
         ${igual(x.cs) ? '<span class="mudo pq">em uso</span>' : `<button data-usarcs="${x.cs.join(',')}">Usar essa</button>`}
       </div>`;
     };
     return `<div class="cartao busca-f">
       <h2>Melhor formação <em>contra ${esc(b.alvo)} · ${b.testadas} formações · ${fmt(b.confirma)} simulações cada</em><span class="dir"><button class="mini x" data-fecharbusca title="Fechar">✕</button></span></h2>
       ${velho ? '<div class="aviso-v"><span>O time mudou depois dessa busca.</span><button class="bt-sim" data-buscar>Buscar de novo</button></div>' : ''}
-      <div class="frase">${ganho >= 0.03 ? `Dá para ganhar <b>+${Math.round(ganho * 100)} pts</b> só mudando as casas` : 'A sua formação já está entre as melhores para esse time'}</div>
-      ${ganho > 0.005 && ganho < 0.03 ? '<div class="mudo pq">As outras ganham por 1 ou 2 pts, o que pode ser só sorte.</div>' : ''}
+      <div class="frase">${ganho >= 0.05 ? `Dá para ganhar <b>+${Math.round(ganho * 100)} pts</b> só mudando as casas` : 'Nenhuma mudança de casa faz diferença clara'}</div>
+      ${ganho > 0.005 && ganho < 0.05 ? '<div class="mudo pq">As outras ganham por menos de 5 pts. Isso está dentro da margem do simulador: não vale trocar uma formação que já vai bem por isso.</div>' : ''}
       <div class="forms">
-        <div class="form-c atual">${pkhTabuleiroHtml(time(b.atual.cs), 'medio', img, esc)}<div class="form-n"><b>${pct(b.atual.chance)}</b><span class="mudo">atual</span></div>${igual(b.atual.cs) ? '<span class="mudo pq">em uso</span>' : `<button data-usarcs="${b.atual.cs.join(',')}">Voltar</button>`}</div>
+        <div class="form-c atual">${pkhTabuleiroHtml(time(b.atual.cs), 'medio', img, esc)}<div class="form-n"><b>${pct(b.atual.chance)}</b><span class="mudo">atual</span></div>${real(b.atual.cs)}${igual(b.atual.cs) ? '<span class="mudo pq">em uso</span>' : `<button data-usarcs="${b.atual.cs.join(',')}">Voltar</button>`}</div>
         ${lista.map(cartao).join('')}
       </div>
       <div class="nota">${modo === 'um' ? 'Chance contra esse time.' : 'Média da chance contra cada treinador.'} A busca testa mover cada Pokémon para as casas vizinhas e trocar dois de lugar, a partir da sua formação e de algumas sorteadas.</div>
