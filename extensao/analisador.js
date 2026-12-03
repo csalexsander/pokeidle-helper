@@ -325,6 +325,7 @@ function pkhMetaDoReplay(reg) {
     })),
     versao: 2,
     meuG: a.meuG,
+    torneio: reg.torneio ?? null,
   };
 }
 

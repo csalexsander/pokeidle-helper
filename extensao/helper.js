@@ -450,6 +450,48 @@
     for (const k of Object.keys(obj)) acharReplays(obj[k], obj, prof + 1, achados);
   }
 
+  // ---------------------------------------------------------------- torneios
+  // Quando você abre a tela de um torneio (campeonato, showdown ou torneio da
+  // comunidade), o jogo manda o pacote dele: nome, inscritos, sua seed e, no
+  // fim, o pódio e a classificação. Guardamos os torneios em que você se
+  // inscreveu para a página de perfil.
+  const MODO_TORNEIO = { campeonato: 'campeonato', showdown: 'showdown', comunidade: 'torneio' };
+  let torneioAberto = null; // { modo, id, nome } do último torneio visto (para marcar os replays)
+
+  function capturarTorneio(m) {
+    const modo = MODO_TORNEIO[m.t];
+    const c = m.campeonato;
+    if (!modo || m.recusa || m.fita || m.andou || !c?.id) return;
+    torneioAberto = { modo, id: c.id, nome: c.nome ?? null, numero: c.numero ?? null };
+    const eu = m.eu ?? {};
+    if (!eu.inscrito) return;
+    const ch = m.chave ?? null;
+    const podio = ch?.podio ?? null;
+    const nickDaSeed = (seed) => (Array.isArray(m.inscritos) ? m.inscritos.find((i) => i.seed === seed)?.nick : null) ?? null;
+    const lugarPodio = podio && eu.seed != null ? [podio.campeao, podio.vice, podio.terceiro].indexOf(eu.seed) + 1 : 0;
+    const minha = eu.seed != null && Array.isArray(ch?.classificacao) ? ch.classificacao.find((x) => x?.seed === eu.seed) ?? null : null;
+    const pos = Number(minha?.posicao ?? minha?.colocacao ?? minha?.lugar ?? minha?.pos) || null;
+    window.postMessage({
+      pkh: 'main',
+      tipo: 'torneio',
+      registro: {
+        chave: `${modo}:${c.id}`,
+        modo,
+        id: c.id,
+        nome: c.nome ?? null,
+        numero: c.numero ?? null,
+        participantes: Number(ch?.participantes) || (Array.isArray(m.inscritos) ? m.inscritos.length : null),
+        seed: eu.seed ?? null,
+        meuNick: estado.eu?.nick ?? null,
+        concluido: !!ch?.concluidaEm,
+        concluidaEm: ch?.concluidaEm ?? null,
+        lugar: lugarPodio || pos || null,
+        campeao: podio ? nickDaSeed(podio.campeao) : null,
+        vistoEm: new Date().toISOString(),
+      },
+    }, location.origin);
+  }
+
   function capturarReplays(m) {
     if (!config.replays?.ativo) return;
     const categoria = CATEGORIA_POR_MENSAGEM[m.t] ?? 'outro';
@@ -467,7 +509,9 @@
       const base = meta.id ?? meta.partida ?? hashTexto(JSON.stringify([
         replay.slug, replay.dur, replay.quadros.length, replay.atores.map((a) => a.pid ?? a.n), replay.quadros[0],
       ]));
-      const id = `${categoria}-${base}`;
+      // replays de torneio: o id da partida só é único dentro do torneio
+      const torneio = torneioAberto && MODO_TORNEIO[m.t] === torneioAberto.modo ? torneioAberto : null;
+      const id = torneio ? `${categoria}-${torneio.id}-${base}` : `${categoria}-${base}`;
       if (replaysVistos.has(id)) continue;
       replaysVistos.add(id);
       window.postMessage({
@@ -480,6 +524,7 @@
           salvoEm: new Date().toISOString(),
           meuNick: estado.eu?.nick ?? null,
           meta,
+          torneio,
           replay,
         },
       }, location.origin);
@@ -492,9 +537,11 @@
     if (typeof ev.data !== 'string' || ev.data.length < 8) return;
     const doHelper = /"t":"(welcome|estado|campo|batalha)/.test(ev.data.slice(0, 40));
     const temReplay = config.replays?.ativo && ev.data.length > 500 && ev.data.includes('"atores"');
-    if (!doHelper && !temReplay) return;
+    const doTorneio = /"t":"(campeonato|showdown|comunidade)"/.test(ev.data.slice(0, 60));
+    if (!doHelper && !temReplay && !doTorneio) return;
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
+    if (doTorneio) { try { capturarTorneio(m); } catch (err) { console.warn('[PokeIdle Helper] torneio', err); } }
     if (temReplay) { try { capturarReplays(m); } catch (err) { console.warn('[PokeIdle Helper] replay', err); } }
     if (doHelper) { try { processar(m); } catch (err) { console.warn('[PokeIdle Helper]', err); } }
   }
@@ -744,6 +791,9 @@
         const ativo = !config.replays?.ativo;
         aplicarConfig({ ...config, replays: { ...config.replays, ativo } });
         salvarConfig({ replays: { ativo } });
+      } else if (b.dataset.op === 'perfil') {
+        menu.hidden = true;
+        window.postMessage({ pkh: 'main', tipo: 'abrirReplays', pagina: 'perfil' }, location.origin);
       } else if (b.dataset.op === 'ver') {
         menu.hidden = true;
         window.postMessage({ pkh: 'main', tipo: 'abrirReplays' }, location.origin);
@@ -806,6 +856,7 @@
     const gravando = !!config.replays?.ativo;
     menu.innerHTML = `
       <button data-op="replays"><span>Gravar replays de PvP</span><i class="sw${gravando ? ' on' : ''}"></i></button>
+      <button data-op="perfil"><span>Perfil de PvP</span></button>
       <button data-op="ver"><span>Ver replays salvos</span><b>${qtdReplays ?? ''}</b></button>`;
   }
 

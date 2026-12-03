@@ -28,7 +28,7 @@
   let sobreposicao = null;
   let iframeReplays = null;
   function fecharReplays() { sobreposicao?.remove(); sobreposicao = null; }
-  function abrirReplays() {
+  function abrirReplays(pagina = 'replays.html') {
     if (sobreposicao) return;
     const host = document.createElement('div');
     host.id = 'pokeidle-helper-replays';
@@ -42,7 +42,7 @@
         cursor: pointer; color: #cfc4ea; font: 18px/1 system-ui, sans-serif; background: #2a2040; z-index: 1; }
       button:hover { background: #3a2d55; color: #fff; }
     </style>
-    <div class="fundo"><div class="caixa"><button title="Fechar (Esc)">✕</button><iframe src="${chrome.runtime.getURL('replays.html')}?embutido=1"></iframe></div></div>`;
+    <div class="fundo"><div class="caixa"><button title="Fechar (Esc)">✕</button><iframe src="${chrome.runtime.getURL(pagina)}?embutido=1"></iframe></div></div>`;
     iframeReplays = sombra.querySelector('iframe');
     sombra.querySelector('button').addEventListener('click', fecharReplays);
     sombra.querySelector('.fundo').addEventListener('click', (e) => { if (e.target === e.currentTarget) fecharReplays(); });
@@ -123,11 +123,32 @@
         await chrome.storage.local.set({ ...novos, pkhIndice: indice });
         if (metas.length) console.info(`[PokeIdle Helper] ${metas.length} replays recuperados da cópia de segurança`);
       }
+      const { pkhTorneios } = await chrome.storage.local.get('pkhTorneios');
+      if (!pkhTorneios) {
+        const copia = await noBanco('kv', 'readonly', (st) => st.get('torneios')).catch(() => null);
+        if (copia) await chrome.storage.local.set({ pkhTorneios: copia });
+      }
       await chrome.storage.local.set({ pkhInstalado: Date.now() });
     }
     // os que só existem na extensão (versões antigas, importados) entram na cópia
     const regs = await chrome.storage.local.get(pkhIndice.filter((m) => !naCopia.has(m.id)).map((m) => `pkhRp:${m.id}`));
     for (const reg of Object.values(regs)) await copiaGuardar(reg);
+  }
+
+  // torneios em que você se inscreveu (para a página de perfil)
+  const MAX_TORNEIOS = 200;
+  async function salvarTorneio(t) {
+    if (!t || typeof t.chave !== 'string') return;
+    const { pkhTorneios = {} } = await chrome.storage.local.get('pkhTorneios');
+    const antes = pkhTorneios[t.chave] ?? {};
+    // não perde o que já sabíamos (ex.: pódio) se um pacote depois vier incompleto
+    const novo = { ...antes, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v != null)) };
+    novo.primeiroVisto = antes.primeiroVisto ?? t.vistoEm;
+    pkhTorneios[t.chave] = novo;
+    const ordem = Object.values(pkhTorneios).sort((a, b) => Date.parse(b.primeiroVisto) - Date.parse(a.primeiroVisto));
+    for (const x of ordem.slice(MAX_TORNEIOS)) delete pkhTorneios[x.chave];
+    await chrome.storage.local.set({ pkhTorneios });
+    noBanco('kv', 'readwrite', (st) => st.put(pkhTorneios, 'torneios')).catch(() => {});
   }
 
   // fila para gravar um replay por vez (evita corrida no índice)
@@ -165,7 +186,8 @@
       config = pkhMesclarConfig({ ...config, ...d.config, replays: { ...config?.replays, ...d.config?.replays } });
       pkhSalvarConfig(config).catch((err) => console.warn('[PokeIdle Helper] não salvou a configuração', err));
       enviarConfig();
-    } else if (d.tipo === 'abrirReplays') abrirReplays();
+    } else if (d.tipo === 'abrirReplays') abrirReplays(d.pagina === 'perfil' ? 'perfil.html' : 'replays.html');
+    else if (d.tipo === 'torneio') fila = fila.then(() => salvarTorneio(d.registro)).catch((err) => console.warn('[PokeIdle Helper] não salvou o torneio', err));
     else if (d.tipo === 'replay') {
       fila = fila.then(() => salvarReplay(d.registro)).then((meta) => {
         if (meta && config?.replays.avisar) paraPagina('replaySalvo', { meta });

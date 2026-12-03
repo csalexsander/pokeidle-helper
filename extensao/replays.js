@@ -518,5 +518,8 @@
       if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open], .menu') && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) window.parent.postMessage({ pkh: 'replays', tipo: 'fechar' }, '*');
     }, true);
   }
-  carregar();
+  // vindo do perfil: replays.html?oponente=Nick já filtra
+  const params = new URLSearchParams(location.search);
+  if (params.get('embutido')) $('linkPerfil').href = 'perfil.html?embutido=1';
+  carregar().then(() => { if (params.get('oponente')) escolherJogador(params.get('oponente')); });
 })();

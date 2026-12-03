@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Perfil de PvP · PokeIdle Helper</title>
+  <link rel="icon" href="icones/icone-32.png">
+  <link rel="stylesheet" href="estilo.css">
+  <style>
+    :root { --v: #4fd27a; --d: #ff6f6f; --ouro: #ffd84d; --linha: #2c2240; color-scheme: dark; }
+    select option { background: #1f1730; color: #ece6f7; }
+    body { padding: 0 24px 60px; background:
+      radial-gradient(1200px 500px at 15% -10%, #2a1d48 0%, transparent 60%),
+      radial-gradient(900px 400px at 95% -20%, #1d2a48 0%, transparent 55%), var(--fundo); min-height: 100vh; }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+
+    /* ---------- topo ---------- */
+    header.topo { display: flex; align-items: center; gap: 18px; padding: 26px 0 20px; }
+    .avatar { position: relative; width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center;
+      background: radial-gradient(circle at 50% 35%, #3b2a5e, #1d1530 70%); box-shadow: 0 0 0 2px #6b4fa3, 0 10px 30px #0008; flex: 0 0 auto; }
+    .avatar img { width: 92px; height: 92px; image-rendering: pixelated; margin-top: -14px; filter: drop-shadow(0 3px 0 #0007); }
+    .avatar .ini { font-size: 22px; font-weight: 900; color: #cfc4ea; }
+    .quem h1 { font-size: 26px; font-weight: 900; letter-spacing: -.02em; line-height: 1.1; }
+    .quem .elo { display: inline-flex; gap: 8px; align-items: center; margin-top: 6px; font-size: 12px; color: var(--mudo); }
+    .quem .elo b { color: var(--texto); font-size: 13px; padding: 2px 9px; border-radius: 999px; background: linear-gradient(90deg, #6b4fa3, #4a6bd1); }
+    .esp { flex: 1; }
+    .topo .acoes { display: flex; gap: 8px; align-items: center; }
+    .topo select { appearance: none; background: #0003 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238f80b3' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--texto); border: 1px solid var(--linha); border-radius: 10px; padding: 7px 28px 7px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+    .link { color: var(--texto); text-decoration: none; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 10px; background: #ffffff0d; border: 1px solid var(--linha); }
+    .link:hover { background: #ffffff18; }
+
+    /* ---------- números ---------- */
+    .kpis { display: grid; grid-template-columns: 1.3fr repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi { background: var(--cartao); border: 1px solid var(--linha); border-radius: 14px; padding: 14px 16px; display: grid; gap: 4px; align-content: center; }
+    .kpi span { font-size: 10px; text-transform: uppercase; letter-spacing: .09em; color: var(--mudo); font-weight: 700; }
+    .kpi b { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.05; }
+    .kpi small { font-size: 11px; color: var(--mudo); }
+    .kpi.wr { grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
+    .kpi.wr > div:last-child { display: grid; gap: 4px; }
+    .kpi b small { font-size: 13px; font-weight: 600; }
+    .anel { --p: 0; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+      background: conic-gradient(var(--v) calc(var(--p) * 1%), #ff6f6f55 0); }
+    .anel i { width: 50px; height: 50px; border-radius: 50%; background: var(--cartao); display: grid; place-items: center; font-style: normal; font-weight: 900; font-size: 15px; }
+    .verde { color: var(--v); } .verm { color: var(--d); }
+
+    /* ---------- cartões ---------- */
+    .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 16px; padding: 16px 18px; min-width: 0; }
+    .cartao.largo { grid-column: 1 / -1; }
+    .cartao h2 { font-size: 13px; font-weight: 800; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .cartao h2 em { font-style: normal; font-size: 11px; color: var(--mudo); font-weight: 500; }
+    .cartao h2 .seg { margin-left: auto; }
+    .seg { display: inline-flex; background: #0003; border-radius: 9px; padding: 2px; }
+    .seg button { background: transparent; color: var(--mudo); padding: 3px 10px; border-radius: 7px; font-size: 11px; font-weight: 700; }
+    .seg button:hover { filter: none; color: var(--texto); }
+    .seg button.on { background: #ffffff14; color: var(--texto); }
+    .vazio { color: var(--mudo); font-size: 12px; padding: 14px 0; }
+
+    /* forma recente + elo */
+    .forma { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 14px; }
+    .forma i { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font: 800 10px/1 system-ui, sans-serif; font-style: normal; color: #0b0812; cursor: pointer; }
+    .forma i.v { background: var(--v); } .forma i.d { background: var(--d); } .forma i.n { background: #6f6290; }
+    .forma i:hover { outline: 2px solid #fff6; }
+    .grafico { position: relative; }
+    .grafico svg { width: 100%; height: 110px; display: block; overflow: visible; }
+    .grafico .legenda { display: flex; justify-content: space-between; font-size: 11px; color: var(--mudo); margin-top: 4px; }
+
+    /* por modo */
+    .modo { display: grid; grid-template-columns: 120px 1fr 74px; gap: 10px; align-items: center; margin: 9px 0; font-size: 12px; }
+    .modo .barra { height: 8px; border-radius: 4px; background: #ff6f6f66; overflow: hidden; display: flex; }
+    .modo .barra i { background: var(--v); }
+    .modo small { text-align: right; color: var(--mudo); font-variant-numeric: tabular-nums; }
+
+    /* rankings */
+    .rank { display: grid; gap: 4px; }
+    .linha { display: grid; grid-template-columns: 22px 34px 1fr auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; }
+    .linha.clica { cursor: pointer; }
+    .linha.clica:hover { background: #ffffff08; }
+    .linha .pos { font-weight: 900; color: #6f6290; font-size: 13px; text-align: center; }
+    .linha:nth-child(1) .pos { color: var(--ouro); }
+    .linha .rosto { width: 34px; height: 34px; border-radius: 10px; background: #ffffff08; display: grid; place-items: center; overflow: hidden; }
+    .linha .rosto img { width: 44px; height: 44px; image-rendering: pixelated; }
+    .linha .rosto .ini { font-size: 11px; font-weight: 800; color: #cfc4ea; }
+    .linha .nome { min-width: 0; }
+    .linha .nome b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .linha .nome .mini { height: 4px; border-radius: 2px; background: #ff6f6f55; margin-top: 5px; overflow: hidden; max-width: 160px; }
+    .linha .nome .mini i { display: block; height: 100%; background: var(--v); }
+    .linha .placar { text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .linha .placar b { font-size: 14px; }
+    .linha .placar small { display: block; color: var(--mudo); font-size: 10px; }
+
+    /* torneios */
+    .torneio { display: grid; grid-template-columns: 50px 1fr auto; gap: 14px; align-items: center; padding: 10px 6px; border-top: 1px solid var(--linha); }
+    .torneio:first-of-type { border-top: 0; }
+    .medalha { width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: #ffffff08; }
+    .medalha.ouro { background: linear-gradient(145deg, #ffd84d40, #ffd84d10); box-shadow: 0 0 0 1px #ffd84d66 inset; }
+    .medalha.prata { background: linear-gradient(145deg, #d9e2ff35, #d9e2ff0c); box-shadow: 0 0 0 1px #d9e2ff55 inset; }
+    .medalha.bronze { background: linear-gradient(145deg, #e09a5a40, #e09a5a10); box-shadow: 0 0 0 1px #e09a5a66 inset; }
+    .medalha.num { font-size: 15px; font-weight: 900; color: #cfc4ea; }
+    .torneio .info b { font-size: 14px; }
+    .torneio .info div { font-size: 11px; color: var(--mudo); margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .tag { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 6px; background: #6b4fa333; color: #cfc4ea; }
+    .res { text-align: right; }
+    .res b { display: block; font-size: 14px; }
+    .res small { color: var(--mudo); font-size: 11px; }
+    .res .ouro { color: var(--ouro); } .res .prata { color: #d9e2ff; } .res .bronze { color: #e09a5a; }
+    .dica { font-size: 11px; color: #6f6290; margin-top: 10px; }
+
+    @media (max-width: 860px) {
+      .kpis { grid-template-columns: 1fr 1fr; }
+      .grade { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topo">
+      <div class="avatar" id="avatar"></div>
+      <div class="quem">
+        <h1 id="nick">Perfil de PvP</h1>
+        <div class="elo" id="elo"></div>
+      </div>
+      <span class="esp"></span>
+      <div class="acoes">
+        <select id="fPeriodo" title="Período">
+          <option value="">Desde sempre</option>
+          <option value="30">Últimos 30 dias</option>
+          <option value="7">Últimos 7 dias</option>
+        </select>
+        <select id="fModo" title="Modo"><option value="">Todos os modos</option></select>
+        <a class="link" id="linkReplays" href="replays.html">Replays</a>
+      </div>
+    </header>
+
+    <div id="conteudo"></div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="analisador.js"></script>
+  <script src="perfil.js"></script>
+</body>
+</html>

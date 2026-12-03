@@ -34,6 +34,8 @@
     header.topo img { width: 34px; height: 34px; image-rendering: pixelated; }
     header.topo h1 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
     .esp { flex: 1; }
+    .link-perfil { color: var(--texto); text-decoration: none; font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 10px; background: #ffffff0d; border: 1px solid var(--linha); }
+    .link-perfil:hover { background: #ffffff18; }
     .numeros { display: flex; gap: 22px; align-items: center; }
     .num { display: grid; line-height: 1.1; text-align: right; }
     .num b { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -149,6 +151,7 @@
       <h1>Replays</h1>
       <span class="esp"></span>
       <div class="numeros" id="numeros"></div>
+      <a class="link-perfil" href="perfil.html" id="linkPerfil">Perfil</a>
       <button class="ico" id="menuGeral" title="Mais opções">⋯</button>
     </header>
 

@@ -135,6 +135,22 @@ Ao clicar em **Copiar para IA**, vai junto um pedido pedindo à IA que explique 
 
 ---
 
+## Perfil de PvP
+
+Uma página com o seu desempenho no PvP, montada a partir dos replays salvos. Abra pelo ícone da extensão (**Perfil de PvP**), pela engrenagem ⚙ do painel no jogo, ou pelo botão **Perfil** na lista de replays.
+
+- **Topo:** seu nick, elo atual, pontos e posição no ranking;
+- **Números:** % de vitórias, partidas, sequência atual, melhor sequência de vitórias, pior de derrotas e saldo de pontos no ranqueado;
+- **Forma recente:** as últimas 30 partidas (clique numa para assistir) e o gráfico dos seus pontos no ranqueado;
+- **Por modo:** vitórias e derrotas em cada tipo de partida, e os seus Pokémon mais usados;
+- **🍖 Maiores fregueses:** os jogadores (ou Pokémon) que você mais vence;
+- **🛡️ Maiores counters:** os jogadores (ou Pokémon) que mais te vencem. Clique num jogador para ver as partidas contra ele;
+- **🏆 Últimos torneios:** campeonatos, showdowns e torneios da comunidade em que você se inscreveu, com o seu resultado (campeão, vice, 3º, colocação ou em andamento), quantos jogadores tinha e quem foi o campeão.
+
+Dá para filtrar tudo por período (7 dias, 30 dias ou desde sempre) e por modo.
+
+O jogo só manda os dados de um torneio quando você abre a tela dele. Por isso, para um torneio aparecer (ou o resultado atualizar), abra no jogo a tela daquele campeonato, showdown ou torneio depois que ele terminar.
+
 ## Painel de configuração
 
 Clique no **ícone da extensão** na barra do navegador para abrir as configurações. Se o ícone não aparecer, clique no ícone de quebra-cabeça 🧩 e fixe o PokeIdle Helper com o alfinete 📌.
@@ -146,6 +162,7 @@ Clique no **ícone da extensão** na barra do navegador para abrir as configura�
   - escolha quais tipos de partida gravar;
   - **Avisar no jogo quando salvar:** mostra ou esconde o aviso de replay salvo;
   - **Guardar no máximo N replays:** quando passar do limite, os mais antigos são apagados (padrão: 300).
+- **Perfil de PvP:** abre a página de perfil;
 - **Ver replays salvos:** abre a página de replays.
 
 ### Direto no jogo (engrenagem ⚙)
@@ -157,6 +174,7 @@ No topo do painel de batalha ficam três botões:
 - **⚙ Engrenagem:** o essencial, sem sair do jogo:
 
   - **Gravar replays de PvP:** liga ou desliga a gravação;
+  - **Perfil de PvP:** abre o perfil numa janela por cima do jogo;
   - **Ver replays salvos:** abre a lista de replays numa janela por cima do jogo (feche no ✕ ou com Esc). Dá para assistir dali mesmo;
 
 ---
