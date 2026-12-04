@@ -710,6 +710,13 @@
     for (const x of $('vels').children) x.classList.toggle('on', x === b);
   });
   $('linha').max = String(duracao);
+  // enquanto você arrasta, a barra é sua; ao soltar, volta a seguir o replay
+  let arrastandoLinha = false;
+  $('linha').addEventListener('pointerdown', () => { arrastandoLinha = true; });
+  const soltarLinha = () => { arrastandoLinha = false; };
+  window.addEventListener('pointerup', soltarLinha);
+  window.addEventListener('pointercancel', soltarLinha);
+  $('linha').addEventListener('change', () => { arrastandoLinha = false; $('linha').blur(); });
   $('linha').addEventListener('input', (e) => { tempo = Number(e.target.value); });
   $('play').addEventListener('click', () => {
     if (!tocando && tempo >= duracao) tempo = 0;
@@ -857,7 +864,7 @@
     irPara(tempo);
     desenhar(tempo);
     $('play').textContent = tocando ? '⏸' : '▶';
-    if (document.activeElement !== $('linha')) $('linha').value = String(Math.round(tempo));
+    if (!arrastandoLinha) $('linha').value = String(Math.round(tempo));
     $('tempo').textContent = `${pkhFmtTempo(tempo)} / ${pkhFmtTempo(duracao)}`;
     if (agora - ultimoPainel > 150) {
       ultimoPainel = agora;
