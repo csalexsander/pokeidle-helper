@@ -73,7 +73,8 @@ Toda partida termina salva, com um aviso rápido no jogo. Grava ranqueado, amist
 - Sprites do [PokeAPI/sprites](https://github.com/PokeAPI/sprites); sem internet, círculos na cor do tipo.
 - Golpes com dano subindo do alvo (amarelo com "!" = super efetivo), passivas, curas, esquivas e estados.
 - Elo e pontos dos dois jogadores. O elo do oponente acima de 1.500 é estimado pelos pontos (`~` = estimativa).
-- Times ao vivo, registro clicável e, embaixo, o resumo: quem causou e quem aguentou o dano, participação, passivas, abates e maiores golpes.
+- Times ao vivo com o ícone de cada Pokémon, ✦ para shiny e o tipo do Z-move usado. Em tela estreita, os times vêm logo abaixo do tabuleiro.
+- Registro clicável e, embaixo, o resumo: quem causou e quem aguentou o dano, participação, passivas, abates e maiores golpes.
 - 0,5× a 8×. **Espaço** toca/pausa, **← →** pulam 5 s.
 
 ### Resumo para IA

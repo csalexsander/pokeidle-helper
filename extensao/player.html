@@ -12,8 +12,16 @@
     .topo h1 { font-size: 17px; }
     .topo .res { font-weight: 800; }
     .topo .esp { flex: 1; }
-    .grade { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
-    @media (max-width: 900px) { .grade { grid-template-columns: 1fr; } }
+    .grade { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: 'palco lateral' 'resumo lateral'; gap: 14px; align-items: start; }
+    .g-palco { grid-area: palco; min-width: 0; } .g-lateral { grid-area: lateral; min-width: 0; } .g-resumo { grid-area: resumo; min-width: 0; }
+    @media (max-width: 900px) {
+      .grade { grid-template-columns: 1fr; grid-template-areas: 'palco' 'lateral' 'resumo'; }
+      .g-lateral { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+      .g-lateral #lados { display: contents; }
+      .g-lateral .lado { margin-bottom: 0; }
+      .g-lateral .log { grid-column: 1 / -1; max-height: 34vh; }
+      canvas { height: 56vh; min-height: 320px; }
+    }
     .palco { background: #120d1c; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
     canvas { display: block; width: 100%; height: 70vh; min-height: 420px; }
     .controles { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--borda); flex-wrap: wrap; }
@@ -29,13 +37,21 @@
     .lado h3 .quem { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lado h3 .elo { margin-left: auto; font-size: 12px; font-weight: 600; color: #d8cdf2; white-space: nowrap; }
     .topo .pts { font-weight: 700; }
-    .pk { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 4px 0; font-size: 12px; border-top: 1px solid #2e2445; }
+    .pk { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 0 8px; align-items: center; padding: 5px 0; font-size: 12px; border-top: 1px solid #2e2445; }
+    .pk .ic { grid-row: 1 / span 2; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 22%, #1a1328); overflow: hidden; }
+    .pk .ic img { width: 40px; height: 40px; image-rendering: pixelated; }
+    .pk .ic b { font-size: 11px; color: #fff; }
+    .pk .sel { display: inline-block; margin-left: 5px; font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 99px; vertical-align: 1px; }
+    .pk .sel.sh { color: #ffd84d; background: #ffd84d1f; }
+    .pk .sel.z { color: #fff; background: color-mix(in srgb, var(--c) 55%, transparent); }
+    .pk.fora .ic { filter: grayscale(1); }
     .pk:first-of-type { border-top: 0; }
     .pk.fora { opacity: .4; }
     .pk .n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .pk .n small { color: var(--mudo); font-weight: 400; }
     .pk .st { color: var(--mudo); white-space: nowrap; font-size: 11px; }
-    .pk .barra { grid-column: 1 / -1; height: 4px; background: #2e2445; border-radius: 2px; margin-top: 3px; overflow: hidden; }
+    .pk .st { grid-column: 2 / -1; }
+    .pk .barra { grid-column: 2 / -1; height: 4px; background: #2e2445; border-radius: 2px; margin-top: 3px; overflow: hidden; }
     .pk .barra b { display: block; height: 100%; background: var(--verde); }
     .log { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 10px; max-height: 42vh; overflow: auto; font-size: 12px; }
     .log h3 { margin: 0 0 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; position: sticky; top: -8px; background: var(--cartao); padding: 4px 0; }
@@ -91,7 +107,7 @@
   </div>
 
   <div class="grade" id="grade">
-    <div>
+    <div class="g-palco">
       <div class="palco">
         <canvas id="tela"></canvas>
         <div class="controles">
@@ -106,10 +122,12 @@
           <label><input type="checkbox" id="optCoords"> Coordenadas das casas</label>
         </div>
       </div>
-      <section class="resumo" id="resumo"></section>
       <div class="atalhos">Atalhos: <b>espaço</b> toca/pausa · <b>← →</b> volta/avança 5s · clique numa linha do registro para pular até aquele momento</div>
     </div>
-    <div>
+    <div class="g-resumo">
+      <section class="resumo" id="resumo"></section>
+    </div>
+    <div class="g-lateral">
       <div id="lados"></div>
       <div class="log">
         <h3>Registro

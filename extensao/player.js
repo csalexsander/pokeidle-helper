@@ -599,15 +599,32 @@
   }
 
   // ---------------------------------------------------------------- painéis laterais
-  function pintarLados() {
+  // Z-move de cada Pokémon: o tipo do primeiro Z que ele usou na partida
+  const zDoSlot = new Map();
+  const tipoDoSlot = new Map(); // tipo do primeiro golpe, para a cor do ícone
+  for (const q of rep.quadros ?? []) {
+    const a = q.a ?? [];
+    for (let i = 0; i + 5 < a.length; i += 6) {
+      const g = rep.golpes?.[a[i + 2]];
+      if (g?.t && !tipoDoSlot.has(a[i])) tipoDoSlot.set(a[i], g.t);
+      const m = /^Z-Move\s+(\w+)/.exec(g?.n ?? '');
+      if (m && !zDoSlot.has(a[i])) zDoSlot.set(a[i], m[1]);
+    }
+  }
+  // a estrutura é montada uma vez; depois só os números e as barras mudam
+  let ladosMontados = null;
+  function montarLados() {
     $('lados').innerHTML = [0, 1].map((g) => {
       const lista = [...est.values()].filter((e) => !e.treinador && e.g === g);
       const linhas = lista.map((e) => {
-        const k = Math.max(0, Math.min(1, e.hp / (e.hpMax || 1)));
-        return `<div class="pk${e.morto ? ' fora' : ''}">
-          <span class="n">${esc(e.a.n)} <small>Nv ${num(e.a.nv)}</small></span>
-          <span class="st">${e.morto ? 'derrotado' : `${num(e.hp)} HP`} · ${num(e.dano)} dano${e.abates ? ` · ${e.abates} ☠️` : ''}</span>
-          <span class="barra"><b style="width:${(k * 100).toFixed(1)}%"></b></span>
+        const url = urlDoSprite(e.a);
+        const z = zDoSlot.get(e.a.s);
+        const tipoA = tipoDoSlot.get(e.a.s) ?? z ?? null;
+        return `<div class="pk" data-s="${e.a.s}">
+          <span class="ic" style="--c:${COR_TIPO[tipoA] ?? '#6b4fa3'}">${url ? `<img src="${esc(url)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'${esc(iniciais(e.a.n))}'}))">` : `<b>${esc(iniciais(e.a.n))}</b>`}</span>
+          <span class="n">${esc(e.a.n)} <small>Nv ${num(e.a.nv)}</small>${e.a.sh ? '<span class="sel sh" title="Shiny">✦</span>' : ''}${z ? `<span class="sel z" title="Z-move de ${esc(NOME_TIPO[z] ?? z)} nesta partida" style="--c:${COR_TIPO[z] ?? '#fff'}">Z ${esc(NOME_TIPO[z] ?? z)}</span>` : ''}</span>
+          <span class="st"></span>
+          <span class="barra"><b></b></span>
         </div>`;
       }).join('');
       const elo = eloDoLado(g);
@@ -616,6 +633,20 @@
         : '';
       return `<div class="lado"><h3><i style="background:${COR_LADO[g]}"></i><span class="quem">${esc(nomeLado(g))}</span>${eloHtml}</h3>${linhas}</div>`;
     }).join('');
+    ladosMontados = est;
+  }
+  function pintarLados() {
+    if (ladosMontados !== est) montarLados();
+    for (const el of $('lados').querySelectorAll('.pk')) {
+      const e = est.get(Number(el.dataset.s));
+      if (!e) continue;
+      const k = Math.max(0, Math.min(1, e.hp / (e.hpMax || 1)));
+      el.classList.toggle('fora', !!e.morto);
+      const st = `${e.morto ? 'derrotado' : `${num(e.hp)} HP`} · ${num(e.dano)} dano${e.abates ? ` · ${e.abates} ☠️` : ''}`;
+      const sEl = el.querySelector('.st');
+      if (sEl.textContent !== st) sEl.textContent = st;
+      el.querySelector('.barra b').style.width = `${(k * 100).toFixed(1)}%`;
+    }
   }
 
   let qtdRegistro = -1;
