@@ -41,6 +41,7 @@
     casasPorGrupo: 4.5, // com AoE: casas andadas até o próximo bando
     alvosPorGolpe: 4, // com AoE: selvagens no 11×11 a cada golpe (no máx. o bando)
     pausaOndaS: 1.3, // espera média pela próxima onda
+    casasPivo: 1, // selvagem a mais do Prey nasce no bando que já existe: só a virada
   };
 
   const XP_ANCORA = 0.6 * 150 ** 2;
@@ -73,7 +74,7 @@
     const ef = (tipo) => ampliar(efetividade(ctx.tabela, ctx.diag, tipo, alvo.tipos[0], alvo.tipos[1]), ctx.ampliacao);
     const defDe = (cat) => (cat === 'PHYSICAL' ? alvo.def : alvo.spDef);
     const ataDe = (cat) => (cat === 'PHYSICAL' ? pk.stats.atk : pk.stats.spAtk);
-    const mult = ctx.calib ?? 1;
+    const mult = (ctx.calib ?? 1) * (alvo.multPrey ?? 1);
     const lista = [];
     for (const g of pk.golpes) {
       const e = ef(g.tipo);
@@ -96,40 +97,56 @@
 
   // Simula a caçada de várias ondas: o herói anda até um bando (ou um selvagem,
   // sem AoE), bate até derrubar todos e segue. As recargas correm enquanto anda.
+  // Os selvagens a mais do Prey (spawn) nascem nos bandos que já existem: com
+  // AoE caem nos mesmos golpes; sem AoE custam só a virada para o vizinho.
   function simularOndas(pk, especies, ritmo, ctx, ondas = 6) {
     const N = especies.n;
     const aoe = !!pk.aoe;
     const k = aoe ? Math.max(1, Math.min(N, ritmo.alvosPorGolpe)) : 1;
-    const grupos = Math.ceil(N / k);
     const passoS = pk.passoMs / 1000;
-    const andar = (aoe ? ritmo.casasPorGrupo : ritmo.casasPorAlvo) * passoS;
+    const andarGrupo = (aoe ? ritmo.casasPorGrupo : ritmo.casasPorAlvo) * passoS;
+    const andarPivo = ritmo.casasPivo * passoS;
     const gap = pk.gapMs / 1000;
-    // um sorteio estável dos selvagens de cada onda (espécie e IV de HP)
     let semente = 7;
     const rnd = () => ((semente = (semente * 16807) % 2147483647) - 1) / 2147483646;
+    const sortearEsp = () => {
+      let x = rnd() * especies.pesoTotal;
+      for (const e of especies.lista) { if (x < e.peso) return e; x -= e.peso; }
+      return especies.lista[0];
+    };
+    const novoMob = (esp) => ({ esp, hp: esp.hpDe(1 + Math.floor(rnd() * 32)), golpes: 0 });
+    // a composição de uma onda: grupos com a caminhada até cada um
+    function onda() {
+      const grupos = [];
+      for (let i = 0; i < N; i += k) {
+        const mobs = [];
+        for (let j = i; j < Math.min(N, i + k); j++) mobs.push(novoMob(sortearEsp()));
+        grupos.push({ andar: andarGrupo, mobs });
+      }
+      let g = 0;
+      for (const e of especies.extras) {
+        for (let q = 0; q < e.qtd; q++) {
+          const m = novoMob(e.esp);
+          if (aoe) grupos[g++ % grupos.length].mobs.push(m);
+          else grupos.push({ andar: andarPivo, mobs: [m] });
+        }
+      }
+      return grupos;
+    }
     const prontos = new Map();
     let t = 0;
-    let luta = 0;
     let golpesDados = 0;
     let abates = 0;
     let umGolpe = 0;
+    let total = 0;
     for (let o = 0; o < ondas; o++) {
-      for (let g = 0; g < grupos; g++) {
-        t += andar;
-        const tam = Math.min(k, N - g * k);
-        const mobs = [];
-        for (let i = 0; i < tam; i++) {
-          let x = rnd() * especies.pesoTotal;
-          let esp = especies.lista[0];
-          for (const e of especies.lista) { if (x < e.peso) { esp = e; break; } x -= e.peso; }
-          const iv = 1 + Math.floor(rnd() * 32);
-          mobs.push({ esp, hp: esp.hpDe(iv), golpes: 0 });
-        }
-        const ini = t;
+      for (const grupo of onda()) {
+        t += grupo.andar;
+        const mobs = grupo.mobs;
+        total += mobs.length;
         let vivos = mobs.length;
         let guarda = 0;
         while (vivos > 0 && guarda++ < 5000) {
-          // o alvo é o primeiro vivo; os golpes valem contra a espécie dele
           const alvo = mobs.find((m) => m.hp > 0);
           const gs = alvo.esp.combate;
           let usar = null;
@@ -143,21 +160,20 @@
           }
           prontos.set(usar.nome, t + usar.cd);
           golpesDados++;
-          // AoE: todo o bando; Z-move: o 3×3 do alvo (cerca de metade do bando)
+          // AoE: o bando todo; Z-move: o 3×3 do alvo (cerca de metade do bando)
           const atinge = !aoe ? [alvo] : usar.area === 'z' ? mobs.filter((m) => m.hp > 0).slice(0, Math.max(1, Math.ceil(vivos / 2))) : mobs.filter((m) => m.hp > 0);
           for (const m of atinge) {
-            const d = m === alvo ? usar.d : (m.esp.combate.golpes.find((x) => x.nome === usar.nome) ?? m.esp.combate.inv).d;
+            const d = m.esp === alvo.esp ? usar.d : (m.esp.combate.golpes.find((x) => x.nome === usar.nome) ?? m.esp.combate.inv).d;
             m.hp -= d;
             m.golpes++;
             if (m.hp <= 0) { vivos--; abates++; if (m.golpes === 1) umGolpe++; }
           }
           t += gap;
         }
-        luta += t - ini;
       }
       t += ritmo.pausaOndaS;
     }
-    return { s: t / ondas, abatesPorOnda: abates / ondas, luta: luta / ondas, golpesPorAbate: golpesDados / Math.max(1, abates), umGolpe: abates ? umGolpe / abates : 0 };
+    return { s: t / ondas, abatesPorOnda: abates / ondas, mobsPorOnda: total / ondas, golpesPorAbate: golpesDados / Math.max(1, abates), umGolpe: abates ? umGolpe / abates : 0 };
   }
 
   // Estima uma hunt. `pk` já com golpes, stats, AoE, Z e passo; `mapa` = ritmo aprendido
@@ -169,10 +185,12 @@
       const info = ctx.especie(e.pokeId);
       if (!info) return null;
       const nivel = hunt.nivel;
+      const prey = ctx.prey?.(e.pokeId) ?? null; // { dano: mult, spawn: extras }
       const alvo = {
         tipos: info.tipos,
         def: statSelvagem(info.base.def, nivel),
         spDef: statSelvagem(info.base.spDef, nivel),
+        multPrey: prey?.dano ?? 1,
       };
       const hpReal = ctx.hpVisto?.(e.pokeId, nivel); // HP médio visto no campo
       const hpDe = (iv) => {
@@ -183,13 +201,19 @@
       };
       const peso = Number(e.pontos) || 1;
       pesoTotal += peso;
-      lista.push({ pokeId: e.pokeId, nome: info.nome, peso, hpDe, combate: golpesContra(pk, alvo, ctx), tipos: info.tipos });
+      lista.push({ pokeId: e.pokeId, nome: info.nome, peso, hpDe, combate: golpesContra(pk, alvo, ctx), tipos: info.tipos, prey });
     }
     if (!lista.length) return null;
     const n = Math.min(R.maxMobs, Math.max(1, Math.round(pesoTotal)));
-    const sim = simularOndas(pk, { n, lista, pesoTotal }, ritmo, ctx);
-    if (!Number.isFinite(sim.s) || sim.abatesPorOnda < n * 0.99) return { inviavel: true };
-    const kph = (n / sim.s) * 3600;
+    // Prey de spawn: até 5 a mais por espécie em cada onda
+    const extras = [];
+    for (const esp of lista) {
+      const q = Math.min(5, Math.max(0, Math.round(esp.prey?.spawn ?? 0)));
+      if (q > 0) extras.push({ esp, qtd: q });
+    }
+    const sim = simularOndas(pk, { n, lista, pesoTotal, extras }, ritmo, ctx);
+    if (!Number.isFinite(sim.s) || sim.abatesPorOnda < sim.mobsPorOnda * 0.99) return { inviavel: true };
+    const kph = (sim.mobsPorOnda / sim.s) * 3600;
     const xp = xpDoNivel(hunt.nivel);
     const ouro = ouroDoAbate(hunt.nivel);
     const melhor = lista.slice().sort((a, b) => b.peso - a.peso)[0];
@@ -201,7 +225,8 @@
       ouroAbate: ouro,
       golpesPorAbate: sim.golpesPorAbate,
       umGolpe: sim.umGolpe,
-      mobsOnda: n,
+      mobsOnda: sim.mobsPorOnda,
+      prey: lista.some((e) => e.prey) ? { dano: Math.max(...lista.map((e) => e.prey?.dano ?? 1)), spawn: extras.reduce((t, e) => t + e.qtd, 0) } : null,
       melhorGolpe: melhor.combate.golpes[0]?.nome ?? 'Investida',
       ef: melhor.combate.golpes[0] ? null : null,
       especie: melhor.nome,

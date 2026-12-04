@@ -34,8 +34,9 @@ A aba principal do painel (a aba que você escolher fica salva; na Torre o paine
 
 - A conta usa as regras do jogo: XP do nível da hunt por abate, fórmula de dano, HP dos selvagens, efetividade amplificada da hunt, golpes da espécie com a recarga do Speed, Z-move, Investida e TM AoE.
 - O passo do herói é medido no próprio campo, então a bicicleta entra na conta.
+- As **Prey** ativas do dia entram na conta: spawn (+1 a +5 selvagens da espécie por onda) e dano (+10% a +50% contra ela). A hunt com Prey ganha o selo, ex. `+4 · 50%`.
 - A conta é feita aos poucos, só quando algo muda (nível, Pokémon, ritmo medido), para não pesar no jogo.
-- **Agora:** na hunt atual, mostra o seu XP/h base e os abates/h medidos (sem contar quando você fica parado), compara com o esperado e avisa se outra hunt deve render mais.
+- **Agora:** na hunt atual, mostra o seu XP/h base e os abates/h medidos (sem contar quando você fica parado), compara com o esperado e, depois de 3 min, avisa se outra hunt rende mais. A folga exigida acompanha a incerteza (8% se já medida, 30% se nunca medida), para não ficar pulando de mapa em mapa.
 - O ritmo de cada mapa é aprendido nas hunts em que você caça: ✓ é medido por você com esse Pokémon, ≈ é um mapa que você ainda não mediu.
 - Na engrenagem, **Copiar medições de caça** copia os dados medidos (sem nicks), para ajudar a calibrar.
 

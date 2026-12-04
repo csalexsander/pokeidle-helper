@@ -453,14 +453,16 @@
   };
 
   // Catálogo com os golpes, montado com os módulos do próprio jogo
-  const catCaca = { porId: new Map(), porNome: new Map(), carregando: null, cooldown: null, pronto: false };
+  const catCaca = { porId: new Map(), porNome: new Map(), carregando: null, cooldown: null, prey: null, dia: null, pronto: false };
   function carregarCatalogoCaca() {
     catCaca.carregando ??= (async () => {
       // deixa o jogo terminar de carregar antes
       await new Promise((r) => setTimeout(r, 1500));
       const imp = (f) => import(`${location.origin}/shared/${f}.mjs`).catch(() => null);
-      const [pl, es, mg, ou, cdm] = await Promise.all(['golpes-planilhas', 'golpes-especiais', 'megas', 'outland', 'cooldown-golpes'].map(imp));
+      const [pl, es, mg, ou, cdm, pr, ds] = await Promise.all(['golpes-planilhas', 'golpes-especiais', 'megas', 'outland', 'cooldown-golpes', 'prey', 'dia-sazonal'].map(imp));
       catCaca.cooldown = cdm;
+      catCaca.prey = pr;
+      catCaca.dia = ds;
       const lista = [];
       for (const url of ['/assets/creatures.json', '/assets/creatures-novos.json', '/assets/creatures-outland-novos.json', '/assets/creatures-formas.json']) {
         try { const r = await fetch(url); if (r.ok) lista.push(...((await r.json())?.creatures ?? [])); } catch { /* ok */ }
@@ -555,6 +557,54 @@
     };
   }
 
+  // Prey ativas (as cartelas completas do dia), com as regras do próprio jogo
+  let memoPrey = { k: null, mapa: new Map() };
+  function preyAtivo() {
+    const au = estado.eu?.automation;
+    const f = catCaca.prey?.efeitosDoPrey;
+    if (!au?.prey || typeof f !== 'function') {
+      if (memoPrey.k !== null) memoPrey = { k: null, mapa: new Map() };
+      return memoPrey.mapa;
+    }
+    let dia = null;
+    try { dia = catCaca.dia?.chaveDoDiaSazonal?.(Date.now()) ?? null; } catch { /* ok */ }
+    const k = JSON.stringify([au.prey, au.preyCartela2 ?? 0, dia]);
+    if (memoPrey.k === k) return memoPrey.mapa;
+    const mapa = new Map();
+    let efs = [];
+    try { efs = f(au, dia) ?? []; } catch { efs = []; }
+    for (const e of efs) {
+      const id = Number(e?.pk);
+      const v = Number(e?.valor) || 0;
+      if (!Number.isFinite(id) || !v) continue;
+      const m = mapa.get(id) ?? {};
+      if (e.bonus === 'dano') m.dano = (m.dano ?? 1) * (1 + v / 100);
+      else if (e.bonus === 'spawn') m.spawn = (m.spawn ?? 0) + v;
+      else if (e.bonus === 'defesa') m.defesa = v;
+      else continue;
+      mapa.set(id, m);
+    }
+    memoPrey = { k, mapa };
+    return mapa;
+  }
+  // as Prey que valem numa hunt (para chave de medição e selo do ranking)
+  function preyDaHunt(h) {
+    const mapa = preyAtivo();
+    if (!mapa.size || !h?.especies) return null;
+    let dano = 1;
+    let spawn = 0;
+    const ids = [];
+    for (const e of h.especies) {
+      const m = mapa.get(Number(e.pokeId));
+      if (!m || (!m.dano && !m.spawn)) continue;
+      ids.push(`${e.pokeId}:${m.dano ? Math.round((m.dano - 1) * 100) : 0}:${m.spawn ?? 0}`);
+      dano = Math.max(dano, m.dano ?? 1);
+      spawn += Math.min(5, m.spawn ?? 0);
+    }
+    return ids.length ? { sig: ids.join(','), dano, spawn } : null;
+  }
+  const preyComo = (mapa) => (id) => mapa?.get?.(Number(id)) ?? null;
+
   const ctxCaca = () => ({
     tabela: estado.tabela,
     diag: DIAGONAL,
@@ -564,6 +614,7 @@
     especie: (id) => catCaca.porId.get(Number(id)) ?? null,
     hpVisto: (id, nivel) => caca.dados.hp[`${id}:${nivel}`]?.m ?? null,
     padrao: padraoAprendido(),
+    prey: preyComo(preyAtivo()),
   });
 
   // ritmo padrão dos mapas: a mediana dos mapas já medidos
@@ -583,7 +634,7 @@
     const h = huntDoSlug(slug);
     if (!h || !med?.pk || !window.PkhCaca) return;
     const kph = med.abates / (med.ativoMs / 3_600_000);
-    const ctx = ctxCaca();
+    const ctx = { ...ctxCaca(), prey: preyComo(new Map(Object.entries(med.prey ?? {}).map(([k, v]) => [Number(k), v]))) };
     const campo = med.pk.aoe ? 'casasPorGrupo' : 'casasPorAlvo';
     const pk = { ...med.pk, passoMs: med.passoMs ?? med.pk.passoMs };
     const prever = (casas) => PkhCaca.estimarHunt(h, pk, ctx, { [campo]: casas })?.kph ?? 0;
@@ -603,7 +654,7 @@
     const z = estado.zona;
     if (!z?.slug || z.semFarm || z.torre || !p) return null;
     const aoe = p.tmAoe === true || p.tmAoe === 'true' || p.tmAoe === 1;
-    return `${z.slug}|${p.id}|${aoe ? 1 : 0}|${nomeBike() ?? 'pe'}|${Math.round(Math.log(Number(p.level) || 1) * 20)}`;
+    return `${z.slug}|${p.id}|${aoe ? 1 : 0}|${nomeBike() ?? 'pe'}|${Math.round(Math.log(Number(p.level) || 1) * 20)}|${preyDaHunt(huntDoSlug(z.slug))?.sig ?? ''}`;
   }
   function aoAbate(agora, xpBase) {
     const p = pkDoId(estado.eu?.activeId);
@@ -629,6 +680,12 @@
     med.em = agora;
     const pk = catCaca.pronto ? pkParaModelo(p) : null;
     if (pk) { med.pk = pk; med.passoMs = pk.passoMs; }
+    if (!med.prey) {
+      const mapa = preyAtivo();
+      const pr = {};
+      for (const e of h.especies) { const m = mapa.get(Number(e.pokeId)); if (m) pr[e.pokeId] = m; }
+      med.prey = pr;
+    }
     if (med.ativoMs > 120_000 && med.abates % 20 === 0) ajustarMapa(s.slug, med);
     salvarCaca();
     agendar();
@@ -656,7 +713,7 @@
     const nome = /^Z-Move/i.test(e.golpe ?? '') ? 'Z-Move' : e.golpe;
     const g = nome === 'Investida' || /investida|tackle/i.test(nome ?? '') ? inv : golpes.find((x) => x.nome === nome);
     if (!g?.d) return;
-    const r = e.dano / g.d;
+    const r = e.dano / g.d / (preyAtivo().get(info.id)?.dano ?? 1);
     if (!(r > 0.2 && r < 5)) return; // bônus fora do modelo (Prey, Bestiário, tipo do dia): ignora
     const c = caca.dados.calib;
     const a = c.n < 10 ? 0.3 : 0.05;
@@ -683,7 +740,7 @@
     if (!p || !catCaca.pronto || !window.PkhCaca) return null;
     const pk = pkParaModelo(p);
     if (!pk) return null;
-    const chave = JSON.stringify([pk.id, Math.round(Math.log(pk.nivel) * 50), pk.aoe, pk.z?.tipo, Math.round(pk.passoMs / 20), caca.dados.calib.n >= 5 ? caca.dados.calib.r.toFixed(2) : 1, JSON.stringify(caca.dados.mapas).length, Object.values(caca.dados.medicoes).reduce((t, m) => t + Math.floor(m.abates / 50), 0), estado.eu?.level, estado.hunts.size]);
+    const chave = JSON.stringify([pk.id, Math.round(Math.log(pk.nivel) * 50), pk.aoe, pk.z?.tipo, Math.round(pk.passoMs / 20), caca.dados.calib.n >= 5 ? caca.dados.calib.r.toFixed(2) : 1, JSON.stringify(caca.dados.mapas).length, Object.values(caca.dados.medicoes).reduce((t, m) => t + Math.floor(m.abates / 50), 0), estado.eu?.level, estado.hunts.size, (preyAtivo(), memoPrey.k)]);
     if (caca.cache?.chave === chave) return caca.cache;
     if (calculo?.chave !== chave) {
       const nivelTr = Number(estado.eu?.level) || 0;
@@ -705,10 +762,12 @@
       try { r = PkhCaca.estimarHunt(h, c.pk, c.ctx, doMapa); } catch { r = null; }
       if (!r || r.inviavel) continue;
       // medido com esta mesma configuração? vale o medido
-      const med = Object.entries(caca.dados.medicoes).find(([k, m]) => m.slug === h.slug && k.split('|')[1] === String(c.pk.id) && k.split('|')[2] === (c.pk.aoe ? '1' : '0') && m.ativoMs >= 120_000)?.[1];
+      const pr = preyDaHunt(h);
+      const sig = pr?.sig ?? '';
+      const med = Object.entries(caca.dados.medicoes).find(([k, m]) => { const q = k.split('|'); return m.slug === h.slug && q[1] === String(c.pk.id) && q[2] === (c.pk.aoe ? '1' : '0') && (q[5] ?? '') === sig && m.ativoMs >= 120_000; })?.[1];
       const kphMed = med ? med.abates / (med.ativoMs / 3_600_000) : null;
       const kph = kphMed ?? r.kph;
-      c.linhas.push({ h, r, kph, medido: kphMed != null, mapa: !!doMapa, xpH: kph * r.xpAbate, ouroH: kph * r.ouroAbate });
+      c.linhas.push({ h, r, kph, prey: pr, medido: kphMed != null, mapa: !!doMapa, xpH: kph * r.xpAbate, ouroH: kph * r.ouroAbate });
     }
     if (c.fila.length) { setTimeout(calcularPedaco, 30); return; }
     if (calculo !== c) return;
@@ -736,15 +795,17 @@
     const kph = s.abates / horas;
     const lin = c?.linhas.find((l) => l.h.slug === s.slug);
     const esperado = lin?.r ? (lin.mapa ? lin.r.kph : null) : null;
-    const melhor = c?.linhas.slice().sort((a, b) => b.xpH - a.xpH)[0];
     const meu = s.xp / horas;
     const pct = esperado ? Math.round((kph / esperado - 1) * 100) : null;
-    const outra = melhor && melhor.h.slug !== s.slug && melhor.xpH > meu * 1.1 ? melhor : null;
+    // só sugere trocar com folga maior que a incerteza da estimativa
+    // (medido 8% · mapa medido com outro Pokémon 15% · mapa nunca medido 30%), e só depois de 3 min aqui
+    const folga = (l) => (l.medido ? 1.08 : l.mapa ? 1.15 : 1.3);
+    const outra = s.ativoMs < 180_000 ? null : c?.linhas.filter((l) => l.h.slug !== s.slug && l.xpH > meu * folga(l)).sort((a, b) => b.xpH - a.xpH)[0] ?? null;
     return `<div class="agora${outra ? ' alerta' : ''}">
       <div class="rot">Agora · ${esc(h.nome)} · ${Math.round(s.ativoMs / 60_000)} min</div>
       <div class="val"><b>${fmtCurto(meu)}</b><span>XP/h base · ${num(Math.round(kph))} abates/h</span></div>
       ${pct != null ? `<div class="mudo">${pct >= -5 && pct <= 5 ? 'no ritmo esperado' : pct > 0 ? `${pct}% acima do esperado` : `${-pct}% abaixo do esperado`}</div>` : '<div class="mudo">aprendendo o ritmo deste mapa…</div>'}
-      ${outra ? `<div class="acao">↗ ${esc(outra.h.nome)} deve render ~${fmtCurto(outra.xpH)} (+${Math.round((outra.xpH / meu - 1) * 100)}%)</div>` : ''}
+      ${outra ? `<div class="acao">↗ ${esc(outra.h.nome)} ${outra.medido ? 'rendeu' : 'deve render'} ~${fmtCurto(outra.xpH)} (+${Math.round((outra.xpH / meu - 1) * 100)}%)${outra.medido ? '' : '<small> · estimado</small>'}</div>` : ''}
     </div>`;
   }
 
@@ -776,11 +837,11 @@
       <div class="ranking">${top.map((l, i) => `
         <div class="hl${estado.zona?.slug === l.h.slug ? ' aqui' : ''}" title="${num(Math.round(l.kph))} abates/h · ${l.medido ? 'medido por você com este Pokémon' : l.mapa ? 'estimado com o ritmo medido deste mapa' : 'estimado (mapa ainda não medido)'}">
           <span class="i">${i + 1}</span>
-          <span class="n">${esc(l.h.nome)} <small>Nv ${num(l.h.nivel)}</small></span>
+          <span class="n">${esc(l.h.nome)} <small>Nv ${num(l.h.nivel)}</small>${l.prey ? `<em class="prey" title="Prey ativa nesta hunt">${l.prey.spawn ? `+${l.prey.spawn}` : ''}${l.prey.spawn && l.prey.dano > 1 ? ' · ' : ''}${l.prey.dano > 1 ? `${Math.round((l.prey.dano - 1) * 100)}%` : ''}</em>` : ''}</span>
           <span class="v"><b>${fmtCurto(l[ordem])}</b>${l.medido ? '<i class="ok">✓</i>' : l.mapa ? '' : '<i>≈</i>'}</span>
         </div>`).join('')}
       </div>
-      <div class="mudo pq">✓ medido por você · ≈ mapa ainda não medido: cace alguns minutos nele para afinar.</div>`;
+      <div class="mudo pq">✓ medido por você · ≈ mapa ainda não medido${c.linhas.some((l) => l.prey) ? ' · <em class="prey">Prey</em> já na conta' : ''}</div>`;
   }
 
   // ---------------------------------------------------------------- configuração (vem da ponte.js)
@@ -1185,6 +1246,7 @@
     .agora .val b { font-size: 17px; font-weight: 800; color: #fff; }
     .agora .val span { font-size: 10px; color: #c9d3f0; }
     .agora .acao { margin-top: 4px; font-size: 11px; font-weight: 700; color: #ffe3a6; }
+    .agora .acao small { font-weight: 400; color: #c9b98f; }
     .cfg-caca { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
     .cfg-caca select { flex: 1; min-width: 0; background: #1d1530; color: #ece6f7; border: 1px solid #4a3a6e; border-radius: 6px; font: inherit; font-size: 11px; padding: 3px 4px; }
     .seg { display: flex; border: 1px solid #4a3a6e; border-radius: 6px; overflow: hidden; }
@@ -1196,6 +1258,7 @@
     .hl .i { flex: 0 0 14px; color: #8f80b3; font-size: 10px; text-align: right; }
     .hl .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .hl .n small { color: #8f80b3; }
+    .prey { font-style: normal; font-size: 10px; font-weight: 700; color: #ffd36e; background: #ffd36e1f; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
     .hl .v { white-space: nowrap; font-variant-numeric: tabular-nums; }
     .hl .v i { font-style: normal; color: #8f80b3; margin-left: 3px; font-size: 10px; }
     .hl .v i.ok { color: #7ee08a; }
