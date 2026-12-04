@@ -74,7 +74,7 @@
     const ef = (tipo) => ampliar(efetividade(ctx.tabela, ctx.diag, tipo, alvo.tipos[0], alvo.tipos[1]), ctx.ampliacao);
     const defDe = (cat) => (cat === 'PHYSICAL' ? alvo.def : alvo.spDef);
     const ataDe = (cat) => (cat === 'PHYSICAL' ? pk.stats.atk : pk.stats.spAtk);
-    const mult = (ctx.calib ?? 1) * (alvo.multPrey ?? 1);
+    const mult = (ctx.calib ?? 1) * (alvo.multPrey ?? 1) * (alvo.multExtra ?? 1);
     const lista = [];
     for (const g of pk.golpes) {
       const e = ef(g.tipo);
@@ -191,6 +191,7 @@
         def: statSelvagem(info.base.def, nivel),
         spDef: statSelvagem(info.base.spDef, nivel),
         multPrey: prey?.dano ?? 1,
+        multExtra: ctx.multDano?.(info, pk) ?? 1, // dia sazonal e Bestiário
       };
       const hpReal = ctx.hpVisto?.(e.pokeId, nivel); // HP médio visto no campo
       const hpDe = (iv) => {

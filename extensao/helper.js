@@ -446,6 +446,8 @@
     dados: { mapas: {}, medicoes: {}, hp: {}, calib: { r: 1, n: 0 } },
   };
   try { Object.assign(caca.dados, JSON.parse(localStorage.getItem('pkHelper.caca') || '{}')); } catch { /* ok */ }
+  // v2: a calibração de dano passou a descontar Prey, dia sazonal e Bestiário
+  if (caca.dados.v !== 2) { caca.dados.calib = { r: 1, n: 0 }; caca.dados.v = 2; }
   let salvarCacaT = null;
   const salvarCaca = () => {
     clearTimeout(salvarCacaT);
@@ -453,13 +455,15 @@
   };
 
   // Catálogo com os golpes, montado com os módulos do próprio jogo
-  const catCaca = { porId: new Map(), porNome: new Map(), carregando: null, cooldown: null, prey: null, dia: null, pronto: false };
+  const catCaca = { porId: new Map(), porNome: new Map(), carregando: null, cooldown: null, prey: null, dia: null, bst: null, dex: null, ovo: null, pronto: false };
   function carregarCatalogoCaca() {
     catCaca.carregando ??= (async () => {
       // deixa o jogo terminar de carregar antes
       await new Promise((r) => setTimeout(r, 1500));
       const imp = (f) => import(`${location.origin}/shared/${f}.mjs`).catch(() => null);
-      const [pl, es, mg, ou, cdm, pr, ds] = await Promise.all(['golpes-planilhas', 'golpes-especiais', 'megas', 'outland', 'cooldown-golpes', 'prey', 'dia-sazonal'].map(imp));
+      const [pl, es, mg, ou, cdm, pr, ds, bs, dx] = await Promise.all(['golpes-planilhas', 'golpes-especiais', 'megas', 'outland', 'cooldown-golpes', 'prey', 'dia-sazonal', 'bestiario', 'pokedex'].map(imp));
+      catCaca.bst = bs;
+      catCaca.dex = dx;
       catCaca.cooldown = cdm;
       catCaca.prey = pr;
       catCaca.dia = ds;
@@ -605,6 +609,53 @@
   }
   const preyComo = (mapa) => (id) => mapa?.get?.(Number(id)) ?? null;
 
+  // Dia sazonal: o Pokémon do tipo do dia bate 2×; o selvagem do tipo do dia
+  // recebe ¼ do dano (a não ser com o Shield do Novato). Só nas hunts do Mapa.
+  function diaSazonal() {
+    const tipo = estado.eu?.diaSazonal?.tipo;
+    if (!tipo || (estado.eu.diaSazonal.fim && Number(estado.eu.diaSazonal.fim) < Date.now())) return null;
+    const med = Number(estado.eu?.loja?.medianaServidor);
+    const escudo = Number.isFinite(med) && med > 1 && (Number(estado.eu.level) || 0) < med;
+    return { tipo: up(tipo), escudo };
+  }
+  // Bestiário: dano a mais contra cada tipagem, pelos abates de cada espécie
+  let memoBst = { k: null, bp: null };
+  function bpBestiario() {
+    const bs = catCaca.bst;
+    const dex = estado.eu?.pokedex;
+    if (!bs?.especiesDoBestiario || !bs.bonusPorTipo || !dex) return null;
+    const k = `${estado.hunts.size}|${catCaca.porId.size}|${Math.floor(Date.now() / 60_000)}`;
+    if (memoBst.k === k && memoBst.dex === dex) return memoBst.bp;
+    let bp = null;
+    try {
+      const lista = bs.especiesDoBestiario([...estado.hunts.values()], (id) => { const r = catCaca.porId.get(Number(id)); return r ? { type1: r.tipos[0], type2: r.tipos[1] } : null; });
+      const chave = catCaca.dex?.chavePokedex ?? ((id) => id);
+      const porChave = new Map(lista.map((e) => [e.chave, Number(dex[chave(e.pokeId)]?.k ?? dex[e.chave]?.k) || 0]));
+      bp = bs.bonusPorTipo(lista, (c) => porChave.get(c));
+    } catch { bp = null; }
+    memoBst = { k, dex, bp };
+    return bp;
+  }
+  function multDanoExtra(tiposAlvo, tiposPk, dia) {
+    let m = 1;
+    const d = dia === undefined ? diaSazonal() : dia;
+    if (d) {
+      if (tiposPk?.includes(d.tipo)) m *= 2;
+      if (!d.escudo && tiposAlvo?.includes(d.tipo)) m /= 4;
+    }
+    const bp = bpBestiario();
+    if (bp && catCaca.bst?.multBestiario) m *= catCaca.bst.multBestiario(bp, [...new Set(tiposAlvo ?? [])]);
+    return m;
+  }
+  // o tipo do dia mexe nesta hunt (selvagem do tipo) ou no seu Pokémon?
+  function diaPesa(h, pk, d = diaSazonal()) {
+    if (!d) return false;
+    if (pk?.tipos?.includes(d.tipo)) return true;
+    if (d.escudo) return false;
+    return (h?.especies ?? []).some((e) => catCaca.porId.get(Number(e.pokeId))?.tipos.includes(d.tipo));
+  }
+  const assinaturaDano = () => { const d = diaSazonal(); const bp = bpBestiario(); return `${d ? `${d.tipo}${d.escudo ? 'e' : ''}` : ''}|${bp ? Object.values(bp).join('.') : ''}`; };
+
   const ctxCaca = () => ({
     tabela: estado.tabela,
     diag: DIAGONAL,
@@ -615,6 +666,7 @@
     hpVisto: (id, nivel) => caca.dados.hp[`${id}:${nivel}`]?.m ?? null,
     padrao: padraoAprendido(),
     prey: preyComo(preyAtivo()),
+    multDano: (info, pk) => multDanoExtra(info.tipos, pk.tipos),
   });
 
   // ritmo padrão dos mapas: a mediana dos mapas já medidos
@@ -634,7 +686,7 @@
     const h = huntDoSlug(slug);
     if (!h || !med?.pk || !window.PkhCaca) return;
     const kph = med.abates / (med.ativoMs / 3_600_000);
-    const ctx = { ...ctxCaca(), prey: preyComo(new Map(Object.entries(med.prey ?? {}).map(([k, v]) => [Number(k), v]))) };
+    const ctx = { ...ctxCaca(), prey: preyComo(new Map(Object.entries(med.prey ?? {}).map(([k, v]) => [Number(k), v]))), multDano: (info, p) => multDanoExtra(info.tipos, p.tipos, med.dia ?? null) };
     const campo = med.pk.aoe ? 'casasPorGrupo' : 'casasPorAlvo';
     const pk = { ...med.pk, passoMs: med.passoMs ?? med.pk.passoMs };
     const prever = (casas) => PkhCaca.estimarHunt(h, pk, ctx, { [campo]: casas })?.kph ?? 0;
@@ -654,7 +706,7 @@
     const z = estado.zona;
     if (!z?.slug || z.semFarm || z.torre || !p) return null;
     const aoe = p.tmAoe === true || p.tmAoe === 'true' || p.tmAoe === 1;
-    return `${z.slug}|${p.id}|${aoe ? 1 : 0}|${nomeBike() ?? 'pe'}|${Math.round(Math.log(Number(p.level) || 1) * 20)}|${preyDaHunt(huntDoSlug(z.slug))?.sig ?? ''}`;
+    return `${z.slug}|${p.id}|${aoe ? 1 : 0}|${nomeBike() ?? 'pe'}|${Math.round(Math.log(Number(p.level) || 1) * 20)}|${preyDaHunt(huntDoSlug(z.slug))?.sig ?? ''}|${(() => { const d = diaSazonal(); return d ? `${d.tipo}${d.escudo ? 'e' : ''}` : ''; })()}`;
   }
   function aoAbate(agora, xpBase) {
     const p = pkDoId(estado.eu?.activeId);
@@ -680,6 +732,7 @@
     med.em = agora;
     const pk = catCaca.pronto ? pkParaModelo(p) : null;
     if (pk) { med.pk = pk; med.passoMs = pk.passoMs; }
+    if (med.dia === undefined) med.dia = diaSazonal();
     if (!med.prey) {
       const mapa = preyAtivo();
       const pr = {};
@@ -713,7 +766,7 @@
     const nome = /^Z-Move/i.test(e.golpe ?? '') ? 'Z-Move' : e.golpe;
     const g = nome === 'Investida' || /investida|tackle/i.test(nome ?? '') ? inv : golpes.find((x) => x.nome === nome);
     if (!g?.d) return;
-    const r = e.dano / g.d / (preyAtivo().get(info.id)?.dano ?? 1);
+    const r = e.dano / g.d / (preyAtivo().get(info.id)?.dano ?? 1) / multDanoExtra(info.tipos, pk.tipos);
     if (!(r > 0.2 && r < 5)) return; // bônus fora do modelo (Prey, Bestiário, tipo do dia): ignora
     const c = caca.dados.calib;
     const a = c.n < 10 ? 0.3 : 0.05;
@@ -725,6 +778,8 @@
     if (!b?.n || !b.nv || !(b.mhp > 0) || !ehSelvagem(b)) return;
     const info = catCaca.porNome.get(chaveNome(b.n));
     if (!info) return;
+    const d = diaSazonal();
+    if (d && !d.escudo && info.tipos.includes(d.tipo)) return;
     const k = `${info.id}:${b.nv}`;
     const reg = (caca.dados.hp[k] ??= { m: 0, n: 0 });
     if (reg.n >= 40) return;
@@ -740,7 +795,7 @@
     if (!p || !catCaca.pronto || !window.PkhCaca) return null;
     const pk = pkParaModelo(p);
     if (!pk) return null;
-    const chave = JSON.stringify([pk.id, Math.round(Math.log(pk.nivel) * 50), pk.aoe, pk.z?.tipo, Math.round(pk.passoMs / 20), caca.dados.calib.n >= 5 ? caca.dados.calib.r.toFixed(2) : 1, JSON.stringify(caca.dados.mapas).length, Object.values(caca.dados.medicoes).reduce((t, m) => t + Math.floor(m.abates / 50), 0), estado.eu?.level, estado.hunts.size, (preyAtivo(), memoPrey.k)]);
+    const chave = JSON.stringify([pk.id, Math.round(Math.log(pk.nivel) * 50), pk.aoe, pk.z?.tipo, Math.round(pk.passoMs / 20), caca.dados.calib.n >= 5 ? caca.dados.calib.r.toFixed(2) : 1, JSON.stringify(caca.dados.mapas).length, Object.values(caca.dados.medicoes).reduce((t, m) => t + Math.floor(m.abates / 50), 0), estado.eu?.level, estado.hunts.size, (preyAtivo(), memoPrey.k), assinaturaDano()]);
     if (caca.cache?.chave === chave) return caca.cache;
     if (calculo?.chave !== chave) {
       const nivelTr = Number(estado.eu?.level) || 0;
@@ -764,7 +819,9 @@
       // medido com esta mesma configuração? vale o medido
       const pr = preyDaHunt(h);
       const sig = pr?.sig ?? '';
-      const med = Object.entries(caca.dados.medicoes).find(([k, m]) => { const q = k.split('|'); return m.slug === h.slug && q[1] === String(c.pk.id) && q[2] === (c.pk.aoe ? '1' : '0') && (q[5] ?? '') === sig && m.ativoMs >= 120_000; })?.[1];
+      const dd = diaSazonal();
+      const diaAgora = dd ? `${dd.tipo}${dd.escudo ? 'e' : ''}` : '';
+      const med = Object.entries(caca.dados.medicoes).find(([k, m]) => { const q = k.split('|'); return m.slug === h.slug && q[1] === String(c.pk.id) && q[2] === (c.pk.aoe ? '1' : '0') && (q[5] ?? '') === sig && ((q[6] ?? '') === diaAgora || (!diaPesa(h, c.pk, dd) && !diaPesa(h, c.pk, m.dia ?? null))) && m.ativoMs >= 120_000; })?.[1];
       const kphMed = med ? med.abates / (med.ativoMs / 3_600_000) : null;
       const kph = kphMed ?? r.kph;
       c.linhas.push({ h, r, kph, prey: pr, medido: kphMed != null, mapa: !!doMapa, xpH: kph * r.xpAbate, ouroH: kph * r.ouroAbate });
@@ -830,7 +887,7 @@
         <select data-cacapk>${opcoes.map((x) => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.nome)} · Nv ${num(x.level)}</option>`).join('')}</select>
         <span class="seg"><button data-cacaordem="xp" class="${ordem === 'xpH' ? 'on' : ''}">XP</button><button data-cacaordem="ouro" class="${ordem === 'ouroH' ? 'on' : ''}">Ouro</button></span>
       </div>
-      <div class="mudo pq">${pk?.aoe ? 'AoE · ' : ''}${pk?.z ? `Z ${esc(NOME_PT[pk.z.tipo] ?? pk.z.tipo)} · ` : ''}${bike ? `bicicleta ${esc(NOME_BIKE[bike] ?? bike)}` : 'a pé'} · treinador Nv ${num(estado.eu.level)} · sem bônus</div>`;
+      <div class="mudo pq">${pk?.aoe ? 'AoE · ' : ''}${pk?.z ? `Z ${esc(NOME_PT[pk.z.tipo] ?? pk.z.tipo)} · ` : ''}${bike ? `bicicleta ${esc(NOME_BIKE[bike] ?? bike)}` : 'a pé'} · treinador Nv ${num(estado.eu.level)}${(() => { const d = diaSazonal(); return d ? ` · dia ${esc(NOME_PT[d.tipo] ?? d.tipo)}${d.escudo ? ' (Shield)' : ''}` : ''; })()} · XP sem bônus</div>`;
     if (!c) return `${cab}<div class="vazio">${calculo ? 'Calculando as hunts…' : `Sem dados para ${esc(p.nome ?? 'este Pokémon')}.`}</div>`;
     const top = c.linhas.slice().sort((a, b) => b[ordem] - a[ordem]).slice(0, 12);
     return `${cab}

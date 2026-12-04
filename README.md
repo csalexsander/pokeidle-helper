@@ -30,10 +30,11 @@ Tudo roda no seu navegador. A extensão só lê o que o jogo já manda, não jog
 
 ## Onde caçar
 
-A aba principal do painel (a aba que você escolher fica salva; na Torre o painel abre na Zona). Para o Pokémon em campo, ou outro da party que você escolher, lista as hunts liberadas para o seu nível de treinador pelo XP/h ou ouro/h base, sem bônus.
+A aba principal do painel (a aba que você escolher fica salva; na Torre o painel abre na Zona). Para o Pokémon em campo, ou outro da party que você escolher, lista as hunts liberadas para o seu nível de treinador pelo XP/h ou ouro/h base (XP sem bônus).
 
 - A conta usa as regras do jogo: XP do nível da hunt por abate, fórmula de dano, HP dos selvagens, efetividade amplificada da hunt, golpes da espécie com a recarga do Speed, Z-move, Investida e TM AoE.
 - O passo do herói é medido no próprio campo, então a bicicleta entra na conta.
+- O **Dia Sazonal** entra no dano: o seu Pokémon do tipo do dia bate 2×, e o selvagem do tipo do dia recebe ¼ do dano (a não ser com o Shield do Novato). O **Bestiário** também entra, com o bônus por tipagem dos seus abates.
 - As **Prey** ativas do dia entram na conta: spawn (+1 a +5 selvagens da espécie por onda) e dano (+10% a +50% contra ela). A hunt com Prey ganha o selo, ex. `+4 · 50%`.
 - A conta é feita aos poucos, só quando algo muda (nível, Pokémon, ritmo medido), para não pesar no jogo.
 - **Agora:** na hunt atual, mostra o seu XP/h base e os abates/h medidos (sem contar quando você fica parado), compara com o esperado e, depois de 3 min, avisa se outra hunt rende mais. A folga exigida acompanha a incerteza (8% se já medida, 30% se nunca medida), para não ficar pulando de mapa em mapa.
