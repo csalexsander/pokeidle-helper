@@ -14,6 +14,7 @@ Extensão de navegador para o [pokeidle.io](https://pokeidle.io). Ajuda na hunt 
 
 | | |
 |---|---|
+| [Onde caçar](#onde-caçar) | a hunt que mais rende XP ou ouro para o seu Pokémon, e quanto você está tirando agora |
 | [Painel de batalha](#painel-de-batalha) | qual Pokémon da party usar na zona, e as fraquezas de cada espécie |
 | [Torre](#torre) | a mesma conta sem poção, com o HP de agora |
 | [Replays de PvP](#replays-de-pvp) | grava toda partida, com filtros, exportar e importar |
@@ -26,6 +27,16 @@ Extensão de navegador para o [pokeidle.io](https://pokeidle.io). Ajuda na hunt 
 Tudo roda no seu navegador. A extensão só lê o que o jogo já manda, não joga por você e não envia nada para fora ([como funciona e regras](https://csalexsander.github.io/pokeidle-helper/legal.html) · [privacidade](https://csalexsander.github.io/pokeidle-helper/privacidade.html)).
 
 ---
+
+## Onde caçar
+
+A aba principal do painel. Para o Pokémon escolhido, lista as hunts liberadas para o seu nível de treinador pelo XP/h ou ouro/h base, sem bônus.
+
+- A conta usa as regras do jogo: XP do nível da hunt por abate, fórmula de dano, HP dos selvagens, efetividade amplificada da hunt, golpes da espécie com a recarga do Speed, Z-move, Investida e TM AoE.
+- O passo do herói é medido no próprio campo, então a bicicleta entra na conta.
+- **Agora:** na hunt atual, mostra o seu XP/h base e os abates/h medidos (sem contar quando você fica parado), compara com o esperado e avisa se outra hunt deve render mais.
+- O ritmo de cada mapa é aprendido nas hunts em que você caça: ✓ é medido por você com esse Pokémon, ≈ é um mapa que você ainda não mediu.
+- Na engrenagem, **Copiar medições de caça** copia os dados medidos (sem nicks), para ajudar a calibrar.
 
 ## Painel de batalha
 

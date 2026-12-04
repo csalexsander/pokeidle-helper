@@ -337,6 +337,7 @@
         if (b[campo] !== undefined) e[campo] = b[campo];
       }
       if (ehSelvagem(e)) {
+        if (b.mhp !== undefined && catCaca.pronto) anotarHpMob(e);
         const esp = adicionarEspecie(e.n, { nivel: e.nv, maxHp: e.mhp });
         if (esp && !e.contado) { esp.vistos++; e.contado = true; }
       }
@@ -387,6 +388,8 @@
       case 'welcome':
         if (m.tabelaTipos && Object.keys(m.tabelaTipos).length) estado.tabela = m.tabelaTipos;
         if (Number(m.multDanoSelvagem) > 0) estado.multDanoSelvagem = Number(m.multDanoSelvagem);
+        if (Number(m.multHpSelvagem) > 0) estado.multHpSelvagem = Number(m.multHpSelvagem);
+        if (Number(m.ampliacaoHunt) > 0) estado.ampliacaoHunt = Number(m.ampliacaoHunt);
         if (Array.isArray(m.hunts)) estado.hunts = new Map(m.hunts.map((h) => [h.slug, h]));
         estado.eu = mesclarEstado({ ...(m.estado ?? {}), cheio: true });
         zonaDoEstado();
@@ -404,19 +407,341 @@
       case 'campo.init':
         novaZona(m);
         aplicarMobs(m.mobs, m.fora);
+        anotarPasso(m.heroi);
         agendar();
         break;
       case 'campo':
         if (!estado.zona) break;
         if (m.slug && m.slug !== estado.zona.slug) break;
         aplicarMobs(m.mobs, m.fora);
+        anotarPasso(m.heroi);
         break;
       case 'batalha':
         aoBatalha(m.ev);
+        for (const e of m.ev ?? []) {
+          if (e?.k === 'morte' && e.quem === 'selvagem') aoAbate(Date.now());
+          else if (e?.k === 'ataque') aoAtaqueCaca(e);
+        }
         break;
       default:
         break;
     }
+  }
+
+  // ---------------------------------------------------------------- onde caçar
+  // Estima XP/h e ouro/h de cada hunt liberada para o Pokémon escolhido
+  // (caca-modelo.js) e mede, ao vivo, o que você está fazendo na hunt atual.
+  // O XP medido é o BASE (o XP do nível da hunt por abate), sem nenhum bônus.
+  const BIKE_VEL = { comum: 1, incomum: 1.2, rara: 1.6, mitica: 2, lendaria: 2.5 };
+  const PASSO_PE_MS = 510; // passo a pé, antes de medir o seu
+  const PAUSA_MAX_MS = 30_000; // mais que isso sem abate = parado (não conta)
+  const caca = {
+    aba: (() => { try { return localStorage.getItem('pkHelper.aba') || 'caca'; } catch { return 'caca'; } })(),
+    ordem: (() => { try { return localStorage.getItem('pkHelper.cacaOrdem') || 'xp'; } catch { return 'xp'; } })(),
+    pkId: null, // Pokémon escolhido na aba (null = o que está em campo)
+    passos: [], // durações de passo do herói vistas no campo
+    sessao: null, // { chave, slug, abates, ativoMs, ultimo, inicio }
+    cache: null, // { chave, linhas, em }
+    dados: { mapas: {}, medicoes: {}, hp: {}, calib: { r: 1, n: 0 } },
+  };
+  try { Object.assign(caca.dados, JSON.parse(localStorage.getItem('pkHelper.caca') || '{}')); } catch { /* ok */ }
+  let salvarCacaT = null;
+  const salvarCaca = () => {
+    clearTimeout(salvarCacaT);
+    salvarCacaT = setTimeout(() => { try { localStorage.setItem('pkHelper.caca', JSON.stringify(caca.dados)); } catch { /* ok */ } }, 2000);
+  };
+
+  // Catálogo com os golpes, montado com os módulos do próprio jogo
+  const catCaca = { porId: new Map(), porNome: new Map(), carregando: null, cooldown: null, pronto: false };
+  function carregarCatalogoCaca() {
+    catCaca.carregando ??= (async () => {
+      const imp = (f) => import(`${location.origin}/shared/${f}.mjs`).catch(() => null);
+      const [pl, es, mg, ou, cdm] = await Promise.all(['golpes-planilhas', 'golpes-especiais', 'megas', 'outland', 'cooldown-golpes'].map(imp));
+      catCaca.cooldown = cdm;
+      const lista = [];
+      for (const url of ['/assets/creatures.json', '/assets/creatures-novos.json', '/assets/creatures-outland-novos.json', '/assets/creatures-formas.json']) {
+        try { const r = await fetch(url); if (r.ok) lista.push(...((await r.json())?.creatures ?? [])); } catch { /* ok */ }
+      }
+      try { ou?.aplicarRemapOutlandLista?.(lista); } catch { /* ok */ }
+      try { pl?.aplicarGolpesDasPlanilhas?.((id) => lista.filter((c) => c.pokeId === id)); } catch { /* ok */ }
+      for (const c of lista) { try { es?.injetarGolpesEspeciais?.(c); } catch { /* ok */ } }
+      try { for (const m of mg?.criarEspeciesMega?.(lista) ?? []) lista.push(m); } catch { /* ok */ }
+      for (const c of lista) {
+        if (c?.pokeId == null || !c.type1) continue;
+        const reg = {
+          nome: c.name,
+          tipos: [c.type1, c.type2].filter(Boolean).map(up),
+          base: { hp: c.baseHp, atk: c.baseAtk, def: c.baseDef, spAtk: c.baseSpAtk, spDef: c.baseSpDef, speed: c.baseSpeed },
+          golpes: (c.attacks ?? []).map((a) => ({ nome: a.name, tipo: up(a.type), cat: a.category === 'PHYSICAL' ? 'PHYSICAL' : 'SPECIAL', pw: Number(a.power) || 0, cdMs: Number(a.cooldownMs) || 0, nv: Number(a.learnLevel) || 1 })),
+          id: Number(c.pokeId),
+        };
+        catCaca.porId.set(reg.id, reg);
+        if (!catCaca.porNome.has(chaveNome(c.name))) catCaca.porNome.set(chaveNome(c.name), reg);
+      }
+      catCaca.pronto = true;
+      caca.cache = null;
+      agendar();
+    })();
+    return catCaca.carregando;
+  }
+
+  const fatorBike = () => {
+    const b = estado.eu?.bicicleta;
+    const rar = b?.equipada ? b.equipadaRar : null;
+    return 1 + (BIKE_VEL[rar] ?? 0);
+  };
+  const nomeBike = () => {
+    const b = estado.eu?.bicicleta;
+    return b?.equipada && b.equipadaRar ? b.equipadaRar : null;
+  };
+  const NOME_BIKE = { comum: 'comum', incomum: 'incomum', rara: 'rara', mitica: 'mítica', lendaria: 'lendária' };
+  // passo do herói: o medido no campo (já com a bicicleta), ou o padrão
+  function passoHeroi() {
+    const p = caca.passos;
+    if (p.length >= 5) { const s = [...p].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; }
+    return PASSO_PE_MS / fatorBike();
+  }
+  function anotarPasso(heroi) {
+    const ms = Number(heroi?.ms);
+    if (!(ms > 40 && ms < 3000)) return;
+    caca.passos.push(ms);
+    if (caca.passos.length > 40) caca.passos.shift();
+  }
+
+  const pkDoId = (id) => estado.eu?.pokemons?.find((p) => p.id === id) ?? null;
+  const pkDaAba = () => pkDoId(caca.pkId) ?? pkDoId(estado.eu?.activeId) ?? null;
+
+  // o Pokémon no formato do modelo
+  function pkParaModelo(p) {
+    const esp = catCaca.porId.get(Number(p?.speciesId));
+    if (!esp || !p?.stats) return null;
+    const nivel = Number(p.level) || 1;
+    const ivSpd = Math.min(32, Math.max(1, Math.round(Number(p.ivs?.speed ?? p.ivs?.spd) || 1)));
+    const comSpeed = (ms) => {
+      try { return catCaca.cooldown?.cooldownGolpeComSpeed?.(ms, esp.base.speed, ivSpd) ?? ms; } catch { return ms; }
+    };
+    const golpes = esp.golpes.filter((g) => g.nv <= nivel && g.pw > 0).map((g) => ({ ...g, cdMs: comSpeed(g.cdMs) }));
+    const tm = p.tmElemental ?? p.tm_elemental ?? null;
+    const aoe = p.tmAoe === true || p.tmAoe === 'true' || p.tmAoe === 1 || p.tm_aoe === true;
+    return {
+      id: p.id,
+      nome: p.nome ?? esp.nome,
+      nivel,
+      tipos: (p.tipos?.length ? p.tipos : esp.tipos).map(up),
+      stats: { hp: Number(p.stats.hp) || 0, atk: Number(p.stats.atk) || 0, def: Number(p.stats.def) || 0, spAtk: Number(p.stats.spAtk) || 0, spDef: Number(p.stats.spDef) || 0 },
+      golpes,
+      aoe,
+      z: tm ? { tipo: up(tm), fisico: p.tmFisico === true, cdMs: comSpeed(60000) } : null,
+      gapMs: Math.max(400, 900 - ivSpd * 10),
+      investidaCdMs: Math.max(400, 2000 - ivSpd * 10),
+      passoMs: passoHeroi(),
+    };
+  }
+
+  const ctxCaca = () => ({
+    tabela: estado.tabela,
+    diag: DIAGONAL,
+    ampliacao: estado.ampliacaoHunt ?? 1.5,
+    multHp: estado.multHpSelvagem ?? 5,
+    calib: caca.dados.calib.n >= 5 ? caca.dados.calib.r : 1,
+    especie: (id) => catCaca.porId.get(Number(id)) ?? null,
+    hpVisto: (id, nivel) => caca.dados.hp[`${id}:${nivel}`]?.m ?? null,
+    padrao: padraoAprendido(),
+  });
+
+  // ritmo padrão dos mapas: a mediana dos mapas já medidos
+  function padraoAprendido() {
+    const med = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+    const ms = Object.values(caca.dados.mapas);
+    const aoe = med(ms.filter((m) => m.aoe).map((m) => m.aoe.casas));
+    const solo = med(ms.filter((m) => m.solo).map((m) => m.solo.casas));
+    return { ...(aoe ? { casasPorGrupo: aoe } : {}), ...(solo ? { casasPorAlvo: solo } : {}) };
+  }
+
+  const huntDoSlug = (slug) => estado.hunts.get(slug) ?? null;
+  const ehHuntDeFarm = (h) => h && Array.isArray(h.especies) && h.especies.length && !/^torre_/.test(h.slug ?? '');
+
+  // acha as casas andadas que fazem o modelo bater com o medido
+  function ajustarMapa(slug, med) {
+    const h = huntDoSlug(slug);
+    if (!h || !med?.pk || !window.PkhCaca) return;
+    const kph = med.abates / (med.ativoMs / 3_600_000);
+    const ctx = ctxCaca();
+    const campo = med.pk.aoe ? 'casasPorGrupo' : 'casasPorAlvo';
+    const pk = { ...med.pk, passoMs: med.passoMs ?? med.pk.passoMs };
+    const prever = (casas) => PkhCaca.estimarHunt(h, pk, ctx, { [campo]: casas })?.kph ?? 0;
+    let lo = 0.2;
+    let hi = 40;
+    if (prever(lo) < kph) { lo = hi = 0.2; } else if (prever(hi) > kph) { lo = hi = 40; } else {
+      for (let i = 0; i < 25; i++) { const m = (lo + hi) / 2; if (prever(m) > kph) lo = m; else hi = m; }
+    }
+    const casas = (lo + hi) / 2;
+    const mapa = (caca.dados.mapas[slug] ??= {});
+    mapa[med.pk.aoe ? 'aoe' : 'solo'] = { casas: +casas.toFixed(2), abates: med.abates };
+    caca.cache = null;
+    salvarCaca();
+  }
+
+  // ---- medição ao vivo
+  function chaveDaSessao(p) {
+    const z = estado.zona;
+    if (!z?.slug || z.semFarm || z.torre || !p) return null;
+    const aoe = p.tmAoe === true || p.tmAoe === 'true' || p.tmAoe === 1;
+    return `${z.slug}|${p.id}|${aoe ? 1 : 0}|${nomeBike() ?? 'pe'}|${Math.round(Math.log(Number(p.level) || 1) * 20)}`;
+  }
+  function aoAbate(agora) {
+    const p = pkDoId(estado.eu?.activeId);
+    const chave = chaveDaSessao(p);
+    if (!chave) return;
+    const h = huntDoSlug(estado.zona.slug);
+    if (!ehHuntDeFarm(h)) return;
+    let s = caca.sessao;
+    let dt = 0;
+    if (!s || s.chave !== chave) {
+      s = caca.sessao = { chave, slug: estado.zona.slug, abates: 0, ativoMs: 0, ultimo: agora, inicio: agora };
+    } else {
+      dt = agora - s.ultimo < PAUSA_MAX_MS ? agora - s.ultimo : 0;
+      s.ativoMs += dt;
+      s.ultimo = agora;
+    }
+    s.abates++;
+    // acumula por configuração (entre sessões) e reajusta o ritmo do mapa de tempos em tempos
+    const med = (caca.dados.medicoes[chave] ??= { slug: s.slug, abates: 0, ativoMs: 0 });
+    med.abates++;
+    med.ativoMs += dt;
+    med.em = agora;
+    const pk = catCaca.pronto ? pkParaModelo(p) : null;
+    if (pk) { med.pk = pk; med.passoMs = pk.passoMs; }
+    if (med.ativoMs > 120_000 && med.abates % 20 === 0) ajustarMapa(s.slug, med);
+    salvarCaca();
+    agendar();
+  }
+
+  // calibra o dano do modelo com o dano real dos seus golpes
+  function aoAtaqueCaca(e) {
+    if (!catCaca.pronto || !window.PkhCaca || !(e.dano > 0) || e.por !== 'jogador') return;
+    const p = pkDoId(estado.eu?.activeId);
+    const pk = p ? pkParaModelo(p) : null;
+    const mob = estado.mobs.get(e.slot);
+    if (!pk || !mob?.n || !mob.nv) return;
+    const info = catCaca.porNome.get(chaveNome(mob.n));
+    if (!info) return;
+    const alvo = { tipos: info.tipos, def: PkhCaca.statSelvagem(info.base.def, mob.nv), spDef: PkhCaca.statSelvagem(info.base.spDef, mob.nv) };
+    const { golpes, inv } = PkhCaca.golpesContra({ ...pk, z: pk.z }, alvo, { ...ctxCaca(), calib: 1 });
+    const nome = /^Z-Move/i.test(e.golpe ?? '') ? 'Z-Move' : e.golpe;
+    const g = nome === 'Investida' || /investida|tackle/i.test(nome ?? '') ? inv : golpes.find((x) => x.nome === nome);
+    if (!g?.d) return;
+    const r = e.dano / g.d;
+    if (!(r > 0.2 && r < 5)) return; // bônus fora do modelo (Prey, Bestiário, tipo do dia): ignora
+    const c = caca.dados.calib;
+    const a = c.n < 10 ? 0.3 : 0.05;
+    c.r = c.r * (1 - a) + r * a;
+    c.n++;
+    salvarCaca();
+  }
+  function anotarHpMob(b) {
+    if (!b?.n || !b.nv || !(b.mhp > 0) || !ehSelvagem(b)) return;
+    const info = catCaca.porNome.get(chaveNome(b.n));
+    if (!info) return;
+    const k = `${info.id}:${b.nv}`;
+    const reg = (caca.dados.hp[k] ??= { m: 0, n: 0 });
+    if (reg.n >= 40) return;
+    reg.m = (reg.m * reg.n + b.mhp) / (reg.n + 1);
+    reg.n++;
+    salvarCaca();
+  }
+
+  // ---- ranking
+  function linhasCaca() {
+    const p = pkDaAba();
+    if (!p || !catCaca.pronto || !window.PkhCaca) return null;
+    const pk = pkParaModelo(p);
+    if (!pk) return null;
+    const chave = JSON.stringify([pk.id, pk.nivel, pk.aoe, pk.z?.tipo, Math.round(pk.passoMs / 10), caca.dados.calib.n >= 5 ? caca.dados.calib.r.toFixed(2) : 1, Object.keys(caca.dados.mapas).length, estado.eu?.level]);
+    if (caca.cache?.chave === chave && Date.now() - caca.cache.em < 60_000) return caca.cache;
+    const ctx = ctxCaca();
+    const nivelTr = Number(estado.eu?.level) || 0;
+    const linhas = [];
+    for (const h of estado.hunts.values()) {
+      if (!ehHuntDeFarm(h) || h.nivel > nivelTr) continue;
+      const mapa = caca.dados.mapas[h.slug];
+      const doMapa = mapa ? (pk.aoe ? (mapa.aoe ? { casasPorGrupo: mapa.aoe.casas } : null) : (mapa.solo ? { casasPorAlvo: mapa.solo.casas } : null)) : null;
+      let r;
+      try { r = PkhCaca.estimarHunt(h, pk, ctx, doMapa); } catch { r = null; }
+      if (!r || r.inviavel) continue;
+      // medido com esta mesma configuração? vale o medido
+      const med = Object.entries(caca.dados.medicoes).find(([k, m]) => m.slug === h.slug && k.split('|')[1] === String(pk.id) && k.split('|')[2] === (pk.aoe ? '1' : '0') && m.ativoMs >= 120_000)?.[1];
+      const kphMed = med ? med.abates / (med.ativoMs / 3_600_000) : null;
+      const kph = kphMed ?? r.kph;
+      linhas.push({ h, r, kph, medido: kphMed != null, mapa: !!doMapa, xpH: kph * r.xpAbate, ouroH: kph * r.ouroAbate });
+    }
+    caca.cache = { chave, pk, linhas, em: Date.now() };
+    return caca.cache;
+  }
+
+  const fmtCurto = (n) => {
+    const v = Number(n) || 0;
+    if (v >= 1e9) return `${(v / 1e9).toFixed(v >= 1e10 ? 0 : 1).replace('.', ',')}B`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace('.', ',')}M`;
+    if (v >= 1e3) return `${Math.round(v / 1e3)}k`;
+    return String(Math.round(v));
+  };
+
+  function htmlAgora(c) {
+    const s = caca.sessao;
+    const z = estado.zona;
+    if (!s || !z || s.slug !== z.slug || Date.now() - s.ultimo > 5 * 60_000) return '';
+    const h = huntDoSlug(s.slug);
+    if (!h) return '';
+    const horas = s.ativoMs / 3_600_000;
+    if (s.abates < 5 || horas <= 0) return `<div class="agora"><div class="rot">Medindo ${esc(h.nome)}</div><div class="mudo">${s.abates} abate${s.abates === 1 ? '' : 's'} até agora…</div></div>`;
+    const kph = s.abates / horas;
+    const xp = PkhCaca.xpDoNivel(h.nivel);
+    const lin = c?.linhas.find((l) => l.h.slug === s.slug);
+    const esperado = lin?.r ? (lin.mapa ? lin.r.kph : null) : null;
+    const melhor = c?.linhas.slice().sort((a, b) => b.xpH - a.xpH)[0];
+    const meu = kph * xp;
+    const pct = esperado ? Math.round((kph / esperado - 1) * 100) : null;
+    const outra = melhor && melhor.h.slug !== s.slug && melhor.xpH > meu * 1.1 ? melhor : null;
+    return `<div class="agora${outra ? ' alerta' : ''}">
+      <div class="rot">Agora · ${esc(h.nome)} · ${Math.round(s.ativoMs / 60_000)} min</div>
+      <div class="val"><b>${fmtCurto(meu)}</b><span>XP/h base · ${num(Math.round(kph))} abates/h</span></div>
+      ${pct != null ? `<div class="mudo">${pct >= -5 && pct <= 5 ? 'no ritmo esperado' : pct > 0 ? `${pct}% acima do esperado` : `${-pct}% abaixo do esperado`}</div>` : '<div class="mudo">aprendendo o ritmo deste mapa…</div>'}
+      ${outra ? `<div class="acao">↗ ${esc(outra.h.nome)} deve render ~${fmtCurto(outra.xpH)} (+${Math.round((outra.xpH / meu - 1) * 100)}%)</div>` : ''}
+    </div>`;
+  }
+
+  function htmlCaca() {
+    if (!estado.eu) return '<div class="vazio">Esperando o jogo conectar…</div>';
+    carregarCatalogoCaca();
+    if (!catCaca.pronto) return '<div class="vazio">Carregando as hunts…</div>';
+    if (!window.PkhCaca) return '<div class="vazio">Modelo de caça indisponível.</div>';
+    const p = pkDaAba();
+    if (!p) return '<div class="vazio">Escolha um Pokémon.</div>';
+    const c = linhasCaca();
+    const agora = htmlAgora(c);
+    if (minimizado) return agora || '<div class="vazio">Cace um pouco para medir o ritmo.</div>';
+    if (!c) return `${agora}<div class="vazio">Sem dados para ${esc(p.nome ?? 'este Pokémon')}.</div>`;
+    const ordem = caca.ordem === 'ouro' ? 'ouroH' : 'xpH';
+    const top = c.linhas.slice().sort((a, b) => b[ordem] - a[ordem]).slice(0, 12);
+    const opcoes = (estado.eu.pokemons ?? []).filter((x) => x.slot != null).sort((a, b) => a.slot - b.slot);
+    if (!opcoes.some((x) => x.id === p.id)) opcoes.unshift(p);
+    const bike = nomeBike();
+    return `
+      ${agora}
+      <div class="cfg-caca">
+        <select data-cacapk>${opcoes.map((x) => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.nome)} · Nv ${num(x.level)}</option>`).join('')}</select>
+        <span class="seg"><button data-cacaordem="xp" class="${ordem === 'xpH' ? 'on' : ''}">XP</button><button data-cacaordem="ouro" class="${ordem === 'ouroH' ? 'on' : ''}">Ouro</button></span>
+      </div>
+      <div class="mudo pq">${c.pk.aoe ? 'AoE · ' : ''}${c.pk.z ? `Z ${esc(NOME_PT[c.pk.z.tipo] ?? c.pk.z.tipo)} · ` : ''}${bike ? `bicicleta ${esc(NOME_BIKE[bike] ?? bike)}` : 'a pé'} · treinador Nv ${num(estado.eu.level)} · sem bônus</div>
+      <div class="ranking">${top.map((l, i) => `
+        <div class="hl${estado.zona?.slug === l.h.slug ? ' aqui' : ''}" title="${num(Math.round(l.kph))} abates/h · ${l.medido ? 'medido por você com este Pokémon' : l.mapa ? 'estimado com o ritmo medido deste mapa' : 'estimado (mapa ainda não medido)'}">
+          <span class="i">${i + 1}</span>
+          <span class="n">${esc(l.h.nome)} <small>Nv ${num(l.h.nivel)}</small></span>
+          <span class="v"><b>${fmtCurto(l[ordem])}</b>${l.medido ? '<i class="ok">✓</i>' : l.mapa ? '' : '<i>≈</i>'}</span>
+        </div>`).join('')}
+      </div>
+      <div class="mudo pq">✓ medido por você · ≈ mapa ainda não medido: cace alguns minutos nele para afinar.</div>`;
   }
 
   // ---------------------------------------------------------------- configuração (vem da ponte.js)
@@ -809,6 +1134,32 @@
       font: 12px/1.3 system-ui, sans-serif; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
     .aviso.on { opacity: 1; transform: translateX(-50%) translateY(0); }
     .ativo { font-size: 9px; color: #b8a9d9; border: 1px solid #4a3a6e; border-radius: 3px; padding: 0 3px; margin-left: 4px; }
+    .abas { display: flex; gap: 2px; margin: 6px -2px 2px; padding: 2px; background: #1d1530; border-radius: 7px; }
+    .abas button { all: unset; flex: 1; text-align: center; padding: 3px 0; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 600; color: #b8a9d9; }
+    .abas button.on { background: #4a3a6e; color: #fff; }
+    .agora { margin: 6px -2px 4px; padding: 7px 9px; border-radius: 8px; background: #1f2a4a; border: 1px solid #3f5a9a; }
+    .agora.alerta { background: #3a2a14; border-color: #b0843f; }
+    .agora .rot { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #a9bdf0; }
+    .agora.alerta .rot { color: #f0cf8f; }
+    .agora .val { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }
+    .agora .val b { font-size: 17px; font-weight: 800; color: #fff; }
+    .agora .val span { font-size: 10px; color: #c9d3f0; }
+    .agora .acao { margin-top: 4px; font-size: 11px; font-weight: 700; color: #ffe3a6; }
+    .cfg-caca { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+    .cfg-caca select { flex: 1; min-width: 0; background: #1d1530; color: #ece6f7; border: 1px solid #4a3a6e; border-radius: 6px; font: inherit; font-size: 11px; padding: 3px 4px; }
+    .seg { display: flex; border: 1px solid #4a3a6e; border-radius: 6px; overflow: hidden; }
+    .seg button { all: unset; cursor: pointer; padding: 2px 7px; font-size: 11px; color: #b8a9d9; }
+    .seg button.on { background: #4a3a6e; color: #fff; }
+    .pq { font-size: 10px; margin-top: 4px; }
+    .ranking { margin-top: 4px; }
+    .hl { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; border-bottom: 1px solid #2e2445; font-size: 11px; }
+    .hl .i { flex: 0 0 14px; color: #8f80b3; font-size: 10px; text-align: right; }
+    .hl .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hl .n small { color: #8f80b3; }
+    .hl .v { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .hl .v i { font-style: normal; color: #8f80b3; margin-left: 3px; font-size: 10px; }
+    .hl .v i.ok { color: #7ee08a; }
+    .hl.aqui .n { color: #a9bdf0; font-weight: 700; }
   `;
 
   // Aviso rápido no canto de baixo (aparece mesmo com o painel desligado).
@@ -868,6 +1219,10 @@
       } else if (b.dataset.op === 'ver') {
         menu.hidden = true;
         window.postMessage({ pkh: 'main', tipo: 'abrirReplays' }, location.origin);
+      } else if (b.dataset.op === 'caca') {
+        menu.hidden = true;
+        const txt = JSON.stringify({ versao: 1, em: new Date().toISOString(), ...caca.dados });
+        navigator.clipboard?.writeText(txt).then(() => avisar('Medições copiadas'), () => avisar('Não deu para copiar'));
       } else if (b.dataset.op === 'esconder') {
         menu.hidden = true;
         aplicarConfig({ ...config, painel: false });
@@ -892,6 +1247,34 @@
       aplicarConfig({ ...config, painel: false });
       salvarConfig({ painel: false });
       avisar('Painel fechado · Alt+Shift+P abre de novo');
+    });
+
+    corpo.addEventListener('click', (e) => {
+      const aba = e.target.closest('[data-aba]');
+      if (aba) {
+        caca.aba = aba.dataset.aba;
+        try { localStorage.setItem('pkHelper.aba', caca.aba); } catch { /* ok */ }
+        ultimoHtml = '';
+        render();
+        return;
+      }
+      const ord = e.target.closest('[data-cacaordem]');
+      if (ord) {
+        caca.ordem = ord.dataset.cacaordem;
+        try { localStorage.setItem('pkHelper.cacaOrdem', caca.ordem); } catch { /* ok */ }
+        ultimoHtml = '';
+        render();
+      }
+    });
+    corpo.addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-cacapk]');
+      if (!sel) return;
+      const id = sel.value;
+      caca.pkId = (estado.eu?.pokemons ?? []).find((p) => String(p.id) === id)?.id ?? null;
+      caca.cache = null;
+      sel.blur();
+      ultimoHtml = '';
+      render();
     });
 
     try {
@@ -929,7 +1312,8 @@
       <button data-op="replays"><span>Gravar replays de PvP</span><i class="sw${gravando ? ' on' : ''}"></i></button>
       <button data-op="perfil"><span>Perfil de PvP</span></button>
       <button data-op="simulador"><span>Simulador de PvP</span></button>
-      <button data-op="ver"><span>Ver replays salvos</span><b>${qtdReplays ?? ''}</b></button>`;
+      <button data-op="ver"><span>Ver replays salvos</span><b>${qtdReplays ?? ''}</b></button>
+      <button data-op="caca"><span>Copiar medições de caça</span><b>${Object.keys(caca.dados.medicoes).length || ''}</b></button>`;
   }
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1014,6 +1398,11 @@
   }
 
   function montarHtml() {
+    const abas = `<div class="abas"><button data-aba="caca" class="${caca.aba === 'caca' ? 'on' : ''}">Onde caçar</button><button data-aba="zona" class="${caca.aba === 'zona' ? 'on' : ''}">Zona</button></div>`;
+    return (minimizado ? '' : abas) + (caca.aba === 'caca' ? htmlCaca() : htmlZona());
+  }
+
+  function htmlZona() {
     if (!estado.eu) return '<div class="vazio">Esperando o jogo conectar… Se você já estava logado antes de instalar, recarregue a página.</div>';
     const z = estado.zona;
     if (z?.semFarm) return '<div class="vazio">Fora de uma zona de farm.</div>';
@@ -1045,6 +1434,7 @@
     if (estado.combate && Date.now() - estado.combate.vistoEm > MANTER_COMBATE_MS) estado.combate = null;
     const tit = raiz?.querySelector('.tit');
     if (tit) tit.textContent = estado.zona?.nome && !estado.zona.semFarm ? `⚔️ ${estado.zona.nome}` : '⚔️ PokeIdle Helper';
+    if (corpo.getRootNode().activeElement?.tagName === 'SELECT') return; // não fecha o menu aberto
     const html = montarHtml();
     if (html === ultimoHtml) return; // não redesenha à toa (evita piscar)
     ultimoHtml = html;
