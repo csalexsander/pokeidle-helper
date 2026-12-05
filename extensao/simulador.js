@@ -66,9 +66,10 @@
   let aoNovaCal = () => {};
   let poolVelho = false;
   // calibração de poucas partidas atrás: abre já com ela e refaz em segundo plano
-  const calQuase = !!pkhSimCal && pkhSimCal.versao === PkhSim.VERSAO && pkhSimCal.catEm === (catEm ?? null);
+  // (o catálogo do jogo é relido a cada 2 dias: isso também só pede refazer, não esperar)
+  const calQuase = !!pkhSimCal && pkhSimCal.versao === PkhSim.VERSAO;
   if (calQuase) {
-    try { cal = await PkhPre.abrirCal(pkhSimCal); } catch { cal = null; }
+    try { cal = await PkhPre.abrirCal(pkhSimCal); } catch (err) { console.warn('[PokeIdle Helper] calibração guardada', err); cal = null; }
   }
   if (cal && !PkhPre.calValida(pkhSimCal, partidas.length, catEm)) {
     trabalho({ calibrar: true, medir: false }).then(async (r) => {

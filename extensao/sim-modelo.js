@@ -196,7 +196,8 @@ const PkhSim = (() => {
       const ultimoT = new Map();
       const usoGrande = new Map();
       for (let i = 0; i + 6 < p.hits.length; i += 7) {
-        const [de, para, gi, ef100, stab, dano, t] = p.hits.slice(i, i + 7);
+        const hs = p.hits;
+        const de = hs[i]; const para = hs[i + 1]; const gi = hs[i + 2]; const ef100 = hs[i + 3]; const stab = hs[i + 4]; const dano = hs[i + 5]; const t = hs[i + 6];
         const a = porSlot.get(de);
         const d = porSlot.get(para);
         const g = p.golpes?.[gi];
@@ -355,24 +356,44 @@ const PkhSim = (() => {
       reta = { a: ra, ab: rb ?? { s: ra.s, i: ra.i + difG }, d: rd };
       PESO = AJUSTE.pesoPrior;
     }
+    // as observações viram índices: a conta por observação não passa por Map
+    const ixA = new Map();
+    const ixD = new Map();
+    const nObs = obs.length;
+    const oa = new Int32Array(nObs);
+    const od = new Int32Array(nObs);
+    const oy = new Float64Array(nObs);
+    for (let i = 0; i < nObs; i++) {
+      const [ka, kd, y] = obs[i];
+      let j = ixA.get(ka);
+      if (j === undefined) ixA.set(ka, (j = ixA.size));
+      let q = ixD.get(kd);
+      if (q === undefined) ixD.set(kd, (q = ixD.size));
+      oa[i] = j;
+      od[i] = q;
+      oy[i] = y;
+    }
+    const kA = [...ixA.keys()];
+    const kD = [...ixD.keys()];
+    const bA = kA.map(ehB);
+    const sA = new Float64Array(kA.length);
+    const cA = new Float64Array(kA.length);
+    const sD = new Float64Array(kD.length);
+    const cD = new Float64Array(kD.length);
+    const vA = new Float64Array(kA.length);
+    const vD = new Float64Array(kD.length);
     for (let it = 0; it < 25; it++) {
-      const somaA = new Map();
-      for (const [ka, kd, y] of obs) {
-        const s = somaA.get(ka) ?? [0, 0];
-        s[0] += y + (D.get(kd) ?? 0);
-        s[1]++;
-        somaA.set(ka, s);
-      }
-      for (const [k, [s, n]] of somaA) if (!ehB(k)) A.set(k, (s + PESO * priorPassada(k)) / (n + PESO));
-      for (const [k, [s, n]] of somaA) if (ehB(k)) A.set(k, (s + PESO * priorPassada(k)) / (n + PESO));
-      const somaD = new Map();
-      for (const [ka, kd, y] of obs) {
-        const s = somaD.get(kd) ?? [0, 0];
-        s[0] += (A.get(ka) ?? media0) - y;
-        s[1]++;
-        somaD.set(kd, s);
-      }
-      for (const [k, [s, n]] of somaD) D.set(k, (s + PESO * priorD(k)) / (n + PESO));
+      for (let q = 0; q < kD.length; q++) vD[q] = D.get(kD[q]) ?? 0;
+      sA.fill(0);
+      cA.fill(0);
+      for (let i = 0; i < nObs; i++) { const j = oa[i]; sA[j] += oy[i] + vD[od[i]]; cA[j]++; }
+      for (let j = 0; j < kA.length; j++) if (!bA[j]) A.set(kA[j], (sA[j] + PESO * priorPassada(kA[j])) / (cA[j] + PESO));
+      for (let j = 0; j < kA.length; j++) if (bA[j]) A.set(kA[j], (sA[j] + PESO * priorPassada(kA[j])) / (cA[j] + PESO));
+      for (let j = 0; j < kA.length; j++) vA[j] = A.get(kA[j]) ?? media0;
+      sD.fill(0);
+      cD.fill(0);
+      for (let i = 0; i < nObs; i++) { const q = od[i]; sD[q] += vA[oa[i]] - oy[i]; cD[q]++; }
+      for (let q = 0; q < kD.length; q++) D.set(kD[q], (sD[q] + PESO * priorD(kD[q])) / (cD[q] + PESO));
       if (!reta) {
         const mD = media([...D.values()]) ?? 0;
         for (const k of D.keys()) D.set(k, D.get(k) - mD);
