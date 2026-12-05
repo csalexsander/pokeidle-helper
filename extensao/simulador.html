@@ -17,7 +17,8 @@
     .nav a:hover { color: var(--texto); }
     .verde { color: var(--v); } .verm { color: var(--d); } .mudo { color: var(--mudo); }
     header.cab { margin: 14px 0 16px; }
-    header.cab h1 { font-size: 24px; font-weight: 900; letter-spacing: -.02em; }
+    header.cab h1 { font-size: 24px; font-weight: 900; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .beta { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #ffd36e; border: 1px solid #ffd36e66; background: #ffd36e14; border-radius: 999px; padding: 2px 9px; cursor: help; }
     header.cab p { font-size: 12px; color: var(--mudo); margin-top: 4px; line-height: 1.5; }
     header.cab p b { color: var(--texto); }
 
@@ -236,7 +237,7 @@
   <div class="wrap">
     <div class="nav"><a id="voltar" href="perfil.html">← Perfil</a></div>
     <header class="cab">
-      <h1>Simulador de confronto</h1>
+      <h1>Simulador de confronto <span class="beta" title="Estimativa feita com os seus replays: pode errar, principalmente com Pokémon e times que você ainda não enfrentou.">Beta</span></h1>
       <p id="sobre">Carregando os seus replays…</p>
     </header>
     <div id="conteudo"></div>

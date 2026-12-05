@@ -92,3 +92,5 @@ button:disabled { opacity: .5; cursor: default; }
   .tab.xl .cs { width: 34px; height: 34px; }
   .tab.xl .cs img { width: 48px; height: 48px; }
 }
+
+.beta-mini { font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #ffd36e; margin-left: 4px; vertical-align: 1px; }

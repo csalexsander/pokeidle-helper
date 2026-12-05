@@ -22,7 +22,7 @@ Extensão de navegador para o [pokeidle.io](https://pokeidle.io). Ajuda na hunt 
 | [Resumo para IA](#resumo-para-ia) | a partida em texto, pronta para colar no ChatGPT, Claude, Gemini… |
 | [Perfil de PvP](#perfil-de-pvp) | elo, gráfico do ranqueado, formações, fregueses e counters |
 | [Torneios](#torneios) | a sua campanha e a chave de cada torneio |
-| [Simulador](#simulador-de-pvp) | chance de vitória do seu time contra quem você já enfrentou |
+| [Simulador (beta)](#simulador-de-pvp-beta) | chance de vitória do seu time contra quem você já enfrentou |
 
 Tudo roda no seu navegador. A extensão só lê o que o jogo já manda, não joga por você e não envia nada para fora ([como funciona e regras](https://csalexsander.github.io/pokeidle-helper/legal.html) · [privacidade](https://csalexsander.github.io/pokeidle-helper/privacidade.html)).
 
@@ -132,7 +132,9 @@ O jogo só manda os dados quando você abre a tela do torneio. Abra depois que e
 
 ---
 
-## Simulador de PvP
+## Simulador de PvP (beta)
+
+> **Beta:** é uma estimativa feita com os seus replays e pode errar, principalmente com Pokémon e times que você ainda não enfrentou.
 
 Testa o seu time contra alguém que você já enfrentou. Abra pela engrenagem ⚙, pelo popup, pelo perfil ou pela página de uma formação.
 
