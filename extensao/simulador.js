@@ -21,7 +21,7 @@
   const iniciais = (n) => String(n ?? '?').split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase();
   const spritePorNome = new Map();
   const img = (nome, sp) => {
-    const url = sp ?? spritePorNome.get(String(nome).toLowerCase());
+    const url = sp ?? spritePorNome.get(String(nome).toLowerCase()) ?? pkhUrlSprite({ n: nome });
     return url ? `<img src="${esc(url)}" alt="" loading="lazy" data-ini="${esc(iniciais(nome))}">` : `<span class="ini">${esc(iniciais(nome))}</span>`;
   };
   document.addEventListener('error', (e) => {
@@ -40,9 +40,10 @@
   const partidas = (await PkhResumos.carregar()).filter((p) => p.units?.length);
   for (const m of indice) for (const l of m.lados ?? []) for (const p of l.pks ?? []) if (p.sp) spritePorNome.set(String(p.n).toLowerCase(), p.sp);
   const cat = PkhPre.catalogo(pkhCatalogo);
+  pkhDefinirCatalogo(pkhCatalogo?.porId);
   const catEm = pkhCatalogo?.em ?? null;
   const colecao = Object.values(pkhMeusPokemons?.porId ?? {});
-  const urlSprite = (u) => spritePorNome.get(String(u.n).toLowerCase()) ?? null;
+  const urlSprite = (u) => spritePorNome.get(String(u.n).toLowerCase()) ?? pkhUrlSprite({ n: u.n, sh: u.sh }) ?? null;
   // a sua conta: a do replay mais recente que não veio de importação
   const contaPrincipal = [...partidas].reverse().find((p) => p.origem !== 'importado' && p.conta)?.conta ?? null;
   const daConta = (p) => !contaPrincipal || !p.conta || p.conta === contaPrincipal;
@@ -95,8 +96,17 @@
   // escala dos stats reais (coleção) com os seus Pokémon que aparecem nos replays
   const minhasUnidades = partidas.filter(daConta).flatMap((p) => p.units.filter((u) => u.g === p.meuG));
   const porPid = new Map(colecao.map((c) => [c.id, c]));
-  const paresEscala = minhasUnidades.filter((u) => u.pid != null && porPid.get(u.pid)?.stats && porPid.get(u.pid).level === u.nv)
-    .map((u) => ({ n: u.n, nv: u.nv, stats: porPid.get(u.pid).stats }));
+  // o PvP luta num nível reduzido (shared/ginasios.mjs → nivelNoGinasio):
+  // até 150 igual; acima, 150·(nível/150)^0,45. Os stats seguem o nível.
+  const nvArena = (l) => { const n = Math.max(1, Math.floor(Number(l) || 1)); return n <= 150 ? n : Math.max(150, Math.round(150 * (n / 150) ** 0.45)); };
+  const statsNaArena = (st, l) => {
+    if (!st || !(l > 0)) return st;
+    const k = nvArena(l) / l;
+    return k === 1 ? st : Object.fromEntries(Object.entries(st).map(([c, v]) => [c, typeof v === 'number' ? v * k : v]));
+  };
+  const mesmoNivel = (c, nv) => c?.level != null && Math.abs(nvArena(c.level) - nv) <= 2;
+  const paresEscala = minhasUnidades.filter((u) => u.pid != null && porPid.get(u.pid)?.stats && mesmoNivel(porPid.get(u.pid), u.nv))
+    .map((u) => ({ n: u.n, nv: u.nv, stats: statsNaArena(porPid.get(u.pid).stats, porPid.get(u.pid).level) }));
   PkhSim.definirEscalaReal(cal, paresEscala);
   // a calibração nova chegou do segundo plano: a próxima simulação já usa
   aoNovaCal = () => { PkhSim.definirEscalaReal(cal, paresEscala); poolVelho = true; };
@@ -105,8 +115,8 @@
   // Mede a diferença com os seus Pokémon que aparecem nos dois (mesmo nível)
   const fatorStats = (() => {
     const r = minhasUnidades
-      .filter((u) => u.pid != null && u.mhp && porPid.get(u.pid)?.stats?.hp && porPid.get(u.pid).level === u.nv)
-      .map((u) => u.mhp / 12 / porPid.get(u.pid).stats.hp)
+      .filter((u) => u.pid != null && u.mhp && porPid.get(u.pid)?.stats?.hp && mesmoNivel(porPid.get(u.pid), u.nv))
+      .map((u) => u.mhp / 12 / statsNaArena(porPid.get(u.pid).stats, porPid.get(u.pid).level).hp)
       .sort((a, b) => a - b);
     return r.length ? r[Math.floor(r.length / 2)] : 1;
   })();
@@ -773,7 +783,7 @@
       <b style="font-size:12px;margin-left:8px">${alvo}</b>
       ${abaTroca === 'colecao' ? (lista.length ? `
         <input class="campo" id="buscaCol" placeholder="Procurar na coleção…" style="width:100%" autocomplete="off">
-        <div class="lista-col" id="listaCol">${lista.slice(0, 200).map((c) => `<div data-col="${c.id}" data-nome="${esc(String(c.nome).toLowerCase())}">${img(c.nome)}<span>${esc(c.nome)} ${c.shiny ? '✨' : ''}<small> · Nv ${fmt(c.level ?? 0)}${c.tmElemental ? ` · Z ${esc(nomeTipo(c.tmElemental))}` : ''}</small></span><small>${c.poder ? `⚔ ${fmt(c.poder)}` : ''}</small></div>`).join('')}</div>`
+        <div class="lista-col" id="listaCol">${lista.slice(0, 200).map((c) => `<div data-col="${c.id}" data-nome="${esc(String(c.nome).toLowerCase())}">${img(c.nome)}<span>${esc(c.nome)} ${c.shiny ? '✨' : ''}<small> · Nv ${fmt(nvArena(c.level ?? 0))}${c.tmElemental ? ` · Z ${esc(nomeTipo(c.tmElemental))}` : ''}</small></span><small>${c.poder ? `⚔ ${fmt(c.poder)}` : ''}</small></div>`).join('')}</div>`
         : '<div class="dica">A coleção aparece aqui depois que você abrir o jogo com a extensão atualizada. Enquanto isso, dá para colar a ficha.</div>')
       : `<div class="dica">No jogo, abra o Pokémon e use <b>Copiar para ChatGPT</b>. Cole aqui o texto inteiro: a extensão lê nível, stats, tipos, Z-move e AoE.</div>
         <textarea id="ficha" placeholder="# Charizard — ficha do PokeIdle …"></textarea>
@@ -1068,7 +1078,7 @@
     if (b('#usarFicha')) {
       const f = lerFicha($('ficha').value);
       if (!f) { $('fichaErro').textContent = 'Não reconheci a ficha. Copie de novo pelo jogo e cole o texto inteiro.'; return; }
-      colocar({ ...f, stats: escalarStats(f.stats), sp: spritePorNome.get(f.n.toLowerCase()) ?? null });
+      colocar({ ...f, nv: nvArena(f.nv), stats: escalarStats(statsNaArena(f.stats, f.nv)), sp: spritePorNome.get(f.n.toLowerCase()) ?? pkhUrlSprite({ n: f.n, e: f.speciesId, sh: f.shiny }) ?? null });
     }
   });
   // mudar de casa (troca com quem estiver lá)
@@ -1174,11 +1184,11 @@
     const visto = ultimaVez.get(String(c.id));
     if (visto) {
       let f = fonteDe(visto);
-      if (c.level && c.level !== visto.nv) f = { ...aplicarEdicao(f, { ...edicaoInicial(f), nv: c.level }), editado: false, orig: undefined, ed: undefined };
+      if (c.level && !mesmoNivel(c, visto.nv)) f = { ...aplicarEdicao(f, { ...edicaoInicial(f), nv: nvArena(c.level) }), editado: false, orig: undefined, ed: undefined };
       if (c.tmElemental) { f.tmElemental = c.tmElemental; f.tmFisico = c.tmFisico; }
       return f;
     }
-    return { n: c.nome, nv: c.level ?? 1, tipos: c.tipos ?? [], stats: escalarStats(c.stats ?? null), ivs: c.ivs ?? null, shiny: c.shiny, tmElemental: c.tmElemental, tmFisico: c.tmFisico, speciesId: c.speciesId, pid: c.id, refino: c.refino, sp: spritePorNome.get(String(c.nome).toLowerCase()) ?? null };
+    return { n: c.nome, nv: nvArena(c.level ?? 1), tipos: c.tipos ?? [], stats: escalarStats(statsNaArena(c.stats ?? null, c.level)), ivs: c.ivs ?? null, shiny: c.shiny, tmElemental: c.tmElemental, tmFisico: c.tmFisico, speciesId: c.speciesId, pid: c.id, refino: c.refino, sp: spritePorNome.get(String(c.nome).toLowerCase()) ?? pkhUrlSprite({ n: c.nome, e: c.speciesId, sh: c.shiny }) ?? null };
   }
   function colocar(f) {
     // alcance: o da espécie nos replays (senão corpo a corpo)

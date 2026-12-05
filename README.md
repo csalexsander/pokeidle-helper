@@ -151,6 +151,7 @@ Testa o seu time contra alguém que você já enfrentou. Abra pela engrenagem �
 - Simula a partida 300 vezes com as regras do jogo (dano, tipos do PvP, escolha de golpe, cooldowns, movimento, alvo, ordem de ação e as 18 passivas) e com a força de cada Pokémon aprendida dos seus replays.
 - Mostra quanto acerta nas suas próprias partidas (86% nos testes).
 - Um Pokémon da coleção que já lutou nos seus replays entra com a força medida nas partidas, não pelos stats.
+- O Pokémon da coleção ou da ficha entra no **nível do PvP**, como o jogo faz (até 150 igual; acima, reduzido: Nv 3.486 luta como ~618), com os stats nesse nível.
 - **Seu histórico pesa:** se você já enfrentou aquele time, cada partida real conta como um quarto da simulação.
 - O Z-move que aparece na sua coleção já entra, mesmo antes de aparecer num replay.
 

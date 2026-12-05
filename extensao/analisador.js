@@ -9,7 +9,7 @@
 //               h: [slot, hp] × N                              (HP depois do quadro)
 //               m: [slots que desmaiaram]
 //               e: [{ k: 'abate', a: nick, ap: pokémon, as: slot, p: vítima, v: nick da vítima }] }]
-/* exported pkhGolpesDoReplay, pkhUrlSprite, PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhObservacoes, PKH_PASSIVAS */
+/* exported pkhGolpesDoReplay, pkhUrlSprite, pkhDefinirCatalogo, PKH_PROMPT_IA, pkhAnalisar, pkhMetaDoReplay, pkhResumoMarkdown, pkhTextoParaIA, pkhFmtTempo, pkhObservacoes, PKH_PASSIVAS */
 
 // Sprite público (repositório PokeAPI/sprites). O número da Pokédex sai do
 // "looktype" do replay: 6xxxx = normal, 7xxxx = shiny; formas regionais caem
@@ -34,6 +34,34 @@ function pkhIdDaForma(nome) {
   return null;
 }
 
+// formas com sprite próprio na PokeAPI
+const PKH_FORMAS = { 'wormadam sandy': 10004, 'wormadam trash': 10005, 'rotom heat': 10008, 'rotom wash': 10009, 'rotom frost': 10010, 'rotom fan': 10011, 'rotom mow': 10012 };
+// nome → número da Pokédex, a partir do catálogo do jogo (espécies 1–1025)
+let pkhDexPorNome = null;
+function pkhDefinirCatalogo(porId) {
+  const m = new Map();
+  for (const [id, c] of Object.entries(porId ?? {})) {
+    const n = Number(id) >= 13000 && Number(id) < 14000 ? Number(id) - 13000 : Number(id);
+    const nome = String(c?.n ?? c?.nome ?? '').toLowerCase();
+    if (nome && n >= 1 && n <= 1025 && !m.has(nome)) m.set(nome, n);
+  }
+  if (m.size) pkhDexPorNome = m;
+}
+try { chrome?.storage?.local?.get('pkhCatalogo').then((r) => { if (!pkhDexPorNome) pkhDefinirCatalogo(r?.pkhCatalogo?.porId); }).catch(() => {}); } catch { /* fora da extensão */ }
+// "Enraged Typhlosion", "Hisuian Typhlosion", "Wormadam Trash": acha a espécie pelo nome
+function pkhDexDoNome(nome) {
+  const limpo = String(nome ?? '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!limpo) return null;
+  if (PKH_FORMAS[limpo]) return { forma: PKH_FORMAS[limpo] };
+  if (!pkhDexPorNome) return null;
+  if (pkhDexPorNome.has(limpo)) return { dex: pkhDexPorNome.get(limpo) };
+  const p = limpo.split(' ');
+  // sem o prefixo (Enraged, Hisuian…) e depois sem o sufixo (Trash, Sandy…)
+  for (let i = 1; i < p.length; i++) { const k = p.slice(i).join(' '); if (pkhDexPorNome.has(k)) return { dex: pkhDexPorNome.get(k) }; }
+  for (let i = p.length - 1; i >= 1; i--) { const k = p.slice(0, i).join(' '); if (pkhDexPorNome.has(k)) return { dex: pkhDexPorNome.get(k) }; }
+  return null;
+}
+
 function pkhUrlSprite(a) {
   const lt = Number(a?.lt);
   let dex = null;
@@ -45,8 +73,15 @@ function pkhUrlSprite(a) {
   } else if (Number(a?.e) >= 1 && Number(a?.e) <= 1025) {
     dex = Number(a.e);
   }
+  else if (Number(a?.e) >= 13001 && Number(a?.e) < 14000) {
+    dex = Number(a.e) - 13000; // número antigo de Hoenn
+  }
   const forma = pkhIdDaForma(a?.n);
   if (forma) return `${PKH_URL_SPRITES}/${shiny ? 'shiny/' : ''}${forma}.png`;
+  // custom do jogo (formas, Enraged…): pelo nome
+  const doNome = pkhDexDoNome(a?.n);
+  if (doNome?.forma) return `${PKH_URL_SPRITES}/${shiny ? 'shiny/' : ''}${doNome.forma}.png`;
+  if ((!dex || dex > 1025 || (Number(a?.e) > 1025 && doNome?.dex)) && doNome?.dex) dex = doNome.dex;
   if (!dex || dex > 1025) return null;
   return `${PKH_URL_SPRITES}/${shiny ? 'shiny/' : ''}${dex}.png`;
 }
