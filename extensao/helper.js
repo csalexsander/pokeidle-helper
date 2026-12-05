@@ -876,9 +876,10 @@
     if (s.abates < 5 || horas <= 0) return `<div class="agora"><div class="rot">Medindo ${esc(h.nome)}</div><div class="mudo">${s.abates} abate${s.abates === 1 ? '' : 's'} até agora…</div></div>`;
     const kph = s.abates / horas;
     const lin = c?.linhas.find((l) => l.h.slug === s.slug);
-    const esperado = lin?.r ? (lin.mapa ? lin.r.kph : null) : null;
     const meu = s.xp / horas;
-    const pct = esperado ? Math.round((kph / esperado - 1) * 100) : null;
+    // compara com o mesmo número da linha do ranking (medido ✓ ou estimado ≈)
+    const ref = lin?.xpH > 0 ? lin.xpH : null;
+    const pct = ref ? Math.round((meu / ref - 1) * 100) : null;
     // só sugere trocar com folga maior que a incerteza da estimativa
     // (medido 8% · mapa medido com outro Pokémon 15% · mapa nunca medido 30%), e só depois de 3 min aqui
     const folga = (l) => (l.medido ? 1.08 : l.mapa ? 1.15 : 1.3);
@@ -886,7 +887,7 @@
     return `<div class="agora${outra ? ' alerta' : ''}">
       <div class="rot">Agora · ${esc(h.nome)} · ${Math.round(s.ativoMs / 60_000)} min</div>
       <div class="val"><b>${fmtCurto(meu)}</b><span>XP/h base · ${num(Math.round(kph))} abates/h</span></div>
-      ${pct != null ? `<div class="mudo">${pct >= -5 && pct <= 5 ? 'no ritmo esperado' : pct > 0 ? `${pct}% acima do esperado` : `${-pct}% abaixo do esperado`}</div>` : '<div class="mudo">aprendendo o ritmo deste mapa…</div>'}
+      ${pct != null ? `<div class="mudo">${pct >= -3 && pct <= 3 ? 'igual' : pct > 0 ? `${pct}% acima` : `${-pct}% abaixo`} ${lin.medido ? 'da sua média aqui' : 'da estimativa'} (${fmtCurto(ref)})</div>` : '<div class="mudo">aprendendo o ritmo deste mapa…</div>'}
       ${outra ? `<div class="acao">↗ ${esc(outra.h.nome)} ${outra.medido ? 'rendeu' : 'deve render'} ~${fmtCurto(outra.xpH)} (+${Math.round((outra.xpH / meu - 1) * 100)}%)${outra.medido ? '' : '<small> · estimado</small>'}</div>` : ''}
     </div>`;
   }

@@ -37,7 +37,7 @@ A aba principal do painel (a aba que você escolher fica salva; na Torre o paine
 - O **Dia Sazonal** entra no dano: o seu Pokémon do tipo do dia bate 2×, e o selvagem do tipo do dia recebe ¼ do dano (a não ser com o Shield do Novato). O **Bestiário** também entra, com o bônus por tipagem dos seus abates.
 - As **Prey** ativas do dia entram na conta: spawn (+1 a +5 selvagens da espécie por onda) e dano (+10% a +50% contra ela). A hunt com Prey ganha o selo, ex. `+4 · 50%`, e as Prey ativas aparecem no topo da aba; a conta muda assim que você roleta ou escolhe.
 - A conta é feita aos poucos, só quando algo muda (nível, Pokémon, ritmo medido), para não pesar no jogo.
-- **Agora:** na hunt atual, mostra o seu XP/h base e os abates/h medidos (sem contar quando você fica parado), compara com o esperado e, depois de 3 min, avisa se outra hunt rende mais. A folga exigida acompanha a incerteza (8% se já medida, 30% se nunca medida), para não ficar pulando de mapa em mapa.
+- **Agora:** na hunt atual, mostra o seu XP/h base e os abates/h medidos (sem contar quando você fica parado), compara com o mesmo número da linha do ranking (a sua média ✓ ou a estimativa ≈) e, depois de 3 min, avisa se outra hunt rende mais. A folga exigida acompanha a incerteza (8% se já medida, 30% se nunca medida), para não ficar pulando de mapa em mapa.
 - O ritmo de cada mapa é aprendido nas hunts em que você caça: ✓ é medido por você com esse Pokémon, ≈ é um mapa que você ainda não mediu.
 - Na engrenagem, **Copiar medições de caça** copia os dados medidos (sem nicks), para ajudar a calibrar.
 
