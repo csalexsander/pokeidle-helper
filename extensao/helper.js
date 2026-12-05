@@ -87,6 +87,7 @@
   let corpo = null;
   let menu = null; // menu da engrenagem
   let ultimoHtml = '';
+  let focoSelect = 0; // quando o select de Pokémon ganhou o foco
   const estado = {
     tabela: TABELA_PADRAO,
     multDanoSelvagem: 1.8,
@@ -181,6 +182,10 @@
       if (lista) pokemons = new Map(lista.map((k) => [k.id, k]));
       for (const k of pkMud ?? []) pokemons.set(k.id, k);
       for (const id of pkFora ?? []) pokemons.delete(id);
+      if (dexMud || dexFora) {
+        campos.pokedex = { ...(campos.pokedex ?? {}), ...(dexMud ?? {}) };
+        for (const chave of dexFora ?? []) delete campos.pokedex[chave];
+      }
       return montar();
     };
     function montar() {
@@ -417,6 +422,10 @@
         aplicarMobs(m.mobs, m.fora);
         anotarPasso(m.heroi);
         break;
+      case 'preyRoletou':
+      case 'preyEscolheu':
+        aoMudarPrey(m);
+        break;
       case 'batalha':
         aoBatalha(m.ev);
         for (const e of m.ev ?? []) {
@@ -578,7 +587,7 @@
     let efs = [];
     try { efs = f(au, dia) ?? []; } catch { efs = []; }
     for (const e of efs) {
-      const id = Number(e?.pk);
+      const id = idAtual(e?.pk);
       const v = Number(e?.valor) || 0;
       if (!Number.isFinite(id) || !v) continue;
       const m = mapa.get(id) ?? {};
@@ -591,6 +600,22 @@
     memoPrey = { k, mapa };
     return mapa;
   }
+  // a cartela nova chega no próprio evento; o estado pode vir só depois
+  function aoMudarPrey(m) {
+    const au = estado.eu?.automation;
+    const i = Number(m?.cartela);
+    if (!au || !m?.c || typeof m.c !== 'object' || !Number.isInteger(i) || i < 0 || i > 1) return;
+    let dia = null;
+    try { dia = catCaca.dia?.chaveDoDiaSazonal?.(Date.now()) ?? null; } catch { /* ok */ }
+    const atual = au.prey && au.prey.dia === dia ? au.prey : { dia, cartelas: [] };
+    const cartelas = [...(atual.cartelas ?? [])];
+    cartelas[i] = m.c;
+    au.prey = { ...atual, dia, cartelas };
+    caca.cache = null;
+    agendar();
+  }
+  const idAtual = (id) => { const n = Number(id); return n >= 13000 && n < 14000 ? n - 13000 : n; }; // números antigos de Hoenn
+
   // as Prey que valem numa hunt (para chave de medição e selo do ranking)
   function preyDaHunt(h) {
     const mapa = preyAtivo();
@@ -599,7 +624,7 @@
     let spawn = 0;
     const ids = [];
     for (const e of h.especies) {
-      const m = mapa.get(Number(e.pokeId));
+      const m = mapa.get(idAtual(e.pokeId));
       if (!m || (!m.dano && !m.spawn)) continue;
       ids.push(`${e.pokeId}:${m.dano ? Math.round((m.dano - 1) * 100) : 0}:${m.spawn ?? 0}`);
       dano = Math.max(dano, m.dano ?? 1);
@@ -607,7 +632,7 @@
     }
     return ids.length ? { sig: ids.join(','), dano, spawn } : null;
   }
-  const preyComo = (mapa) => (id) => mapa?.get?.(Number(id)) ?? null;
+  const preyComo = (mapa) => (id) => mapa?.get?.(idAtual(id)) ?? null;
 
   // Dia sazonal: o Pokémon do tipo do dia bate 2×; o selvagem do tipo do dia
   // recebe ¼ do dano (a não ser com o Shield do Novato). Só nas hunts do Mapa.
@@ -736,7 +761,7 @@
     if (!med.prey) {
       const mapa = preyAtivo();
       const pr = {};
-      for (const e of h.especies) { const m = mapa.get(Number(e.pokeId)); if (m) pr[e.pokeId] = m; }
+      for (const e of h.especies) { const m = mapa.get(idAtual(e.pokeId)); if (m) pr[idAtual(e.pokeId)] = m; }
       med.prey = pr;
     }
     if (med.ativoMs > 120_000 && med.abates % 20 === 0) ajustarMapa(s.slug, med);
@@ -766,7 +791,7 @@
     const nome = /^Z-Move/i.test(e.golpe ?? '') ? 'Z-Move' : e.golpe;
     const g = nome === 'Investida' || /investida|tackle/i.test(nome ?? '') ? inv : golpes.find((x) => x.nome === nome);
     if (!g?.d) return;
-    const r = e.dano / g.d / (preyAtivo().get(info.id)?.dano ?? 1) / multDanoExtra(info.tipos, pk.tipos);
+    const r = e.dano / g.d / (preyAtivo().get(idAtual(info.id))?.dano ?? 1) / multDanoExtra(info.tipos, pk.tipos);
     if (!(r > 0.2 && r < 5)) return; // bônus fora do modelo (Prey, Bestiário, tipo do dia): ignora
     const c = caca.dados.calib;
     const a = c.n < 10 ? 0.3 : 0.05;
@@ -866,6 +891,18 @@
     </div>`;
   }
 
+  function htmlPreyAtiva() {
+    const mapa = preyAtivo();
+    if (!mapa.size) return '';
+    const itens = [];
+    for (const [id, m] of mapa) {
+      const nome = catCaca.porId.get(id)?.nome ?? `#${id}`;
+      const ef = [m.spawn ? `+${m.spawn} spawn` : '', m.dano ? `+${Math.round((m.dano - 1) * 100)}% dano` : '', m.defesa ? `−${m.defesa}% dano sofrido` : ''].filter(Boolean).join(', ');
+      itens.push(`${esc(nome)} <span class="prey">${ef}</span>`);
+    }
+    return `<div class="mudo pq">Prey: ${itens.join(' · ')}</div>`;
+  }
+
   function htmlCaca() {
     if (!estado.eu) return '<div class="vazio">Esperando o jogo conectar…</div>';
     carregarCatalogoCaca();
@@ -887,7 +924,7 @@
         <select data-cacapk>${opcoes.map((x) => `<option value="${esc(x.id)}"${x.id === p.id ? ' selected' : ''}>${esc(x.nome)} · Nv ${num(x.level)}</option>`).join('')}</select>
         <span class="seg"><button data-cacaordem="xp" class="${ordem === 'xpH' ? 'on' : ''}">XP</button><button data-cacaordem="ouro" class="${ordem === 'ouroH' ? 'on' : ''}">Ouro</button></span>
       </div>
-      <div class="mudo pq">${pk?.aoe ? 'AoE · ' : ''}${pk?.z ? `Z ${esc(NOME_PT[pk.z.tipo] ?? pk.z.tipo)} · ` : ''}${bike ? `bicicleta ${esc(NOME_BIKE[bike] ?? bike)}` : 'a pé'} · treinador Nv ${num(estado.eu.level)}${(() => { const d = diaSazonal(); return d ? ` · dia ${esc(NOME_PT[d.tipo] ?? d.tipo)}${d.escudo ? ' (Shield)' : ''}` : ''; })()} · XP sem bônus</div>`;
+      <div class="mudo pq">${pk?.aoe ? 'AoE · ' : ''}${pk?.z ? `Z ${esc(NOME_PT[pk.z.tipo] ?? pk.z.tipo)} · ` : ''}${bike ? `bicicleta ${esc(NOME_BIKE[bike] ?? bike)}` : 'a pé'} · treinador Nv ${num(estado.eu.level)}${(() => { const d = diaSazonal(); return d ? ` · dia ${esc(NOME_PT[d.tipo] ?? d.tipo)}${d.escudo ? ' (Shield)' : ''}` : ''; })()} · XP sem bônus</div>${htmlPreyAtiva()}`;
     if (!c) return `${cab}<div class="vazio">${calculo ? 'Calculando as hunts…' : `Sem dados para ${esc(p.nome ?? 'este Pokémon')}.`}</div>`;
     const top = c.linhas.slice().sort((a, b) => b[ordem] - a[ordem]).slice(0, 12);
     return `${cab}
@@ -1430,6 +1467,7 @@
         render();
       }
     });
+    corpo.addEventListener('focusin', (e) => { if (e.target?.tagName === 'SELECT') focoSelect = Date.now(); });
     corpo.addEventListener('change', (e) => {
       const sel = e.target.closest('[data-cacapk]');
       if (!sel) return;
@@ -1612,7 +1650,8 @@
     if (estado.combate && Date.now() - estado.combate.vistoEm > MANTER_COMBATE_MS) estado.combate = null;
     const tit = raiz?.querySelector('.tit');
     if (tit) tit.textContent = estado.zona?.nome && !estado.zona.semFarm ? `⚔️ ${estado.zona.nome}` : '⚔️ PokeIdle Helper';
-    if (corpo.getRootNode().activeElement?.tagName === 'SELECT') return; // não fecha o menu aberto
+    // não fecha o menu aberto (mas não trava o painel se o foco ficar no select)
+    if (corpo.getRootNode().activeElement?.tagName === 'SELECT' && Date.now() - focoSelect < 15_000) return;
     const html = montarHtml();
     if (html === ultimoHtml) return; // não redesenha à toa (evita piscar)
     ultimoHtml = html;
