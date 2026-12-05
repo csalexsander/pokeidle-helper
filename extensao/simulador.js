@@ -63,8 +63,20 @@
     trab.onerror = (e) => { trab.terminate(); erro(e); };
     trab.postMessage({ registros: partidas, cat, catEm, ...pedido });
   });
-  if (PkhPre.calValida(pkhSimCal, partidas.length, catEm)) {
+  let aoNovaCal = () => {};
+  let poolVelho = false;
+  // calibração de poucas partidas atrás: abre já com ela e refaz em segundo plano
+  const calQuase = !!pkhSimCal && pkhSimCal.versao === PkhSim.VERSAO && pkhSimCal.catEm === (catEm ?? null);
+  if (calQuase) {
     try { cal = await PkhPre.abrirCal(pkhSimCal); } catch { cal = null; }
+  }
+  if (cal && !PkhPre.calValida(pkhSimCal, partidas.length, catEm)) {
+    trabalho({ calibrar: true, medir: false }).then(async (r) => {
+      const nova = await PkhPre.abrirCal(r.cal);
+      Object.assign(cal, nova); // mesmo objeto: quem já tem a referência passa a usar a nova
+      aoNovaCal();
+      chrome.storage.local.set({ pkhSimCal: r.cal }).catch(() => {});
+    }).catch(() => {});
   }
   if (!cal) {
     $('sobre').textContent = `Preparando o simulador com as suas ${fmt(partidas.length)} partidas…`;
@@ -82,8 +94,11 @@
   // escala dos stats reais (coleção) com os seus Pokémon que aparecem nos replays
   const minhasUnidades = partidas.filter(daConta).flatMap((p) => p.units.filter((u) => u.g === p.meuG));
   const porPid = new Map(colecao.map((c) => [c.id, c]));
-  PkhSim.definirEscalaReal(cal, minhasUnidades.filter((u) => u.pid != null && porPid.get(u.pid)?.stats && porPid.get(u.pid).level === u.nv)
-    .map((u) => ({ n: u.n, nv: u.nv, stats: porPid.get(u.pid).stats })));
+  const paresEscala = minhasUnidades.filter((u) => u.pid != null && porPid.get(u.pid)?.stats && porPid.get(u.pid).level === u.nv)
+    .map((u) => ({ n: u.n, nv: u.nv, stats: porPid.get(u.pid).stats }));
+  PkhSim.definirEscalaReal(cal, paresEscala);
+  // a calibração nova chegou do segundo plano: a próxima simulação já usa
+  aoNovaCal = () => { PkhSim.definirEscalaReal(cal, paresEscala); poolVelho = true; };
 
   // a coleção e a ficha mostram os stats numa escala; o replay, o HP de batalha.
   // Mede a diferença com os seus Pokémon que aparecem nos dois (mesmo nível)
@@ -363,7 +378,9 @@
   const chaveMeu = () => JSON.stringify([vezes, meuTime.map(({ sp, orig, ed, novo, editado, ...f }) => f)]);
   const chaveSim = () => JSON.stringify([opSel, timeOpSel]) + chaveMeu();
   function abrirPool() {
+    if (pool && poolVelho) fecharPool(); // entre uma rodada e outra (executar é sequencial)
     if (pool) return pool;
+    poolVelho = false;
     try {
       const calPlano = PkhSim.paraGuardar(cal);
       pool = Array.from({ length: N_TRAB }, () => {
