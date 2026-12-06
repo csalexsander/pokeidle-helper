@@ -154,6 +154,16 @@
       }
       await chrome.storage.local.set({ pkhInstalado: Date.now() });
     }
+    // torneios salvos antes da cópia existir: entram nela agora
+    if (pkhInstalado) {
+      const { pkhTorneios } = await chrome.storage.local.get('pkhTorneios');
+      const naCopiaT = await noBanco('kv', 'readonly', (st) => st.get('torneios')).catch(() => null);
+      if (pkhTorneios && Object.keys(pkhTorneios).some((k) => !naCopiaT?.[k])) {
+        await noBanco('kv', 'readwrite', (st) => st.put(pkhTorneios, 'torneios')).catch(() => {});
+        const dets = await chrome.storage.local.get(Object.keys(pkhTorneios).map((k) => `pkhTorneio:${k}`));
+        for (const [k, det] of Object.entries(dets)) await noBanco('kv', 'readwrite', (st) => st.put(det, k)).catch(() => {});
+      }
+    }
     // os que só existem na extensão (versões antigas, importados) entram na cópia
     const regs = await chrome.storage.local.get(pkhIndice.filter((m) => !naCopia.has(m.id)).map((m) => `pkhRp:${m.id}`));
     for (const reg of Object.values(regs)) await copiaGuardar(reg);
