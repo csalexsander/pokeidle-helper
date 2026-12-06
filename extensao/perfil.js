@@ -224,7 +224,8 @@
     return `<h2 class="sub2">Semanas <em>pontos no fim · partidas · V–D · vitórias · saldo</em></h2><div class="semanas">${linhas}</div>`;
   }
   function graficoElo(lista, largura) {
-    const pts = semanaDoGrafico(lista).pts;
+    // as últimas 60 ranqueadas, sem atravessar o reset de domingo
+    const pts = semanaDoGrafico(lista).pts.slice(-60);
     if (pts.length < 2) return `<div class="vazio">${pts.length ? 'A escada zerou no domingo 00:00. O gráfico da semana aparece a partir da 2ª ranqueada.' : 'O gráfico aparece com duas ou mais partidas ranqueadas salvas.'}</div>`;
     const W = Math.max(260, Math.floor(largura || 600));
     const H = 240;
@@ -491,7 +492,7 @@
     $('conteudo').innerHTML = `
       <div class="grade topo2">
         <div class="cartao">
-          <h2>Pontos no ranqueado <em>${(() => { const sg = semanaDoGrafico(lista); return `${sg.anterior ? 'semana passada' : sg.atual ? 'esta semana' : 'última semana jogada'} · ${sg.pts.length} ranqueada${sg.pts.length === 1 ? '' : 's'} · zera domingo 00:00`; })()}</em></h2>
+          <h2>Pontos no ranqueado <em>${(() => { const sg = semanaDoGrafico(lista); const n = Math.min(60, sg.pts.length); return `últimas ${n} ranqueada${n === 1 ? '' : 's'}${sg.anterior ? ' da semana passada' : sg.pts.length <= 60 ? ' desde o reset' : ''} · zera domingo 00:00`; })()}</em></h2>
           <div id="graficoBox">${graficoElo(lista, 600)}</div>
           <h2 class="sub2">Por modo</h2>
           ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}

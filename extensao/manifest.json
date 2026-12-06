@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Oak's Lab: ajudante para pokeidle.io",
   "short_name": "Oak's Lab",
-  "version": "0.36.3",
+  "version": "0.36.4",
   "description": "Projeto de fã, não oficial: tipagem da zona, onde caçar, replays e perfil de PvP para o pokeidle.io.",
   "icons": {
     "16": "icones/icone-16.png",
