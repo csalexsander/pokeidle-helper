@@ -110,7 +110,8 @@
   }
 
   // ------------------------------------------------------------------ dados
-  let { pkhTorneios = {}, pkhIndice = [], [`pkhTorneio:${chaveT}`]: det = null } = await chrome.storage.local.get(['pkhTorneios', 'pkhIndice', `pkhTorneio:${chaveT}`]);
+  let { pkhTorneios = {}, [`pkhTorneio:${chaveT}`]: det = null } = await chrome.storage.local.get(['pkhTorneios', `pkhTorneio:${chaveT}`]);
+  let pkhIndice = await pkhLerIndice();
   const resumo = pkhTorneios[chaveT] ?? null;
   const [modo, ...resto] = String(chaveT ?? '').split(':');
   const tid = resto.join(':');
@@ -398,14 +399,14 @@
     if (e.target.id === 'corte') { corte = e.target.value; limites.clear(); pintar(); }
   });
 
+  pkhOuvirIndice((lista) => {
+    pkhIndice = lista;
+    salvos = new Set(pkhIndice.filter((m) => m.id.startsWith(prefixoReplay)).map((m) => m.id.slice(prefixoReplay.length)));
+    for (const [p, timer] of buscando) if (salvos.has(p)) { clearTimeout(timer); buscando.delete(p); toast('Replay salvo ✓'); }
+    pintar();
+  });
   chrome.storage.onChanged?.addListener(async (mud, area) => {
     if (area !== 'local') return;
-    if (mud.pkhIndice) {
-      pkhIndice = mud.pkhIndice.newValue ?? [];
-      salvos = new Set(pkhIndice.filter((m) => m.id.startsWith(prefixoReplay)).map((m) => m.id.slice(prefixoReplay.length)));
-      for (const [p, timer] of buscando) if (salvos.has(p)) { clearTimeout(timer); buscando.delete(p); toast('Replay salvo ✓'); }
-      pintar();
-    }
     if (mud[`pkhTorneio:${chaveT}`] || mud.pkhTorneios) location.reload();
   });
 

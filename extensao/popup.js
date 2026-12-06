@@ -60,8 +60,7 @@
     window.close();
   });
 
-  const { pkhIndice = [] } = await chrome.storage.local.get('pkhIndice');
-  $('qtd').textContent = `(${pkhIndice.length})`;
+  $('qtd').textContent = `(${await pkhQtdIndice()})`;
 
   pintar();
 })();

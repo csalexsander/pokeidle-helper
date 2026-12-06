@@ -97,7 +97,7 @@
   if (meta.pontos != null && meta.posicao) refsDeElo.push({ pontos: meta.pontos, posicao: meta.posicao });
   if (meta.antes != null && meta.posicao) refsDeElo.push({ pontos: meta.antes, posicao: meta.posicao });
   try {
-    const { pkhIndice = [] } = await chrome.storage.local.get('pkhIndice');
+    const pkhIndice = await pkhLerIndice();
     const quando = Date.parse(meta.criadoEm ?? reg.salvoEm ?? '') || Date.now();
     for (const m of pkhIndice) {
       if (m.id === reg.id || m.categoria !== 'ranqueado' || !m.posicao || m.pontos == null) continue;

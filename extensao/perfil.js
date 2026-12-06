@@ -42,7 +42,32 @@
   }, true);
 
   // ---------- dados
-  let { pkhIndice: indice = [], pkhTorneios: torneiosSalvos = {} } = await chrome.storage.local.get(['pkhIndice', 'pkhTorneios']);
+  // perfil pronto da última vez (sem filtro): aparece na hora; o cálculo com as
+  // partidas novas vem logo depois e substitui
+  const PRONTO = 'pkhPerfilPronto';
+  const telaSalva = (() => { try { return JSON.parse(localStorage.getItem('pkhPerfilTela') ?? '{}'); } catch { return {}; } })();
+  const abasDe = (t) => `${t.abaFreg ?? 'jog'}|${t.abaCount ?? 'jog'}`;
+  try {
+    const { [PRONTO]: pronto } = await chrome.storage.local.get(PRONTO);
+    if (pronto && !telaSalva.periodo && !telaSalva.modo && pronto.abas === abasDe(telaSalva)) {
+      for (const id of ['nick', 'elo', 'avatar', 'resumo', 'conteudo']) $(id).innerHTML = pronto[id] ?? '';
+      document.title = pronto.titulo ?? document.title;
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    }
+  } catch { /* ok */ }
+  let salvarProntoT = null;
+  const guardarPronto = () => {
+    if ($('fPeriodo').value || $('fModo').value) return;
+    clearTimeout(salvarProntoT);
+    salvarProntoT = setTimeout(() => {
+      const pronto = { abas: abasDe({ abaFreg, abaCount }), titulo: document.title };
+      for (const id of ['nick', 'elo', 'avatar', 'resumo', 'conteudo']) pronto[id] = $(id).innerHTML;
+      chrome.storage.local.set({ [PRONTO]: pronto }).catch(() => {});
+    }, 1500);
+  };
+
+  let indice = await pkhLerIndice();
+  let { pkhTorneios: torneiosSalvos = {} } = await chrome.storage.local.get('pkhTorneios');
   // índices de versões antigas não têm os sprites: refaz uma vez
   const velhos = indice.filter((m) => (m.versao ?? 0) < 6);
   if (velhos.length) {
@@ -51,7 +76,7 @@
       const reg = (m.versao ?? 0) < 6 && regs[`pkhRp:${m.id}`];
       try { return reg ? pkhMetaDoReplay(reg) : m; } catch { return m; }
     });
-    await chrome.storage.local.set({ pkhIndice: indice });
+    await pkhGravarIndice(indice);
   }
   const pksDoLado = (l) => l?.pks ?? (l?.pokemons ?? []).map((t) => ({ n: String(t).replace(/\s+Nv\s+[\d.,]+$/i, '').trim() }));
 
@@ -425,6 +450,7 @@
     pintarConteudo();
     redesenharGrafico();
     ajustarUltimas();
+    guardarPronto();
   }
   // o gráfico é desenhado na largura real do cartão (responsivo)
   function redesenharGrafico() {
@@ -646,15 +672,18 @@
   $('fModo').addEventListener('change', pintar);
   // partida nova ou torneio atualizado: refaz a tela no lugar, sem recarregar
   // a página (mantém abas, filtros e a rolagem)
-  chrome.storage.onChanged?.addListener((mud, area) => {
-    if (area !== 'local' || !(mud.pkhIndice || mud.pkhTorneios)) return;
-    if (mud.pkhIndice) usarIndice(mud.pkhIndice.newValue ?? []);
-    if (mud.pkhTorneios) torneiosSalvos = mud.pkhTorneios.newValue ?? {};
+  const refazer = () => {
     const rolagem = window.scrollY;
     const box = $('graficoBox');
     if (box) delete box.dataset.w;
     pintar();
     window.scrollTo(0, rolagem);
+  };
+  pkhOuvirIndice((lista) => { usarIndice(lista); refazer(); });
+  chrome.storage.onChanged?.addListener((mud, area) => {
+    if (area !== 'local' || !mud.pkhTorneios) return;
+    torneiosSalvos = mud.pkhTorneios.newValue ?? {};
+    refazer();
   });
 
   // lembra abas e filtros entre aberturas da página

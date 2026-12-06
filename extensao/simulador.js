@@ -36,7 +36,8 @@
   // ---------- dados
   // resumos de todas as partidas (sem limite) — aqui só os Pokémon de cada
   // lado; os golpes ficam comprimidos e só a calibração abre
-  const { pkhIndice: indice = [], pkhCatalogo, pkhMeusPokemons, pkhSimCal } = await chrome.storage.local.get(['pkhIndice', 'pkhCatalogo', 'pkhMeusPokemons', 'pkhSimCal']);
+  const { pkhCatalogo, pkhMeusPokemons, pkhSimCal } = await chrome.storage.local.get(['pkhCatalogo', 'pkhMeusPokemons', 'pkhSimCal']);
+  const indice = await pkhLerIndice();
   const partidas = (await PkhResumos.carregar()).filter((p) => p.units?.length);
   for (const m of indice) for (const l of m.lados ?? []) for (const p of l.pks ?? []) if (p.sp) spritePorNome.set(String(p.n).toLowerCase(), p.sp);
   const cat = PkhPre.catalogo(pkhCatalogo);

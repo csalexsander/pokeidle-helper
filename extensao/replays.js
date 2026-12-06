@@ -41,11 +41,11 @@
       if (!reg) return m;
       try { mudou = true; return pkhMetaDoReplay(reg); } catch { return m; }
     });
-    if (mudou) await chrome.storage.local.set({ pkhIndice: indice });
+    if (mudou) await pkhGravarIndice(indice);
   }
 
   async function carregar() {
-    ({ pkhIndice: indice = [] } = await chrome.storage.local.get('pkhIndice'));
+    indice = await pkhLerIndice();
     await atualizarIndiceAntigo();
     opcoesDosFiltros();
     pintar();
@@ -454,7 +454,7 @@
         if (!confirm('Apagar este replay?')) return;
         indice = indice.filter((x) => x.id !== id);
         await chrome.storage.local.remove(`pkhRp:${id}`);
-        await chrome.storage.local.set({ pkhIndice: indice });
+        await pkhGravarIndice(indice);
         opcoesDosFiltros();
         pintar();
         break;
@@ -536,7 +536,7 @@
         toast(`Importando… ${fmtNum(Math.min(entram.length, i + 100))} de ${fmtNum(entram.length)}`);
         await chrome.storage.local.set(Object.fromEntries(entram.slice(i, i + 100).map((r) => [`pkhRp:${r.id}`, r])));
       }
-      await chrome.storage.local.set({ pkhIndice: novoIndice });
+      await pkhGravarIndice(novoIndice);
       const antigosQueSaem = sobra.filter((m) => jaHist.has(m.id)).map((m) => `pkhRp:${m.id}`);
       if (antigosQueSaem.length) await chrome.storage.local.remove(antigosQueSaem);
       noHist = novos.filter((r) => !saem.has(r.id)).length;
@@ -594,7 +594,7 @@
     } else if (q === 'apagarTudo') {
       if (!indice.length) return;
       if (!confirm(`Apagar os ${indice.length} replays salvos? Não dá para desfazer.\n\nO simulador continua com o que já aprendeu (os resumos das partidas ficam).`)) return;
-      await chrome.storage.local.remove([...indice.map((m) => `pkhRp:${m.id}`), 'pkhIndice']);
+      await chrome.storage.local.remove([...indice.map((m) => `pkhRp:${m.id}`), 'pkhIndice', 'pkhIndiceNovas']);
       indice = [];
       pintar();
     } else if (q === 'apagarSim') {
@@ -615,7 +615,8 @@
   });
 
   for (const id of ['fCategoria', 'pkLado', 'pkFechado']) $(id).addEventListener('input', pintar);
-  chrome.storage.onChanged.addListener((mud, area) => { if (area === 'local' && mud.pkhIndice) carregar(); });
+  // partida nova: soma à lista sem reler o índice inteiro
+  pkhOuvirIndice((lista) => { indice = lista; opcoesDosFiltros(); pintar(); });
 
 
   // dentro do jogo (iframe): Esc fecha a janela de replays

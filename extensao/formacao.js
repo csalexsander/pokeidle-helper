@@ -164,11 +164,9 @@
     if (op) ir('replays.html', { oponente: op.dataset.oponente });
   });
 
-  ({ pkhIndice: indice = [] } = await chrome.storage.local.get('pkhIndice'));
+  indice = await pkhLerIndice();
   indice = indice.filter((m) => !m.importado);
   colecao = (await chrome.storage.local.get('pkhMeusPokemons')).pkhMeusPokemons?.porId ?? {};
-  chrome.storage.onChanged?.addListener((mud, area) => {
-    if (area === 'local' && mud.pkhIndice) { indice = (mud.pkhIndice.newValue ?? []).filter((m) => !m.importado); pintar(); }
-  });
+  pkhOuvirIndice((lista) => { indice = lista.filter((m) => !m.importado); pintar(); });
   pintar();
 })();

@@ -15,7 +15,7 @@
   const paraPagina = (tipo, dados = {}) => window.postMessage({ pkh: 'ponte', tipo, ...dados }, ORIGEM);
 
   async function qtdReplays() {
-    try { return ((await chrome.storage.local.get('pkhIndice')).pkhIndice ?? []).length; } catch { return null; }
+    try { return await pkhQtdIndice(); } catch { return null; }
   }
   async function enviarConfig() {
     if (config) paraPagina('config', { config, qtd: await qtdReplays() });
@@ -115,7 +115,10 @@
   const copiaTodosResumos = () => noBanco('resumos', 'readonly', (st) => st.getAll());
 
   async function sincronizarCopia() {
-    const { pkhInstalado, pkhIndice = [] } = await chrome.storage.local.get(['pkhInstalado', 'pkhIndice']);
+    const { pkhInstalado } = await chrome.storage.local.get('pkhInstalado');
+    const pkhIndice = await pkhLerIndice();
+    // índice de versões antigas (endereços longos, nomes repetidos): encurta uma vez
+    if ((pkhCacheIndice.base ?? []).some((m) => m.lados?.some((l) => l?.pokemons && l?.pks))) await pkhGravarIndice(pkhIndice);
     const naCopia = new Set(await copiaIds());
     const naExtensao = new Set(pkhIndice.map((m) => m.id));
     if (pkhInstalado) {
@@ -143,7 +146,7 @@
         for (let i = 0; i < chaves.length; i += 100) {
           await chrome.storage.local.set(Object.fromEntries(chaves.slice(i, i + 100).map((k) => [k, novos[k]])));
         }
-        await chrome.storage.local.set({ pkhIndice: indice });
+        await pkhGravarIndice(indice);
         if (metas.length) console.info(`[Oak’s Lab] ${metas.length} replays recuperados da cópia de segurança`);
       }
       const { pkhTorneios } = await chrome.storage.local.get('pkhTorneios');
@@ -260,7 +263,7 @@
   // todo replay completo tem o seu resumo; os resumos do formato antigo
   // (pkhHits, sem compressão) passam para o novo e o antigo sai
   async function resumosDosReplays() {
-    const { pkhIndice = [] } = await chrome.storage.local.get('pkhIndice');
+    const pkhIndice = await pkhLerIndice();
     const tem = new Set(await PkhResumos.ids());
     const metaDe = new Map(pkhIndice.map((m) => [m.id, m]));
     // formato antigo (uma vez só: ler tudo do armazenamento é pesado)
@@ -338,16 +341,15 @@
     if (cfg.replays.categorias[registro.categoria] === false) return null;
     if (JSON.stringify(registro).length > MAX_BYTES_REPLAY) return null;
 
-    const { pkhIndice = [] } = await chrome.storage.local.get('pkhIndice');
-    if (pkhIndice.some((m) => m.id === registro.id)) return null; // já salvo
+    const k = `pkhRp:${registro.id}`;
+    if ((await chrome.storage.local.get(k))[k]) return null; // já salvo
 
     const meta = pkhMetaDoReplay(registro);
-    const indice = [meta, ...pkhIndice];
-    // passou do limite: sai o replay completo mais antigo; o resumo (simulador) fica
-    const sobra = indice.splice(cfg.replays.limite);
     let resumo = null;
     try { resumo = await PkhResumos.deReplay(registro); } catch { /* replay estranho */ }
-    await chrome.storage.local.set({ [`pkhRp:${registro.id}`]: registro, pkhIndice: indice });
+    await chrome.storage.local.set({ [k]: registro });
+    // passou do limite: sai o replay completo mais antigo; o resumo (simulador) fica
+    const sobra = (await pkhAcrescentarMeta(meta, cfg.replays.limite)).map((id) => ({ id }));
     if (resumo) await PkhResumos.salvar([resumo]);
     if (sobra.length) await chrome.storage.local.remove(sobra.map((m) => `pkhRp:${m.id}`));
     try {
@@ -393,11 +395,9 @@
       if (Date.now() - (pedido.em ?? 0) < 15000 && document.visibilityState !== 'unload') paraPagina('pedirFita', { pedido });
     }
     // replays apagados na lista também saem da cópia
-    if (area === 'local' && mudou.pkhIndice) {
-      const antes = new Set((mudou.pkhIndice.oldValue ?? []).map((m) => m.id));
-      for (const m of mudou.pkhIndice.newValue ?? []) antes.delete(m.id);
-      if (antes.size) fila = fila.then(() => copiaApagar([...antes])).catch(() => {});
-    }
+  });
+  pkhOuvirIndice((_lista, saiu) => {
+    if (saiu.length) fila = fila.then(() => copiaApagar(saiu)).catch(() => {});
   });
 
   (async () => {

@@ -103,7 +103,7 @@ Resultado, times com dano causado e recebido, abates, golpes de cada Pokémon co
 
 ## Perfil de PvP
 
-Abra pelo popup, pela engrenagem ⚙ do painel ou pela lista de replays.
+Abra pelo popup, pela engrenagem ⚙ do painel ou pela lista de replays. Abre na hora com o perfil da última vez e se atualiza sozinho a cada partida nova, mesmo com milhares de partidas salvas.
 
 <p align="center"><img src="docs/11-perfil.png" width="820" alt="Perfil de PvP"></p>
 

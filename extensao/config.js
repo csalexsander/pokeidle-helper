@@ -1,6 +1,6 @@
 // Configuração padrão do Oak’s Lab e utilitários compartilhados entre
 // a ponte (content script isolado), o popup e a página de replays.
-/* exported PKH_PADRAO, PKH_CATEGORIAS, pkhMesclarConfig, pkhCarregarConfig, pkhSalvarConfig, pkhRank, pkhRotuloElo, pkhEstimarElo */
+/* exported PKH_PADRAO, PKH_CATEGORIAS, pkhMesclarConfig, pkhCarregarConfig, pkhSalvarConfig, pkhRank, pkhRotuloElo, pkhEstimarElo, pkhLerIndice, pkhQtdIndice, pkhGravarIndice, pkhAcrescentarMeta, pkhOuvirIndice, pkhCacheIndice */
 
 const PKH_CATEGORIAS = {
   ranqueado: { nome: 'PvP ranqueado', pvp: true },
@@ -160,4 +160,84 @@ function pkhEstimarElo(pontosOp, refs) {
   if (pts - maxRef > 100) return { rotulo: `${pkhRotuloElo(pts, piorPossivel)}+`, certo: false, posicaoEstimada: null, faixa };
   if (minRef - pts > 100) return { rotulo: `até ${pkhRotuloElo(pts, melhorPossivel)}`, certo: false, posicaoEstimada: null, faixa };
   return { rotulo: pkhRotuloElo(pts, est), certo, posicaoEstimada: est, faixa };
+}
+
+// ------------------------------------------------------------ índice de replays
+// O índice (uma linha de resumo por partida) fica em duas chaves:
+//  - pkhIndiceNovas: as partidas mais recentes. Pequena, regravada a cada partida.
+//  - pkhIndice: o resto. Só é regravada quando as novas passam de PKH_NOVAS_MAX.
+// Assim uma partida nova não reenvia milhares de linhas para toda página aberta.
+// Os endereços das imagens ficam encurtados ("~shiny/10087.png").
+const PKH_SP = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+const PKH_NOVAS_MAX = 150;
+const PKH_NOVAS_FICA = 50;
+function pkhCompactarMeta(m) {
+  if (!m?.lados) return m;
+  return {
+    ...m,
+    lados: m.lados.map((l) => {
+      if (!l?.pks) return l;
+      const { pokemons, ...resto } = l; // os nomes já estão em pks
+      return { ...resto, pks: l.pks.map((p) => (typeof p?.sp === 'string' && p.sp.startsWith(PKH_SP) ? { ...p, sp: `~${p.sp.slice(PKH_SP.length)}` } : p)) };
+    }),
+  };
+}
+function pkhExpandirMeta(m) {
+  for (const l of m?.lados ?? []) for (const p of l?.pks ?? []) if (typeof p?.sp === 'string' && p.sp[0] === '~') p.sp = PKH_SP + p.sp.slice(1);
+  return m;
+}
+const pkhCacheIndice = { base: null, novas: null };
+function pkhJuntarIndice() {
+  const novas = pkhCacheIndice.novas ?? [];
+  const ids = new Set(novas.map((m) => m.id));
+  return [...novas, ...(pkhCacheIndice.base ?? []).filter((m) => !ids.has(m.id))];
+}
+// o índice inteiro, mais recente primeiro
+async function pkhLerIndice() {
+  const r = await chrome.storage.local.get(['pkhIndice', 'pkhIndiceNovas']);
+  pkhCacheIndice.base = (r.pkhIndice ?? []).map(pkhExpandirMeta);
+  pkhCacheIndice.novas = (r.pkhIndiceNovas ?? []).map(pkhExpandirMeta);
+  return pkhJuntarIndice();
+}
+async function pkhQtdIndice() {
+  const r = await chrome.storage.local.get(['pkhIndice', 'pkhIndiceNovas']);
+  return (r.pkhIndice?.length ?? 0) + (r.pkhIndiceNovas?.length ?? 0);
+}
+// grava o índice inteiro de uma vez (apagar, importar, restaurar)
+async function pkhGravarIndice(lista) {
+  const base = lista.map(pkhCompactarMeta);
+  await chrome.storage.local.set({ pkhIndice: base, pkhIndiceNovas: [] });
+  pkhCacheIndice.base = base.map((m) => pkhExpandirMeta(structuredClone(m)));
+  pkhCacheIndice.novas = [];
+}
+// uma partida nova; devolve os ids que passaram do limite (saem)
+async function pkhAcrescentarMeta(meta, limite) {
+  const { pkhIndiceNovas: novas = [] } = await chrome.storage.local.get('pkhIndiceNovas');
+  if (novas.some((m) => m.id === meta.id)) return [];
+  novas.unshift(pkhCompactarMeta(meta));
+  if (novas.length <= PKH_NOVAS_MAX) {
+    await chrome.storage.local.set({ pkhIndiceNovas: novas });
+    return [];
+  }
+  const { pkhIndice: base = [] } = await chrome.storage.local.get('pkhIndice');
+  const ids = new Set(novas.map((m) => m.id));
+  const resto = [...novas.slice(PKH_NOVAS_FICA), ...base.filter((m) => !ids.has(m.id))].map(pkhCompactarMeta);
+  const saem = limite ? resto.splice(Math.max(0, limite - PKH_NOVAS_FICA)) : [];
+  await chrome.storage.local.set({ pkhIndiceNovas: novas.slice(0, PKH_NOVAS_FICA), pkhIndice: resto });
+  return saem.map((m) => m.id);
+}
+// avisa quando o índice muda, sem reler o que não mudou
+function pkhOuvirIndice(cb) {
+  chrome.storage.onChanged.addListener(async (mud, area) => {
+    if (area !== 'local' || !(mud.pkhIndice || mud.pkhIndiceNovas)) return;
+    const antes = new Set(pkhJuntarIndice().map((m) => m.id));
+    if (pkhCacheIndice.base == null || pkhCacheIndice.novas == null) await pkhLerIndice();
+    else {
+      if (mud.pkhIndice) pkhCacheIndice.base = (mud.pkhIndice.newValue ?? []).map(pkhExpandirMeta);
+      if (mud.pkhIndiceNovas) pkhCacheIndice.novas = (mud.pkhIndiceNovas.newValue ?? []).map(pkhExpandirMeta);
+    }
+    const lista = pkhJuntarIndice();
+    for (const m of lista) antes.delete(m.id);
+    cb(lista, [...antes]);
+  });
 }
