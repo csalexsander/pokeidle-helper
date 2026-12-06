@@ -175,9 +175,29 @@
 
   // Gráfico dos pontos no ranqueado: linha + um ponto por partida (verde/vermelho),
   // grade com 3 valores.
+  // o ranqueado zera todo domingo 00:00 de Brasília (UTC−3, sem horário de verão)
+  const BRT = 3 * 3_600_000;
+  const DIA = 86_400_000;
+  function inicioDaSemanaPvp(t) {
+    const local = t - BRT;
+    const dia = Math.floor(local / DIA) * DIA;
+    const dow = new Date(dia).getUTCDay(); // 0 = domingo
+    return dia - dow * DIA + BRT;
+  }
+  // as ranqueadas da semana mais recente que tenha ao menos 2 (a escada da semana)
+  function semanaDoGrafico(lista) {
+    const rk = lista.filter((m) => m.categoria === 'ranqueado' && typeof m.pontos === 'number');
+    if (!rk.length) return { pts: [], atual: true };
+    const ini = inicioDaSemanaPvp(quando(rk.at(-1)));
+    const desta = rk.filter((m) => quando(m) >= ini);
+    if (desta.length >= 2 || rk.length === desta.length) return { pts: desta, atual: ini === inicioDaSemanaPvp(Date.now()) };
+    const iniAnt = inicioDaSemanaPvp(ini - 1);
+    const anterior = rk.filter((m) => quando(m) >= iniAnt && quando(m) < ini);
+    return anterior.length >= 2 ? { pts: anterior, atual: false, anterior: true } : { pts: desta, atual: true };
+  }
   function graficoElo(lista, largura) {
-    const pts = lista.filter((m) => m.categoria === 'ranqueado' && typeof m.pontos === 'number').slice(-60);
-    if (pts.length < 2) return '<div class="vazio">O gráfico aparece com duas ou mais partidas ranqueadas salvas.</div>';
+    const pts = semanaDoGrafico(lista).pts;
+    if (pts.length < 2) return `<div class="vazio">${pts.length ? 'A escada zerou no domingo 00:00. O gráfico da semana aparece a partir da 2ª ranqueada.' : 'O gráfico aparece com duas ou mais partidas ranqueadas salvas.'}</div>`;
     const W = Math.max(260, Math.floor(largura || 600));
     const H = 240;
     const esq = 44;
@@ -431,7 +451,7 @@
     $('conteudo').innerHTML = `
       <div class="grade topo2">
         <div class="cartao">
-          <h2>Pontos no ranqueado <em>últimas ${Math.min(60, lista.filter((m) => m.categoria === 'ranqueado').length)} ranqueadas</em></h2>
+          <h2>Pontos no ranqueado <em>${(() => { const sg = semanaDoGrafico(lista); return `${sg.anterior ? 'semana passada' : sg.atual ? 'esta semana' : 'última semana jogada'} · ${sg.pts.length} ranqueada${sg.pts.length === 1 ? '' : 's'} · zera domingo 00:00`; })()}</em></h2>
           <div id="graficoBox">${graficoElo(lista, 600)}</div>
           <h2 class="sub2">Por modo</h2>
           ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
