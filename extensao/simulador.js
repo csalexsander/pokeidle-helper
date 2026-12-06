@@ -387,7 +387,8 @@
   let pool = null;
   let lote = null; // { feitos, total, inicio, parar }
   let ultimo = null;
-  const chaveMeu = () => JSON.stringify([vezes, meuTime.map(({ sp, orig, ed, novo, editado, ...f }) => f)]);
+  const chaveMeuTime = () => JSON.stringify(meuTime.map(({ sp, orig, ed, novo, editado, ...f }) => f));
+  const chaveMeu = () => JSON.stringify([vezes, chaveMeuTime()]);
   const chaveSim = () => JSON.stringify([opSel, timeOpSel]) + chaveMeu();
   function abrirPool() {
     if (pool && poolVelho) fecharPool(); // entre uma rodada e outra (executar é sequencial)
@@ -527,24 +528,25 @@
   function adversariosDaBusca() {
     if (modo === 'um') {
       const t = opSel && timeOpSel ? oponentes.get(opSel)?.times.get(timeOpSel) : null;
-      return t ? [{ nick: opSel, deles: t.units.map(fonteDe) }] : [];
+      return t ? [{ nick: opSel, deles: t.units.map(fonteDe), t }] : [];
     }
     return listaOp.filter((o) => o.nick !== '?').slice(0, maxTreinadores)
       .map((o) => ({ nick: o.nick, forte: timeMaisForte(o) }))
       .filter((x) => x.forte)
-      .map((x) => ({ nick: x.nick, deles: x.forte.units.map(fonteDe) }));
+      .map((x) => ({ nick: x.nick, deles: x.forte.units.map(fonteDe), t: x.forte.t }));
   }
-  // chance média de cada formação contra os adversários
+  // chance média de cada formação contra os adversários, na mesma conta da
+  // simulação contra todos: a do modelo, puxada pelo seu histórico com cada time
   async function avaliar(lista, ops, vz, l) {
     const meu0 = limpo(meuTime);
-    const soma = lista.map(() => 0);
+    const soma = lista.map(() => ops.map(() => 0));
     const jobs = [];
     lista.forEach((cs, c) => {
       const meu = meu0.map((f, i) => ({ ...f, cs: cs[i] }));
-      for (const o of ops) jobs.push(...pedacos(meu, o.deles, vz, { c }));
+      ops.forEach((o, oi) => jobs.push(...pedacos(meu, o.deles, vz, { c, oi })));
     });
-    const ok = await executar(jobs, (j, r) => { soma[j.c] += r.chance * j.vezes; }, l);
-    return ok ? soma.map((x) => x / (vz * ops.length)) : null;
+    const ok = await executar(jobs, (j, r) => { soma[j.c][j.oi] += r.chance * j.vezes; }, l);
+    return ok ? soma.map((porOp) => porOp.reduce((s, x, oi) => s + chanceFinal(x / vz, ops[oi].t), 0) / ops.length) : null;
   }
   async function buscarFormacao() {
     if (busca?.rodando) { pararLote(); busca.rodando = false; busca.parou = true; pintar(); return; }
@@ -557,7 +559,7 @@
     const confirma = vz;
     const atualCs = meuTime.map((f) => f.cs);
     const visto = new Map(); // chave → chance na busca
-    const b = { rodando: true, fase: 'Testando formações sorteadas', testadas: 0, vz, atual: null, melhores: [], chave: chaveMeu(), alvo: modo === 'um' ? opSel : `${ops.length} treinador${ops.length === 1 ? '' : 'es'}` };
+    const b = { rodando: true, fase: 'Testando formações sorteadas', testadas: 0, vz, vezes, atual: null, melhores: [], chave: chaveMeuTime(), alvo: modo === 'um' ? opSel : `${ops.length} treinador${ops.length === 1 ? '' : 'es'}` };
     busca = b;
     const PASSOS = modo === 'um' ? 6 : 4;
     const INICIOS = modo === 'um' ? 2 : 1;
@@ -627,7 +629,7 @@
     }
     const pct = (x) => `${Math.round(x * 100)}%`;
     const time = (cs) => meuTime.map((f, i) => ({ ...f, cs: cs[i] }));
-    const velho = b.chave !== chaveMeu();
+    const velho = b.chave !== chaveMeuTime() ? 'O time mudou depois dessa busca.' : b.vezes !== vezes ? `A busca usou ${fmt(b.vezes)} simulações e agora estão ${fmt(vezes)}: os números podem diferir um pouco.` : '';
     const igual = (cs) => cs.every((k, i) => k === meuTime[i]?.cs);
     // só mostra as que não perdem para a atual
     const lista = b.melhores.filter((x) => x.chance >= b.atual.chance - 0.005);
@@ -649,14 +651,14 @@
     };
     return `<div class="cartao busca-f">
       <h2>Melhor formação <em>contra ${esc(b.alvo)} · ${b.testadas} formações · ${fmt(b.confirma)} simulações cada</em><span class="dir"><button class="mini x" data-fecharbusca title="Fechar">✕</button></span></h2>
-      ${velho ? '<div class="aviso-v"><span>O time mudou depois dessa busca.</span><button class="bt-sim" data-buscar>Buscar de novo</button></div>' : ''}
+      ${velho ? `<div class="aviso-v"><span>${velho}</span><button class="bt-sim" data-buscar>Buscar de novo</button></div>` : ''}
       <div class="frase">${ganho >= 0.05 ? `Dá para ganhar <b>+${Math.round(ganho * 100)} pts</b> só mudando as casas` : 'Nenhuma mudança de casa faz diferença clara'}</div>
       ${ganho > 0.005 && ganho < 0.05 ? '<div class="mudo pq">As outras ganham por menos de 5 pts. Isso está dentro da margem do simulador: não vale trocar uma formação que já vai bem por isso.</div>' : ''}
       <div class="forms">
         <div class="form-c atual">${pkhTabuleiroHtml(time(b.atual.cs), 'medio', img, esc)}<div class="form-n"><b>${pct(b.atual.chance)}</b><span class="mudo">atual</span></div>${real(b.atual.cs)}${igual(b.atual.cs) ? '<span class="mudo pq">em uso</span>' : `<button data-usarcs="${b.atual.cs.join(',')}">Voltar</button>`}</div>
         ${lista.map(cartao).join('')}
       </div>
-      <div class="nota">${modo === 'um' ? 'Chance contra esse time.' : 'Média da chance contra cada treinador.'} A busca testa mover cada Pokémon para as casas vizinhas e trocar dois de lugar, a partir da sua formação e de algumas sorteadas.</div>
+      <div class="nota">${modo === 'um' ? 'Chance contra esse time' : 'Média da chance contra cada treinador'}, na mesma conta da simulação: o modelo puxado pelo seu histórico com cada time. A busca testa mover cada Pokémon para as casas vizinhas e trocar dois de lugar, a partir da sua formação e de algumas sorteadas.</div>
     </div>`;
   }
 
