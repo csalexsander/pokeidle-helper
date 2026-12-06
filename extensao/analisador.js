@@ -555,7 +555,7 @@ function pkhResumoMarkdown(reg, nomeCategoria) {
   }
 
   linhas.push('---');
-  linhas.push('*Gerado pelo PokeIdle Helper a partir do replay do jogo. O replay completo (quadro a quadro) está no arquivo .json.*');
+  linhas.push('*Gerado pelo Oak’s Lab a partir do replay do jogo. O replay completo (quadro a quadro) está no arquivo .json.*');
   return linhas.join('\n');
 }
 

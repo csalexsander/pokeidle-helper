@@ -127,7 +127,7 @@
         const sobra = indice.splice(cfg.replays.limite);
         for (const m of sobra) delete novos[`pkhRp:${m.id}`];
         await chrome.storage.local.set({ ...novos, pkhIndice: indice });
-        if (metas.length) console.info(`[PokeIdle Helper] ${metas.length} replays recuperados da cópia de segurança`);
+        if (metas.length) console.info(`[Oak’s Lab] ${metas.length} replays recuperados da cópia de segurança`);
       }
       const { pkhTorneios } = await chrome.storage.local.get('pkhTorneios');
       if (!pkhTorneios) {
@@ -220,14 +220,14 @@
         };
         n++;
       }
-      if (!n) console.warn('[PokeIdle Helper] megas: nada lido');
-    } catch (err) { console.warn('[PokeIdle Helper] megas', err); }
+      if (!n) console.warn('[Oak’s Lab] megas: nada lido');
+    } catch (err) { console.warn('[Oak’s Lab] megas', err); }
     // passivas do PvP (shared/pvp-passivas.mjs): números de cada uma e a
     // lista de espécies que têm. Lido do jogo para seguir os ajustes.
     let passivas = null;
     try {
       passivas = pkhLerPassivas(await (await fetch('/shared/pvp-passivas.mjs')).text());
-    } catch (err) { console.warn('[PokeIdle Helper] passivas', err); }
+    } catch (err) { console.warn('[Oak’s Lab] passivas', err); }
     if (Object.keys(porId).length) await chrome.storage.local.set({ pkhCatalogo: { v: 2, em: Date.now(), porId, passivas } });
   }
   // todo replay completo tem o seu resumo; os resumos do formato antigo
@@ -327,7 +327,7 @@
       await copiaGuardar(registro);
       if (resumo) await copiaResumos([resumo]);
       if (sobra.length) await copiaApagar(sobra.map((m) => m.id));
-    } catch (err) { console.warn('[PokeIdle Helper] sem cópia de segurança do replay', err); }
+    } catch (err) { console.warn('[Oak’s Lab] sem cópia de segurança do replay', err); }
     return meta;
   }
 
@@ -339,18 +339,18 @@
     else if (d.tipo === 'salvarConfig') {
       // mudança feita pelo próprio painel do jogo (engrenagem ou atalho)
       config = pkhMesclarConfig({ ...config, ...d.config, replays: { ...config?.replays, ...d.config?.replays } });
-      pkhSalvarConfig(config).catch((err) => console.warn('[PokeIdle Helper] não salvou a configuração', err));
+      pkhSalvarConfig(config).catch((err) => console.warn('[Oak’s Lab] não salvou a configuração', err));
       enviarConfig();
     } else if (d.tipo === 'abrirReplays') abrirReplays(d.pagina === 'perfil' ? 'perfil.html' : d.pagina === 'simulador' ? 'simulador.html' : 'replays.html');
     else if (d.tipo === 'colecao' && Array.isArray(d.lista)) {
       const pkhMeusPokemons = { atualizadoEm: new Date().toISOString(), porId: Object.fromEntries(d.lista.map((p) => [p.id, p])) };
       chrome.storage.local.set({ pkhMeusPokemons }).catch(() => {});
-    } else if (d.tipo === 'torneio') fila = fila.then(() => salvarTorneio(d.registro, d.detalhes)).catch((err) => console.warn('[PokeIdle Helper] não salvou o torneio', err));
+    } else if (d.tipo === 'torneio') fila = fila.then(() => salvarTorneio(d.registro, d.detalhes)).catch((err) => console.warn('[Oak’s Lab] não salvou o torneio', err));
     else if (d.tipo === 'replay') {
       fila = fila.then(() => salvarReplay(d.registro)).then((meta) => {
         if (meta && config?.replays.avisar) paraPagina('replaySalvo', { meta });
         if (meta) enviarConfig(); // atualiza o contador de replays no painel
-      }).catch((err) => console.warn('[PokeIdle Helper] não salvou o replay', err));
+      }).catch((err) => console.warn('[Oak’s Lab] não salvou o replay', err));
     }
   });
 
@@ -392,8 +392,8 @@
     enviarConfig();
     esperandoConfig.length = 0;
     fila = fila.then(sincronizarCopia).then(() => enviarConfig())
-      .catch((err) => console.warn('[PokeIdle Helper] cópia de segurança indisponível', err))
-      .then(resumosDosReplays).catch((err) => console.warn('[PokeIdle Helper] resumos', err));
+      .catch((err) => console.warn('[Oak’s Lab] cópia de segurança indisponível', err))
+      .then(resumosDosReplays).catch((err) => console.warn('[Oak’s Lab] resumos', err));
     atualizarCatalogo().catch(() => {});
   })();
 })();

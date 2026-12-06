@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <title>PokeIdle Helper</title>
+  <title>Oak’s Lab</title>
   <link rel="stylesheet" href="estilo.css">
   <style>
     body { width: 320px; padding: 12px 14px 14px; }
@@ -20,13 +20,14 @@
     .limite input { width: 70px; background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 5px; padding: 3px 6px; }
     .acoes { display: flex; gap: 8px; margin-top: 12px; }
     .acoes button { flex: 1; }
+    .nao-oficial { font-size: 10px; color: var(--mudo, #8f80b3); text-align: center; margin-top: 8px; line-height: 1.4; }
     .salvo { font-size: 11px; color: var(--verde); height: 14px; margin-top: 6px; text-align: right; }
   </style>
 </head>
 <body>
   <header>
     <img src="icones/icone-48.png" alt="">
-    <h1>PokeIdle Helper</h1>
+    <h1>Oak’s Lab</h1>
     <span class="ver mudo" id="versao"></span>
   </header>
 
@@ -62,6 +63,7 @@
     <button id="abrirReplays" class="sec">Ver replays salvos <span id="qtd"></span></button>
   </div>
   <div class="salvo" id="salvo"></div>
+  <div class="nao-oficial">Projeto de fã, não oficial. Sem vínculo com o pokeidle.io, a Nintendo ou The Pokémon Company.</div>
 
   <script src="config.js"></script>
   <script src="popup.js"></script>

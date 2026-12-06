@@ -1,4 +1,4 @@
-// Configuração padrão do PokeIdle Helper e utilitários compartilhados entre
+// Configuração padrão do Oak’s Lab e utilitários compartilhados entre
 // a ponte (content script isolado), o popup e a página de replays.
 /* exported PKH_PADRAO, PKH_CATEGORIAS, pkhMesclarConfig, pkhCarregarConfig, pkhSalvarConfig, pkhRank, pkhRotuloElo, pkhEstimarElo */
 

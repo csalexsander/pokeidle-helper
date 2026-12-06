@@ -14,7 +14,7 @@ function agendar(ms = 8000) {
 async function rodar() {
   if (rodando) { deNovo = true; return; }
   rodando = true;
-  try { await PkhPre.atualizar(); } catch (err) { console.warn('[PokeIdle Helper] pré-cálculo', err); }
+  try { await PkhPre.atualizar(); } catch (err) { console.warn('[Oak’s Lab] pré-cálculo', err); }
   rodando = false;
   if (deNovo) { deNovo = false; agendar(2000); }
 }

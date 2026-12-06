@@ -1,6 +1,8 @@
-# PokeIdle Helper
+# Oak’s Lab
 
 Extensão de navegador para o [pokeidle.io](https://pokeidle.io). Ajuda na hunt e guarda o seu PvP.
+
+> Projeto de fã, **não oficial**. Sem vínculo com o pokeidle.io, a Nintendo, a Game Freak ou The Pokémon Company.
 
 **[Página da extensão](https://csalexsander.github.io/pokeidle-helper/)** · **[Baixar .zip](https://github.com/csalexsander/pokeidle-helper/releases/latest/download/pokeidle-helper.zip)** · Chrome Web Store: em breve
 

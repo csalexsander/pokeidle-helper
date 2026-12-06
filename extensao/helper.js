@@ -1,4 +1,4 @@
-// PokeIdle Helper — roda no "mundo" da página (MAIN) em pokeidle.io/app.
+// Oak’s Lab — roda no "mundo" da página (MAIN) em pokeidle.io/app.
 // Só ESCUTA as mensagens do WebSocket do jogo e mostra um painel com:
 //  - o Pokémon da sua party RECOMENDADO para a zona (em destaque, no topo)
 //  - as espécies da zona de farm (lidas assim que você entra), agrupadas por tipagem
@@ -140,7 +140,7 @@
           if (!catalogo.porNome.has(chaveNome(c.name))) catalogo.porNome.set(chaveNome(c.name), info);
         }
       } catch (err) {
-        console.warn('[PokeIdle Helper] catálogo', url, err);
+        console.warn('[Oak’s Lab] catálogo', url, err);
       }
     }));
     catalogo.pronto = true;
@@ -1113,9 +1113,9 @@
     if (!doHelper && !temReplay && !doTorneio) return;
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
-    if (doTorneio) { try { capturarTorneio(m); } catch (err) { console.warn('[PokeIdle Helper] torneio', err); } }
-    if (temReplay) { try { capturarReplays(m); } catch (err) { console.warn('[PokeIdle Helper] replay', err); } }
-    if (doHelper) { try { processar(m); } catch (err) { console.warn('[PokeIdle Helper]', err); } }
+    if (doTorneio) { try { capturarTorneio(m); } catch (err) { console.warn('[Oak’s Lab] torneio', err); } }
+    if (temReplay) { try { capturarReplays(m); } catch (err) { console.warn('[Oak’s Lab] replay', err); } }
+    if (doHelper) { try { processar(m); } catch (err) { console.warn('[Oak’s Lab]', err); } }
   }
   function WebSocketEspiao(url, protocolos) {
     const ws = protocolos === undefined ? new WSOriginal(url) : new WSOriginal(url, protocolos);
@@ -1387,7 +1387,7 @@
     const sombra = host.attachShadow({ mode: 'open' });
     sombra.innerHTML = `<style>${CSS}</style>
       <div class="painel${minimizado ? ' compacto' : ''}">
-        <div class="topo"><span class="tit">⚔️ PokeIdle Helper</span><button class="cfg" title="Opções">⚙</button><button class="min" title="${minimizado ? 'Mostrar tudo' : 'Só o recomendado'}">${minimizado ? '▣' : '◧'}</button><button class="fechar" title="Fechar painel (Alt+Shift+P abre de novo)">✕</button></div>
+        <div class="topo"><span class="tit">⚔️ Oak’s Lab</span><button class="cfg" title="Opções">⚙</button><button class="min" title="${minimizado ? 'Mostrar tudo' : 'Só o recomendado'}">${minimizado ? '▣' : '◧'}</button><button class="fechar" title="Fechar painel (Alt+Shift+P abre de novo)">✕</button></div>
         <div class="menu" hidden></div>
         <div class="corpo"></div>
       </div>`;
@@ -1650,7 +1650,7 @@
     if (!corpo || !config.painel) return;
     if (estado.combate && Date.now() - estado.combate.vistoEm > MANTER_COMBATE_MS) estado.combate = null;
     const tit = raiz?.querySelector('.tit');
-    if (tit) tit.textContent = estado.zona?.nome && !estado.zona.semFarm ? `⚔️ ${estado.zona.nome}` : '⚔️ PokeIdle Helper';
+    if (tit) tit.textContent = estado.zona?.nome && !estado.zona.semFarm ? `⚔️ ${estado.zona.nome}` : '⚔️ Oak’s Lab';
     // não fecha o menu aberto (mas não trava o painel se o foco ficar no select)
     if (corpo.getRootNode().activeElement?.tagName === 'SELECT' && Date.now() - focoSelect < 15_000) return;
     const html = montarHtml();

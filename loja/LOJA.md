@@ -8,7 +8,7 @@ O mesmo zip da release (`pokeidle-helper.zip`), com o `manifest.json` na raiz.
 
 ## Página do item
 
-**Nome:** PokeIdle Helper
+**Nome:** Oak's Lab: ajudante para pokeidle.io (vem do manifest)
 
 **Resumo (até 132 caracteres):**
 Tipagem da zona, onde caçar, replays e perfil de PvP para o pokeidle.io. Tudo no seu navegador, sem jogar por você.
@@ -27,6 +27,8 @@ Ferramentas para quem joga pokeidle.io. A extensão só lê o que o próprio jog
 • Simulador (beta): testa o seu time e o posicionamento contra quem você já enfrentou.
 
 Os dados ficam só no seu navegador. Código aberto: github.com/csalexsander/pokeidle-helper
+
+Projeto de fã, não oficial. Sem vínculo, patrocínio ou aprovação do pokeidle.io, da Nintendo, da Game Freak, da Creatures ou da The Pokémon Company. Pokémon e nomes relacionados são marcas dos seus donos.
 
 **Imagens:**
 - Ícone: `icone-128.png`
@@ -59,7 +61,7 @@ Ajudar o jogador do pokeidle.io com informações do próprio jogo (tipagem, rec
 
 ## Mensagem para a equipe do jogo
 
-Olá, equipe do PokeIdle! Sou o Leguminoso, jogador, e fiz uma extensão gratuita e de código aberto para o jogo, a PokeIdle Helper (github.com/csalexsander/pokeidle-helper). Antes de publicar na Chrome Web Store, queria a aprovação de vocês, para ninguém que usar correr risco de ban.
+Olá, equipe do PokeIdle! Sou o Leguminoso, jogador, e fiz uma extensão gratuita e de código aberto para o jogo, a Oak's Lab (github.com/csalexsander/pokeidle-helper). Antes de publicar na Chrome Web Store, queria a aprovação de vocês, para ninguém que usar correr risco de ban.
 
 O que ela faz:
 • mostra a tipagem do Pokémon enfrentado e qual Pokémon da party usar;
@@ -70,6 +72,8 @@ O que ela não faz:
 • não clica, não joga, não automatiza nada;
 • não envia nenhuma mensagem ao servidor: só lê o que o jogo já mostra para o jogador;
 • não guarda nem envia dados para fora: tudo fica no navegador de quem usa.
+
+O nome é uma brincadeira com o laboratório do professor, mas ela não usa nenhum logo, arte ou identidade visual do jogo nem da série, e deixa claro em todo lugar que é um projeto de fã, não oficial.
 
 Se tiver algo que vocês preferem que ela não faça ou mostre, eu ajusto. Se aprovarem, posso citar na página da extensão que ela é autorizada pela equipe.
 
