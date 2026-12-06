@@ -52,14 +52,17 @@
   }
 
   function baixar(nome, conteudo, tipo) {
-    const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+    const blob = new Blob(Array.isArray(conteudo) ? conteudo : [conteudo], { type: tipo });
+    // aberto por cima do jogo (iframe): quem baixa é a página do jogo
+    if (window.top !== window) { window.parent.postMessage({ pkh: 'replays', tipo: 'baixar', nome, blob }, '*'); return; }
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = nome;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   const nomeArquivo = (m, ext) => {
@@ -339,6 +342,8 @@
     </div>`;
   }
 
+  const BLOCO_LISTA = 60;
+  let observadorLista = null;
   function pintar() {
     pintarNumeros();
     const lista = filtrados();
@@ -352,22 +357,37 @@
       host.innerHTML = '<div class="vazio"><b>Nada por aqui</b>Nenhuma partida com esses filtros.</div>';
       return;
     }
+    // muitas partidas: pinta em blocos conforme a rolagem, em vez de tudo de uma vez
     const sel = new Set(pkSelecionados.map(chave));
-    let html = '';
-    let diaAtual = '';
-    for (const m of lista) {
-      const d = new Date(m.criadoEm ?? m.salvoEm);
-      const dia = rotuloDia(d);
-      if (dia !== diaAtual) {
-        const doDia = lista.filter((x) => rotuloDia(new Date(x.criadoEm ?? x.salvoEm)) === dia);
-        const v = doDia.filter((x) => x.resultado === 'vitoria').length;
-        const p = doDia.filter((x) => x.resultado === 'derrota').length;
-        html += `<div class="dia">${esc(dia)}<em>${v}V · ${p}D</em></div>`;
-        diaAtual = dia;
+    const diaDe = (m) => rotuloDia(new Date(m.criadoEm ?? m.salvoEm));
+    const dias = lista.map(diaDe);
+    const placarDia = new Map();
+    lista.forEach((m, i) => {
+      const p = placarDia.get(dias[i]) ?? { v: 0, d: 0 };
+      if (m.resultado === 'vitoria') p.v++; else if (m.resultado === 'derrota') p.d++;
+      placarDia.set(dias[i], p);
+    });
+    observadorLista?.disconnect();
+    host.innerHTML = '';
+    let feitos = 0;
+    const bloco = () => {
+      const fim = Math.min(lista.length, feitos + BLOCO_LISTA);
+      let html = '';
+      for (let i = feitos; i < fim; i++) {
+        if (i === 0 || dias[i] !== dias[i - 1]) {
+          const p = placarDia.get(dias[i]);
+          html += `<div class="dia">${esc(dias[i])}<em>${p.v}V · ${p.d}D</em></div>`;
+        }
+        html += cartao(lista[i], sel);
       }
-      html += cartao(m, sel);
-    }
-    host.innerHTML = html;
+      feitos = fim;
+      host.querySelector('.mais-lista')?.remove();
+      host.insertAdjacentHTML('beforeend', html + (feitos < lista.length ? `<div class="mais-lista">${fmtNum(lista.length - feitos)} partidas a mais…</div>` : ''));
+      const sentinela = host.querySelector('.mais-lista');
+      if (sentinela) observadorLista.observe(sentinela);
+    };
+    observadorLista = new IntersectionObserver((ents) => { if (ents.some((e) => e.isIntersecting)) bloco(); }, { rootMargin: '800px' });
+    bloco();
   }
 
   // ---- menus
@@ -524,9 +544,27 @@
     ]);
     if (q === 'exportar') {
       if (!indice.length) return toast('Nada para exportar');
-      const todos = await chrome.storage.local.get(indice.map((m) => `pkhRp:${m.id}`));
-      const lista = indice.map((m) => todos[`pkhRp:${m.id}`]).filter(Boolean);
-      baixar(`pokeidle_replays_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(lista), 'application/json');
+      // em blocos: com milhares de replays, um texto único estoura a memória
+      try {
+        const partes = ['['];
+        let n = 0;
+        for (let i = 0; i < indice.length; i += 150) {
+          toast(`Exportando… ${fmtNum(Math.min(indice.length, i + 150))} de ${fmtNum(indice.length)}`);
+          const ids = indice.slice(i, i + 150).map((m) => `pkhRp:${m.id}`);
+          const regs = await chrome.storage.local.get(ids);
+          for (const k of ids) {
+            if (!regs[k]) continue;
+            partes.push(n++ ? ',' : '', JSON.stringify(regs[k]));
+          }
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        partes.push(']');
+        baixar(`oakslab_replays_${new Date().toISOString().slice(0, 10)}.json`, partes, 'application/json');
+        toast(`${fmtNum(n)} replays exportados`);
+      } catch (err) {
+        console.warn('[Oak’s Lab] exportar', err);
+        toast('Não deu para exportar. Tente de novo com menos replays filtrados.');
+      }
     } else if (q === 'importar') {
       const ent = document.createElement('input');
       ent.type = 'file';

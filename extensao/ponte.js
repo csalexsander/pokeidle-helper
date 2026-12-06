@@ -53,7 +53,19 @@
   // Esc apertado dentro do iframe (as páginas da extensão avisam por mensagem)
   window.addEventListener('message', (ev) => {
     const frame = sobreposicao && iframeReplays;
-    if (frame && ev.source === frame.contentWindow && ev.data?.pkh === 'replays' && ev.data.tipo === 'fechar') fecharReplays();
+    if (!frame || ev.source !== frame.contentWindow || ev.data?.pkh !== 'replays') return;
+    if (ev.data.tipo === 'fechar') fecharReplays();
+    // download pedido de dentro do iframe: o navegador pode bloquear lá dentro, então baixa daqui
+    else if (ev.data.tipo === 'baixar' && ev.data.blob instanceof Blob && typeof ev.data.nome === 'string') {
+      const url = URL.createObjectURL(ev.data.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = ev.data.nome.replace(/[\\/:*?"<>|]/g, '_');
+      document.documentElement.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }
   });
 
   // ------------------------------------------------------------ cópia de segurança
