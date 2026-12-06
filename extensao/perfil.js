@@ -195,6 +195,34 @@
     const anterior = rk.filter((m) => quando(m) >= iniAnt && quando(m) < ini);
     return anterior.length >= 2 ? { pts: anterior, atual: false, anterior: true } : { pts: desta, atual: true };
   }
+  // uma linha por semana do ranqueado: pontos no fim, partidas, V–D, % e saldo
+  function htmlSemanas(lista) {
+    const rk = lista.filter((m) => m.categoria === 'ranqueado').sort((a, b) => quando(a) - quando(b));
+    if (!rk.length) return '';
+    const porSemana = new Map();
+    for (const m of rk) {
+      const ini = inicioDaSemanaPvp(quando(m));
+      const w = porSemana.get(ini) ?? { ini, v: 0, d: 0, saldo: 0, temSaldo: false, fim: null };
+      if (m.resultado === 'vitoria') w.v++; else if (m.resultado === 'derrota') w.d++;
+      if (typeof m.delta === 'number') { w.saldo += m.delta; w.temSaldo = true; }
+      if (typeof m.pontos === 'number') w.fim = m;
+      porSemana.set(ini, w);
+    }
+    const dia = (t) => new Date(t + 12 * 3_600_000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+    const linhas = [...porSemana.values()].sort((a, b) => b.ini - a.ini).map((w) => {
+      const n = w.v + w.d;
+      const wr = n ? Math.round((w.v / n) * 100) : 0;
+      return `<div class="semana">
+        <span class="sd">${dia(w.ini)} – ${dia(w.ini + 6 * DIA)}</span>
+        <span class="sp">${w.fim ? `<b>${fmt(w.fim.pontos)}</b> <small>${esc(pkhRotuloElo(w.fim.pontos, w.fim.posicao))}</small>` : '–'}</span>
+        <span class="sn">${fmt(n)} <small>partidas</small></span>
+        <span class="sv"><b class="verde">${w.v}</b>–<b class="verm">${w.d}</b></span>
+        <span class="${wr >= 50 ? 'verde' : 'verm'}">${wr}%</span>
+        <span class="${w.saldo >= 0 ? 'verde' : 'verm'}">${w.temSaldo ? `${w.saldo > 0 ? '+' : ''}${fmt(w.saldo)}` : ''}</span>
+      </div>`;
+    }).join('');
+    return `<h2 class="sub2">Semanas <em>pontos no fim · partidas · V–D · vitórias · saldo</em></h2><div class="semanas">${linhas}</div>`;
+  }
   function graficoElo(lista, largura) {
     const pts = semanaDoGrafico(lista).pts;
     if (pts.length < 2) return `<div class="vazio">${pts.length ? 'A escada zerou no domingo 00:00. O gráfico da semana aparece a partir da 2ª ranqueada.' : 'O gráfico aparece com duas ou mais partidas ranqueadas salvas.'}</div>`;
@@ -453,6 +481,7 @@
         <div class="cartao">
           <h2>Pontos no ranqueado <em>${(() => { const sg = semanaDoGrafico(lista); return `${sg.anterior ? 'semana passada' : sg.atual ? 'esta semana' : 'última semana jogada'} · ${sg.pts.length} ranqueada${sg.pts.length === 1 ? '' : 's'} · zera domingo 00:00`; })()}</em></h2>
           <div id="graficoBox">${graficoElo(lista, 600)}</div>
+          ${htmlSemanas(lista)}
           <h2 class="sub2">Por modo</h2>
           ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
           <h2 class="sub2">Últimas partidas</h2>
