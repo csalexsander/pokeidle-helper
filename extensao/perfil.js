@@ -244,16 +244,28 @@
     const grade = [max - folga, (max + min) / 2, min + folga].map((v) => `
       <line x1="${esq}" x2="${W - dir}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="gl"/>
       <text x="${esq - 8}" y="${(y(v) + 3.5).toFixed(1)}" class="gt" text-anchor="end">${fmt(Math.round(v))}</text>`).join('');
-    const pontos = pts.map((m, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(m.pontos).toFixed(1)}" r="3" class="${m.resultado === 'vitoria' ? 'pv' : 'pd'}"/>`).join('');
+    // com muitas partidas as bolinhas viram um borrão: fica só a linha (o detalhe aparece no mouse)
+    const pontos = pts.length > 90 ? '' : pts.map((m, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(m.pontos).toFixed(1)}" r="${pts.length > 40 ? 2 : 3}" class="${m.resultado === 'vitoria' ? 'pv' : 'pd'}"/>`).join('');
     const ult = pts.at(-1);
     const subiu = ult.pontos >= pts[0].pontos;
-    const data = (m) => new Date(quando(m)).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
+    const mesmoDia = new Date(quando(pts[0])).toDateString() === new Date(quando(pts.at(-1))).toDateString();
+    const data = (m) => (mesmoDia
+      ? new Date(quando(m)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      : new Date(quando(m)).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', ''));
     const alvos = pts.map((m, i) => {
       const larg = (W - esq - dir) / (pts.length - 1);
       return `<rect x="${(x(i) - larg / 2).toFixed(1)}" y="0" width="${larg.toFixed(1)}" height="${H}" data-i="${i}" class="alvo"/>`;
     }).join('');
     // marcadores de mudança de time/formação entre uma ranqueada e a seguinte
-    const marcos = mudancasDeTime(pts);
+    // com muitas partidas, marcos colados viram um borrão: fica um a cada ~18 px,
+    // dando preferência a mudança de time sobre a de só nível
+    const todosMarcos = mudancasDeTime(pts);
+    const xm0 = (mc) => (x(mc.i - 1) + x(mc.i)) / 2;
+    const marcos = [];
+    for (const mc of [...todosMarcos].sort((a, b) => (a.soNivel ? 1 : 0) - (b.soNivel ? 1 : 0))) {
+      if (marcos.every((o) => Math.abs(xm0(o) - xm0(mc)) >= 18)) marcos.push(mc);
+    }
+    marcos.sort((a, b) => a.i - b.i);
     const htmlMarcos = marcos.map((mc, k) => {
       const xm = (x(mc.i - 1) + x(mc.i)) / 2;
       return `<g class="marco${mc.soNivel ? ' nivel' : ''}">
@@ -481,7 +493,6 @@
         <div class="cartao">
           <h2>Pontos no ranqueado <em>${(() => { const sg = semanaDoGrafico(lista); return `${sg.anterior ? 'semana passada' : sg.atual ? 'esta semana' : 'última semana jogada'} · ${sg.pts.length} ranqueada${sg.pts.length === 1 ? '' : 's'} · zera domingo 00:00`; })()}</em></h2>
           <div id="graficoBox">${graficoElo(lista, 600)}</div>
-          ${htmlSemanas(lista)}
           <h2 class="sub2">Por modo</h2>
           ${porModo.map(([c, p]) => `<div class="modo"><span>${esc(nomeCat(c))}</span><span class="barra"><i style="width:${p.wr}%"></i></span><small><b class="verde">${p.v}</b>–<b class="verm">${p.d}</b> · ${p.wr}%</small></div>`).join('')}
           <h2 class="sub2">Últimas partidas</h2>
@@ -522,7 +533,8 @@
             <span class="seg" data-aba="count"><button data-v="jog" class="${abaCount === 'jog' ? 'on' : ''}">Jogadores</button><button data-v="pks" class="${abaCount === 'pks' ? 'on' : ''}">Pokémon</button></span></h2>
           ${htmlRank(cont.itens, { tipo: 'counter', jogador: abaCount === 'jog', vazio: 'Ninguém abaixo de 50% com 2+ partidas nesse filtro. 👏' })}
         </div>
-      </div>`;
+      </div>
+      ${(() => { const h = htmlSemanas(lista); return h ? `<div class="cartao semanas-cartao">${h.replace('<h2 class="sub2">', '<h2>')}</div>` : ''; })()}`;
   }
 
   // uma linha de "Últimas partidas"
