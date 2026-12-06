@@ -53,9 +53,15 @@
 
   function baixar(nome, conteudo, tipo) {
     const blob = new Blob(Array.isArray(conteudo) ? conteudo : [conteudo], { type: tipo });
-    // aberto por cima do jogo (iframe): quem baixa é a página do jogo
-    if (window.top !== window) { window.parent.postMessage({ pkh: 'replays', tipo: 'baixar', nome, blob }, '*'); return; }
     const url = URL.createObjectURL(blob);
+    // pela API de downloads: abre o "Salvar como" e funciona também por cima do jogo
+    if (chrome.downloads?.download) {
+      chrome.downloads.download({ url, filename: nome.replace(/[\\/:*?"<>|]/g, '_'), saveAs: true })
+        .catch((err) => { console.warn('[Oak’s Lab] download', err); toast('O download foi cancelado ou bloqueado'); })
+        .finally(() => setTimeout(() => URL.revokeObjectURL(url), 120_000));
+      return;
+    }
+    if (window.top !== window) { window.parent.postMessage({ pkh: 'replays', tipo: 'baixar', nome, blob }, '*'); return; }
     const a = document.createElement('a');
     a.href = url;
     a.download = nome;
@@ -524,7 +530,13 @@
       const novoIndice = [...indice, ...metas].sort((a, b) => quando(b) - quando(a));
       const sobra = novoIndice.splice(cfg.replays.limite);
       const saem = new Set(sobra.map((m) => m.id));
-      await chrome.storage.local.set({ ...Object.fromEntries(novos.filter((r) => !saem.has(r.id)).map((r) => [`pkhRp:${r.id}`, r])), pkhIndice: novoIndice });
+      // em lotes: um set gigante passa do limite de mensagem do Chrome
+      const entram = novos.filter((r) => !saem.has(r.id));
+      for (let i = 0; i < entram.length; i += 100) {
+        toast(`Importando… ${fmtNum(Math.min(entram.length, i + 100))} de ${fmtNum(entram.length)}`);
+        await chrome.storage.local.set(Object.fromEntries(entram.slice(i, i + 100).map((r) => [`pkhRp:${r.id}`, r])));
+      }
+      await chrome.storage.local.set({ pkhIndice: novoIndice });
       const antigosQueSaem = sobra.filter((m) => jaHist.has(m.id)).map((m) => `pkhRp:${m.id}`);
       if (antigosQueSaem.length) await chrome.storage.local.remove(antigosQueSaem);
       noHist = novos.filter((r) => !saem.has(r.id)).length;
@@ -560,7 +572,7 @@
         }
         partes.push(']');
         baixar(`oakslab_replays_${new Date().toISOString().slice(0, 10)}.json`, partes, 'application/json');
-        toast(`${fmtNum(n)} replays exportados`);
+        toast(`${fmtNum(n)} replays prontos: escolha onde salvar`);
       } catch (err) {
         console.warn('[Oak’s Lab] exportar', err);
         toast('Não deu para exportar. Tente de novo com menos replays filtrados.');

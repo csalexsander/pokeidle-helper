@@ -47,6 +47,7 @@ Ajudar o jogador do pokeidle.io com informações do próprio jogo (tipagem, rec
 | Permissão | Por quê |
 |---|---|
 | `storage` | Guardar as configurações, os replays de PvP e as medições de caça no próprio navegador. |
+| `downloads` | Exportar os replays e baixar um replay em .json ou .md, com a janela de "Salvar como" para o jogador escolher onde salvar. |
 | `unlimitedStorage` | Quem joga muito PvP acumula milhares de replays, que passam do limite padrão de 10 MB. Nada sai do navegador. |
 | Acesso a `https://pokeidle.io/app*` (content scripts) | Mostrar o painel dentro do jogo e ler as mensagens que o próprio jogo já recebe. A extensão não envia nada ao jogo. |
 

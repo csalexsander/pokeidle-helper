@@ -138,7 +138,12 @@
         const indice = [...pkhIndice, ...metas].sort((a, b) => quando(b) - quando(a));
         const sobra = indice.splice(cfg.replays.limite);
         for (const m of sobra) delete novos[`pkhRp:${m.id}`];
-        await chrome.storage.local.set({ ...novos, pkhIndice: indice });
+        // em lotes: milhares de replays num set só passam do limite de mensagem do Chrome
+        const chaves = Object.keys(novos);
+        for (let i = 0; i < chaves.length; i += 100) {
+          await chrome.storage.local.set(Object.fromEntries(chaves.slice(i, i + 100).map((k) => [k, novos[k]])));
+        }
+        await chrome.storage.local.set({ pkhIndice: indice });
         if (metas.length) console.info(`[Oak’s Lab] ${metas.length} replays recuperados da cópia de segurança`);
       }
       const { pkhTorneios } = await chrome.storage.local.get('pkhTorneios');
