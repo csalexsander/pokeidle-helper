@@ -108,7 +108,8 @@ Abra pelo popup, pela engrenagem ⚙ do painel ou pela lista de replays.
 <p align="center"><img src="docs/11-perfil.png" width="820" alt="Perfil de PvP"></p>
 
 - Elo, pontos, posição, % de vitórias, sequência e saldo.
-- **Gráfico do ranqueado:** a escada da semana (o ranqueado zera todo domingo 00:00 de Brasília), um ponto por partida. Abaixo, o histórico das semanas: pontos no fim, partidas, V–D, % de vitórias e saldo. Até a 2ª ranqueada da semana, mostra a semana passada. Losangos marcam mudanças no time, com a % de vitórias antes e depois.
+- **Gráfico do ranqueado:** as últimas 60 ranqueadas, sem atravessar o reset do domingo 00:00 de Brasília (até a 2ª ranqueada da semana, mostra a semana passada). Losangos marcam mudanças no time, com a % de vitórias antes e depois.
+- **Semanas:** no fim da página, uma linha por semana com pontos no fim, partidas, V–D, % de vitórias e saldo.
 - Desempenho por modo e últimas partidas.
 - **Time atual e formações:** as mais usadas, com partidas, vitórias e pontos.
 - Pokémon mais usados, **maiores fregueses** e **maiores counters** (jogadores ou Pokémon).
